@@ -8,6 +8,8 @@ import {
   EyeOff,
   Sparkles,
   TrendingUp,
+  ChartNoAxesCombined,
+  BriefcaseBusiness,
   Wallet as WalletIcon,
 } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
@@ -19,6 +21,7 @@ import {
   computeNetWorth,
   computeSpendingBreakdown,
   computeTotalBalance,
+  computeInvestmentSummary,
 } from '../lib/finance';
 import { generateInsights } from '../lib/aiInsights';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
@@ -50,6 +53,7 @@ export function OverviewPage({
     data.loans,
   );
   const insights = generateInsights(data, selectedMonth);
+  const portfolio = computeInvestmentSummary(data.investments);
 
   const catMap = new Map(data.categories.map((c) => [c.id, c]));
   const walletMap = new Map(data.wallets.map((w) => [w.id, w]));
@@ -104,10 +108,7 @@ export function OverviewPage({
             </div>
 
             <div className="inline-flex items-center gap-2 mt-2">
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-white/15">
-                <TrendingUp size={13} /> +23.7%
-              </span>
-              <span className="text-[12px] text-white/80">vs last month</span>
+              <span className="text-[12px] text-white/80">Across your wallets</span>
             </div>
           </div>
 
@@ -386,6 +387,54 @@ export function OverviewPage({
           </div>
         </section>
       </div>
+
+      <section className="ledger-card p-5 md:p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <ChartNoAxesCombined size={19} style={{ color: 'var(--accent)' }} />
+          <h2>Indian Market Overview</h2>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {['NIFTY 50', 'SENSEX'].map((index) => (
+            <div key={index} className="rounded-2xl p-4 space-y-2" style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}>
+              <div className="flex items-center justify-between gap-2">
+                <strong>{index}</strong>
+                <span className="text-[11px] rounded-full px-2 py-1" style={{ color: 'var(--muted)', background: 'var(--panel)' }}>Not connected</span>
+              </div>
+              <div className="text-[24px] font-semibold">—</div>
+              <p className="text-[12px]" style={{ color: 'var(--muted)' }}>Verified index data unavailable</p>
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t text-[12px]" style={{ borderColor: 'var(--edge)', color: 'var(--muted)' }}>
+                {['Previous close', 'Day high', 'Day low'].map(label => <div key={label}>{label}<strong className="block mt-1">—</strong></div>)}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="ledger-card p-5 md:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <BriefcaseBusiness size={19} style={{ color: 'var(--accent)' }} />
+            <h2>Portfolio snapshot</h2>
+          </div>
+          <button type="button" onClick={() => setRoute('investments')} className="ledger-btn-secondary">
+            View investments <ArrowRight size={15} />
+          </button>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            ['Invested', formatMoney(portfolio.invested, currency, { masked })],
+            ['Current value', formatMoney(portfolio.currentValue, currency, { masked })],
+            ['Profit / loss', formatMoney(portfolio.profitLoss, currency, { masked, signed: true })],
+            ['Return', masked || !portfolio.invested ? '—' : `${portfolio.returnPct.toFixed(2)}%`],
+          ].map(([label, value], i) => (
+            <div key={label} className="rounded-xl p-3 min-w-0" style={{ background: 'var(--field)' }}>
+              <div className="text-[12px]" style={{ color: 'var(--muted)' }}>{label}</div>
+              <strong className="block mt-1 text-[18px] tabular-nums" style={{ color: i === 2 || i === 3 ? portfolio.profitLoss >= 0 ? 'var(--pos)' : 'var(--neg)' : 'var(--text)' }}>{value}</strong>
+            </div>
+          ))}
+        </div>
+        <p className="text-[12px]" style={{ color: 'var(--muted)' }}>Based on recorded valuations. Market prices are not connected.</p>
+      </section>
 
       {/* Row 5: Upcoming Bills, Budgets, Net Worth & Savings Goals */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

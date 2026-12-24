@@ -199,3 +199,28 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+.investment-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--edge);
+  scrollbar-width: none;
+}
+.investment-tabs button {
+  flex: 0 0 auto;
+  padding: 0 15px;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
+}
+.investment-tabs button[aria-current="page"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 650;
+}
+.investment-workspace .ledger-card { min-width: 0; }
+.investment-workspace .tabular-nums { font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .investment-tabs button { padding: 0 11px; }
+}

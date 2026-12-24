@@ -1,5 +1,5 @@
 // EXPENSA Service Worker — Offline Shell & Web Push Notification Handler
-const CACHE_NAME = 'expensa-shell-v1';
+const CACHE_NAME = 'expensa-shell-v2';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/brand/expensa-logo.webp'];
 
 self.addEventListener('install', (event) => {

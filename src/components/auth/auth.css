@@ -30,7 +30,7 @@
 .auth-experience .auth-theme { position: absolute; top: max(20px, env(safe-area-inset-top)); right: max(25px, env(safe-area-inset-right)); width: 42px; height: 42px; min-height: 42px; border: 1px solid var(--a-line); border-radius: 50%; background: var(--a-panel); color: var(--a-muted); }
 .finance-hero { min-width: 0; position: relative; padding: 16px 0; --mx: 0px; --my: 0px; }
 .hero-brand { display: flex; align-items: center; gap: 20px; animation: brand-in .8s .15s both; }
-.hero-logo { filter: drop-shadow(0 0 20px #7945e570); animation: logo-float 5s ease-in-out infinite; }
+.hero-logo { flex-shrink: 0; }
 .hero-wordmark { font-size: clamp(28px, 4vw, 52px); font-weight: 750; letter-spacing: .075em; line-height: 1.12; }
 .hero-brand p { margin-top: 5px; color: var(--a-muted); font-size: clamp(14px, 1.4vw, 19px); letter-spacing: .035em; }
 .finance-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin-top: 32px; transform: translate(var(--mx), var(--my)); transition: transform .45s ease-out; }
@@ -112,7 +112,7 @@
   .auth-layout { display: flex; flex-direction: column; gap: 18px; }
   .finance-hero { width: 100%; padding: 0; }
   .hero-brand { gap: 12px; padding-right: 42px; }
-  .hero-logo > div { width: 44px !important; height: 44px !important; }
+  .hero-logo > img { width: 44px; height: 44px; }
   .hero-wordmark { font-size: 25px; }
   .hero-brand p { font-size: 12px; margin-top: 2px; }
   .finance-metrics, .finance-art, .hero-features { display: none; }

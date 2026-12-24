@@ -1,0 +1,2 @@
+<pre id="out">wait</pre><script>
+const im=new Image(); im.onload=()=>{const c=document.createElement('canvas'); c.width=156;c.height=150;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,156,150);document.querySelector('#out').textContent=c.toDataURL('image/webp',.85)};im.src='public/brand/expensa-logo.webp';</script>

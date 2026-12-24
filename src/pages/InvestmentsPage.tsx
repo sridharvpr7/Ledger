@@ -4,7 +4,8 @@ import { useLedger } from '../store/LedgerContext';
 import { formatDateShort, formatMoney } from '../lib/format';
 import { computeInvestmentSummary } from '../lib/finance';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
-import { DonutChart, SingleSeriesAreaChart } from '../components/ui/Charts';
+import { DonutChart } from '../components/ui/Charts';
+import { NavLookup } from '../components/investments/NavLookup';
 import { Modal } from '../components/ui/Modal';
 import type { InvestmentAssetType } from '../types/ledger';
 
@@ -16,6 +17,9 @@ const TYPE_COLORS: Record<InvestmentAssetType, string> = {
   crypto: '#EC4899',
   other: '#9CA3B9',
 };
+
+const TABS = ['Overview', 'Stocks', 'Mutual Funds', 'Transactions', 'Analytics'] as const;
+type InvestmentTab = typeof TABS[number];
 
 export function InvestmentsPage({
   addOpen,
@@ -36,19 +40,23 @@ export function InvestmentsPage({
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [newVal, setNewVal] = useState('');
+  const [tab, setTab] = useState<InvestmentTab>('Overview');
+  const [search, setSearch] = useState('');
 
   const currency = data.profile.currency;
   const masked = data.profile.maskAmounts;
   const summary = computeInvestmentSummary(data.investments);
+  const visibleHoldings = data.investments.filter(inv =>
+    (tab !== 'Stocks' || inv.assetType === 'stock') &&
+    (tab !== 'Mutual Funds' || inv.assetType === 'mutual_fund') &&
+    inv.name.toLowerCase().includes(search.trim().toLowerCase())
+  );
 
-  const historyPoints = [
-    { label: 'Jul', value: Math.round(summary.invested * 0.99) },
-    { label: 'Aug', value: Math.round(summary.invested * 1.01) },
-    { label: 'Sept', value: Math.round(summary.invested * 1.03) },
-    { label: 'Oct', value: Math.round(summary.invested * 1.04) },
-    { label: 'Nov', value: Math.round(summary.invested * 1.06) },
-    { label: 'Dec', value: summary.currentValue },
-  ];
+  const openHolding = () => {
+    if (tab === 'Stocks') setAssetType('stock');
+    if (tab === 'Mutual Funds') setAssetType('mutual_fund');
+    onOpenAdd();
+  };
 
   const slices = data.investments.map((inv) => ({
     label: inv.name,
@@ -94,14 +102,20 @@ export function InvestmentsPage({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex justify-end lg:hidden">
-        <button type="button" onClick={onOpenAdd} className="ledger-btn-primary">
-          <Plus size={16} /> Add investment
+    <div className="space-y-5 investment-workspace">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div><h2>Investment portfolio</h2><p className="text-[13px]" style={{ color: 'var(--muted)' }}>Track your holdings and recorded returns.</p></div>
+        <button type="button" onClick={openHolding} className="ledger-btn-primary">
+          <Plus size={16} /> {tab === 'Stocks' ? 'Add stock' : tab === 'Mutual Funds' ? 'Add mutual fund' : 'Add investment'}
         </button>
       </div>
 
-      <section className="ledger-card p-5 grid grid-cols-3 gap-4">
+      <nav aria-label="Investment sections" className="investment-tabs">
+        {TABS.map(item => <button key={item} type="button" aria-current={tab === item ? 'page' : undefined}
+          onClick={() => { setTab(item); setSearch(''); }}>{item}</button>)}
+      </nav>
+
+      <section className="ledger-card p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div>
           <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
             Current value
@@ -129,20 +143,28 @@ export function InvestmentsPage({
             {formatMoney(summary.profitLoss, currency, { masked, signed: true })}
           </div>
         </div>
+        <div>
+          <div className="text-[12px]" style={{ color: 'var(--muted)' }}>Overall return</div>
+          <strong className="block text-[22px] tabular-nums mt-0.5" style={{ color: summary.profitLoss >= 0 ? 'var(--pos)' : 'var(--neg)' }}>
+            {masked || !summary.invested ? '—' : `${summary.returnPct.toFixed(2)}%`}
+          </strong>
+        </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      {(tab === 'Overview' || tab === 'Analytics') && <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <section className="lg:col-span-7 ledger-card p-5 md:p-6">
           <div className="flex items-center justify-between mb-1">
             <h2>Portfolio value</h2>
             <span className="text-[12px]" style={{ color: 'var(--muted)' }}>
-              6 months
+              Current valuation
             </span>
           </div>
           <div className="text-[24px] font-bold tabular-nums mb-3">
             {formatMoney(summary.currentValue, currency, { masked })}
           </div>
-          <SingleSeriesAreaChart points={historyPoints} color="#A791FF" />
+          <div className="rounded-xl p-4" style={{ background: 'var(--field)', color: 'var(--muted)' }}>
+            Historical valuations are unavailable until price history is recorded.
+          </div>
           <p className="text-[12px] mt-2" style={{ color: 'var(--muted)' }}>
             Manual valuations, not verified live market prices. Click any holding to update its current value.
           </p>
@@ -156,13 +178,17 @@ export function InvestmentsPage({
             emptyText="No holdings yet."
           />
         </section>
-      </div>
+      </div>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      {(tab === 'Overview' || tab === 'Mutual Funds') && <NavLookup />}
+
+      {(tab === 'Overview' || tab === 'Stocks' || tab === 'Mutual Funds') && <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <section className="lg:col-span-7 ledger-card p-5">
-          <h2 className="mb-4">Holdings</h2>
+          <h2 className="mb-4">{tab === 'Stocks' ? 'Stock holdings' : tab === 'Mutual Funds' ? 'Mutual fund holdings' : 'Holdings'}</h2>
+          <input aria-label="Search holdings" placeholder="Search holdings" className="ledger-field mb-3" value={search} onChange={e => setSearch(e.target.value)} />
+          {visibleHoldings.length === 0 && <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No matching holdings. Add a holding to get started.</p>}
           <div className="divide-y" style={{ borderColor: 'var(--edge)' }}>
-            {data.investments.map((inv) => {
+            {visibleHoldings.map((inv) => {
               const pl = inv.currentValue - inv.investedAmount;
               const color = TYPE_COLORS[inv.assetType];
               return (
@@ -231,7 +257,31 @@ export function InvestmentsPage({
             ))}
           </div>
         </section>
-      </div>
+      </div>}
+
+      {tab === 'Transactions' && <section className="ledger-card p-5 space-y-3">
+        <h2>Investment entries</h2>
+        <input aria-label="Search investment entries" placeholder="Search entries" className="ledger-field" value={search} onChange={e => setSearch(e.target.value)} />
+        {visibleHoldings.length === 0 && <p style={{ color: 'var(--muted)' }}>No matching investment entries.</p>}
+        {[...visibleHoldings].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt)).map(inv =>
+          <div key={inv.id} className="flex justify-between gap-3 py-3 border-b" style={{ borderColor: 'var(--edge)' }}>
+            <div><strong>{inv.name}</strong><p className="text-[12px]" style={{ color: 'var(--muted)' }}>{formatDateShort(inv.purchasedAt)} · Recorded investment</p></div>
+            <span className="tabular-nums">{formatMoney(inv.investedAmount, currency, { masked })}</span>
+          </div>
+        )}
+      </section>}
+
+      {tab === 'Analytics' && <section className="ledger-card p-5 space-y-3">
+        <h2>Performance by holding</h2>
+        {[...data.investments].sort((a, b) => (b.currentValue - b.investedAmount) - (a.currentValue - a.investedAmount)).map(inv =>
+          <div key={inv.id} className="flex justify-between gap-3">
+            <span>{inv.name}</span><strong style={{ color: inv.currentValue >= inv.investedAmount ? 'var(--pos)' : 'var(--neg)' }}>
+              {formatMoney(inv.currentValue - inv.investedAmount, currency, { masked, signed: true })}
+            </strong>
+          </div>
+        )}
+        {!data.investments.length && <p style={{ color: 'var(--muted)' }}>Add holdings to see performance.</p>}
+      </section>}
 
       <Modal open={addOpen} onClose={onCloseAdd} title="Add investment">
         <form onSubmit={handleAdd} className="space-y-4">
