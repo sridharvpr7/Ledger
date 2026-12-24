@@ -1,0 +1,26 @@
+{
+  "name": "EXPENSA",
+  "short_name": "EXPENSA",
+  "description": "Every Rupee, Smarter. Multi-device personal finance, budgets, investments, and smart bill reminders.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b0d15",
+  "theme_color": "#6447dc",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    {
+      "src": "/brand/expensa-logo.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/expensa-logo.webp",
+      "sizes": "192x192",
+      "type": "image/webp",
+      "purpose": "any maskable"
+    }
+  ]
+}
