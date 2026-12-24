@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { useLedger } from '../../store/LedgerContext';
-import { ExpensaLogo } from '../ui/Logo';
+import { FinanceHero } from './FinanceHero';
+import { Moon, Sun } from 'lucide-react';
+import './auth.css';
 
 function GoogleButton({
   onClick,
@@ -53,6 +55,7 @@ export function AuthFlow() {
     oauthError,
   } = useLedger();
 
+  const [, setThemeTick] = useState(0);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -90,113 +93,33 @@ export function AuthFlow() {
   };
 
   return (
-    <div
-      className="min-h-screen flex items-center justify-center p-4 md:p-8"
-      style={{ background: 'var(--bg)' }}
-    >
-      <div className="w-full max-w-[760px] grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Left Brand Gradient Panel */}
-        <div
-          className="rounded-[24px] p-8 flex flex-col justify-between min-h-[280px] md:min-h-[420px] relative overflow-hidden text-white"
-          style={{
-            background: 'linear-gradient(135deg, #432B9E 0%, #24165E 55%, #19123B 100%)',
-          }}
-        >
-          {/* Decorative wave SVG */}
-          <svg
-            viewBox="0 0 400 400"
-            className="absolute -right-12 -bottom-10 w-[340px] h-[340px] opacity-30 pointer-events-none"
-            fill="none"
-          >
-            {Array.from({ length: 18 }).map((_, i) => (
-              <path
-                key={i}
-                d={`M ${20 + i * 8} 380 Q ${160 + i * 5} ${120 + i * 6}, 390 ${40 + i * 14}`}
-                stroke="#C4B5FD"
-                strokeWidth="1.2"
-              />
-            ))}
-          </svg>
-
-          <div className="relative z-10 mt-auto mb-auto">
-            <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-5 bg-white/10 backdrop-blur-sm">
-              <ExpensaLogo size="md" compact />
-            </div>
-            <div className="text-[28px] font-bold tracking-[0.04em]">EXPENSA</div>
-            <p className="text-white/80 text-[15px] mt-2">Every Rupee, Smarter.</p>
-          </div>
-        </div>
-
-        {/* Right Auth Card */}
-        <div className="ledger-card p-7 md:p-8 flex flex-col justify-center">
-          {authScreen === 'welcome' && (
-            <div className="space-y-4">
-              <h1 className="text-[26px] font-semibold">Welcome</h1>
-              <div className="space-y-3 pt-2">
-                <GoogleButton onClick={handleGoogleAuth} disabled={loading} />
-                <div className="flex items-center gap-3 text-[11px] uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
-                  <div className="h-px flex-1" style={{ background: 'var(--edge)' }} />
-                  <span>or</span>
-                  <div className="h-px flex-1" style={{ background: 'var(--edge)' }} />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError(null);
-                    setAuthScreen('login');
-                  }}
-                  className="ledger-btn-primary w-full"
-                >
-                  Log in
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError(null);
-                    setAuthScreen('signup');
-                  }}
-                  className="ledger-btn-secondary w-full"
-                >
-                  Create an account
-                </button>
-              </div>
-              {(error || oauthError) && (
-                <p className="text-[13px]" style={{ color: 'var(--neg)' }}>
-                  {error || oauthError}
-                </p>
-              )}
-              <p className="text-[12px] pt-1" style={{ color: 'var(--muted)' }}>
-                Sign in with Google or email for multi-device cloud sync, or explore the demo workspace.
-              </p>
-              <button
-                type="button"
-                onClick={enterDemoMode}
-                className="w-full text-[13px] font-medium hover:underline"
-                style={{ color: 'var(--text)' }}
-              >
-                Explore demo
-              </button>
-            </div>
-          )}
-
-          {authScreen === 'login' && (
+    <main className="auth-experience">
+      <button type="button" className="auth-theme" aria-label="Toggle theme" onClick={() => {
+        const root = document.documentElement;
+        root.setAttribute('data-theme', root.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+        setThemeTick(v => v + 1);
+      }}>{document.documentElement.getAttribute('data-theme') === 'light' ? <Moon size={18} /> : <Sun size={18} />}</button>
+      <div className="auth-layout">
+        <FinanceHero />
+        <section className="auth-panel" aria-label="Account access">
+          <header className="auth-heading">
+            <div className="auth-kicker"><span /> EXPENSA ACCOUNT</div>
+            <h1>{authScreen === 'signup' ? 'Create Account' : authScreen === 'forgot' ? 'Reset Password' : 'Welcome Back'}</h1>
+            <p>{authScreen === 'signup' ? 'Start your smarter financial journey.' : authScreen === 'forgot' ? 'Recover access to your account.' : 'Sign in to continue your financial journey.'}</p>
+          </header>
+          {authScreen !== 'forgot' && <div className="auth-tabs" aria-label="Account options">
+            <button type="button" className={authScreen !== 'signup' ? 'selected' : ''} onClick={() => { setError(null); setAuthScreen('login'); }}>Login</button>
+            <button type="button" className={authScreen === 'signup' ? 'selected' : ''} onClick={() => { setError(null); setAuthScreen('signup'); }}>Sign Up</button>
+          </div>}
+          {(authScreen === 'login' || authScreen === 'welcome') && (
             <form onSubmit={handleLogin} className="space-y-4">
-              <button
-                type="button"
-                onClick={() => setAuthScreen('welcome')}
-                className="min-h-0 px-0 text-[13px] justify-start"
-                style={{ color: 'var(--muted)' }}
-              >
-                <ArrowLeft size={16} /> Back
-              </button>
-              <h1 className="text-[24px] font-semibold">Log in</h1>
-
               <div>
-                <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-                  Email
+                <label htmlFor="auth-field-1" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
+                  Email Address
                 </label>
-                <input
+                <input id="auth-field-1"
                   type="email"
+                  autoComplete="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -206,11 +129,12 @@ export function AuthFlow() {
               </div>
 
               <div>
-                <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
+                <label htmlFor="auth-field-2" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                   Password
                 </label>
                 <div className="relative">
-                  <input
+                  <input id="auth-field-2"
+                    autoComplete="current-password"
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
@@ -237,9 +161,10 @@ export function AuthFlow() {
               )}
 
               <button type="submit" disabled={loading} className="ledger-btn-primary w-full">
-                {loading ? 'Signing in...' : 'Log in'}
+                {loading ? 'Signing in...' : 'Sign In'}
               </button>
 
+              <div className="auth-divider"><span>or continue with</span></div>
               <GoogleButton onClick={handleGoogleAuth} disabled={loading} />
 
               <div className="flex items-center justify-between text-[13px] pt-1">
@@ -266,41 +191,34 @@ export function AuthFlow() {
                   Create account
                 </button>
               </div>
+              <button type="button" className="auth-demo" onClick={enterDemoMode}>Explore demo workspace</button>
             </form>
           )}
 
           {authScreen === 'signup' && (
             <form onSubmit={handleSignup} className="space-y-4">
-              <button
-                type="button"
-                onClick={() => setAuthScreen('welcome')}
-                className="min-h-0 px-0 text-[13px] justify-start"
-                style={{ color: 'var(--muted)' }}
-              >
-                <ArrowLeft size={16} /> Back
-              </button>
-              <h1 className="text-[24px] font-semibold">Create an account</h1>
-
               <div>
-                <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
+                <label htmlFor="auth-field-3" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                   Full name
                 </label>
-                <input
+                <input id="auth-field-3"
                   type="text"
+                  autoComplete="name"
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Sridhar"
+                  placeholder="Your name"
                   className="ledger-field"
                 />
               </div>
 
               <div>
-                <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-                  Email
+                <label htmlFor="auth-field-4" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
+                  Email Address
                 </label>
-                <input
+                <input id="auth-field-4"
                   type="email"
+                  autoComplete="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -310,11 +228,12 @@ export function AuthFlow() {
               </div>
 
               <div>
-                <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
+                <label htmlFor="auth-field-5" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                   Password
                 </label>
-                <input
+                <input id="auth-field-5"
                   type="password"
+                  autoComplete="new-password"
                   required
                   minLength={6}
                   value={password}
@@ -348,17 +267,17 @@ export function AuthFlow() {
               >
                 <ArrowLeft size={16} /> Back to login
               </button>
-              <h1 className="text-[24px] font-semibold">Reset password</h1>
               <p className="text-[13px]" style={{ color: 'var(--muted)' }}>
                 Enter your email and we will send a recovery link.
               </p>
 
               <div>
-                <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-                  Email
+                <label htmlFor="auth-field-6" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
+                  Email Address
                 </label>
-                <input
+                <input id="auth-field-6"
                   type="email"
+                  autoComplete="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -383,8 +302,8 @@ export function AuthFlow() {
               </button>
             </form>
           )}
-        </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }
