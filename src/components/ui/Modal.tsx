@@ -37,7 +37,7 @@ export function Modal({
       aria-label={title}
     >
       <div
-        className="w-full md:rounded-[20px] rounded-t-[24px] p-6 max-h-[90vh] overflow-y-auto shadow-2xl"
+        className="premium-dialog w-full md:rounded-[20px] rounded-t-[24px] p-6 max-h-[90vh] overflow-y-auto shadow-2xl"
         style={{
           maxWidth,
           background: 'var(--panel)',

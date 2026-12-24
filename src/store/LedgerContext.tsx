@@ -18,6 +18,11 @@ import type {
   UserReminder,
   Wallet,
 } from '../types/ledger';
+import type {
+  InvestmentTrackingSettings,
+  InvestmentTxRecord,
+  WatchlistItem,
+} from '../features/investments/types/market';
 import { createBlankUserData, createDemoDataset } from '../data/defaultData';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
@@ -159,6 +164,10 @@ interface LedgerContextValue {
   ) => void;
 
   updateProfile: (patch: Partial<Profile>) => void;
+  updateInvestmentTrackingSettings: (patch: Partial<InvestmentTrackingSettings>) => void;
+  addInvestmentTransaction: (tx: Omit<InvestmentTxRecord, 'id'>) => void;
+  addToWatchlist: (item: Omit<WatchlistItem, 'id' | 'addedAt'>) => void;
+  removeFromWatchlist: (id: string) => void;
   importBackupJSON: (raw: string) => void;
   resetDemoData: () => void;
 }
@@ -1998,6 +2007,139 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     [data.profile.id, sessionMode, showToast],
   );
 
+  const updateInvestmentTrackingSettings = useCallback(
+    (patch: Partial<InvestmentTrackingSettings>) => {
+      setData((prev) => {
+        const current: InvestmentTrackingSettings = prev.investmentTracking ?? {
+          mutualFundsEnabled: true,
+          nseEnabled: false,
+          bseEnabled: false,
+        };
+        const next = { ...current, ...patch };
+        if (sessionMode === 'supabase' && supabase) {
+          runSupabaseSync(
+            supabase.from('investment_tracking_settings').upsert(
+              {
+                user_id: data.profile.id,
+                mutual_funds_enabled: next.mutualFundsEnabled,
+                nse_enabled: next.nseEnabled,
+                bse_enabled: next.bseEnabled,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'user_id' },
+            ),
+            (msg) => showToast(`Sync error: ${msg}`, 'error'),
+          );
+        }
+        return { ...prev, investmentTracking: next };
+      });
+    },
+    [data.profile.id, isOnline, sessionMode, showToast],
+  );
+
+  const addInvestmentTransaction = useCallback(
+    (tx: Omit<InvestmentTxRecord, 'id'>) => {
+      const id = makeId('invtx');
+      const record: InvestmentTxRecord = { ...tx, id };
+      setData((prev) => ({
+        ...prev,
+        investmentTransactions: [record, ...(prev.investmentTransactions ?? [])],
+      }));
+      if (sessionMode === 'supabase' && supabase) {
+        if (tx.assetClass === 'mutual_fund') {
+          runSupabaseSync(
+            supabase.from('user_mutual_fund_transactions').insert({
+              id,
+              user_id: data.profile.id,
+              scheme_code: tx.symbolOrCode,
+              scheme_name: tx.name,
+              tx_kind: tx.kind,
+              units: tx.units,
+              nav: tx.pricePerUnit,
+              fees: tx.fees,
+              total_amount: tx.totalAmount,
+              tx_date: tx.txDate,
+              notes: tx.notes ?? null,
+            }),
+            (msg) => showToast(`Sync error: ${msg}`, 'error'),
+          );
+        } else if (tx.exchange) {
+          runSupabaseSync(
+            supabase.from('user_stock_transactions').insert({
+              id,
+              user_id: data.profile.id,
+              symbol: tx.symbolOrCode,
+              company_name: tx.name,
+              exchange: tx.exchange,
+              tx_kind: tx.kind,
+              quantity: tx.units,
+              price: tx.pricePerUnit,
+              fees: tx.fees,
+              total_amount: tx.totalAmount,
+              tx_date: tx.txDate,
+              notes: tx.notes ?? null,
+            }),
+            (msg) => showToast(`Sync error: ${msg}`, 'error'),
+          );
+        }
+      }
+      showToast('Investment transaction recorded', 'success');
+    },
+    [data.profile.id, isOnline, sessionMode, showToast],
+  );
+
+  const addToWatchlist = useCallback(
+    (item: Omit<WatchlistItem, 'id' | 'addedAt'>) => {
+      const id = makeId('watch');
+      const addedAt = new Date().toISOString();
+      const symbol = item.symbol.trim().toUpperCase();
+      setData((prev) => {
+        const list = prev.stockWatchlist ?? [];
+        if (list.some((w) => w.symbol === symbol && w.exchange === item.exchange)) {
+          return prev;
+        }
+        return {
+          ...prev,
+          stockWatchlist: [{ ...item, symbol, id, addedAt }, ...list],
+        };
+      });
+      if (sessionMode === 'supabase' && supabase) {
+        runSupabaseSync(
+          supabase.from('user_stock_watchlists').upsert(
+            {
+              id,
+              user_id: data.profile.id,
+              symbol,
+              company_name: item.name,
+              exchange: item.exchange,
+              created_at: addedAt,
+            },
+            { onConflict: 'user_id,symbol,exchange' },
+          ),
+          (msg) => showToast(`Sync error: ${msg}`, 'error'),
+        );
+      }
+      showToast(`Added ${symbol} (${item.exchange}) to watchlist`, 'success');
+    },
+    [data.profile.id, isOnline, sessionMode, showToast],
+  );
+
+  const removeFromWatchlist = useCallback(
+    (id: string) => {
+      setData((prev) => ({
+        ...prev,
+        stockWatchlist: (prev.stockWatchlist ?? []).filter((w) => w.id !== id),
+      }));
+      if (sessionMode === 'supabase' && supabase) {
+        runSupabaseSync(
+          supabase.from('user_stock_watchlists').delete().eq('id', id).eq('user_id', data.profile.id),
+          (msg) => showToast(`Sync error: ${msg}`, 'error'),
+        );
+      }
+    },
+    [data.profile.id, isOnline, sessionMode, showToast],
+  );
+
   const importBackupJSON = useCallback(
     (raw: string) => {
       try {
@@ -2092,6 +2234,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       addReceiptScan,
       updateReceiptScanStatus,
       updateProfile,
+      updateInvestmentTrackingSettings,
+      addInvestmentTransaction,
+      addToWatchlist,
+      removeFromWatchlist,
       importBackupJSON,
       resetDemoData,
     }),
@@ -2165,6 +2311,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       addReceiptScan,
       updateReceiptScanStatus,
       updateProfile,
+      updateInvestmentTrackingSettings,
+      addInvestmentTransaction,
+      addToWatchlist,
+      removeFromWatchlist,
       importBackupJSON,
       resetDemoData,
     ],

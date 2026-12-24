@@ -102,10 +102,10 @@ describe('EXPENSA — Google OAuth & Account Isolation', () => {
     expect(screen.getByRole('button', { name: /continue with google/i })).toBeInTheDocument();
     expect(screen.getAllByText(/google sign-in was cancelled/i).length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole('button', { name: /log in/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^login$/i }));
     expect(screen.getByRole('button', { name: /continue with google/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /create account/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^sign up$/i }));
     expect(screen.getByRole('button', { name: /continue with google/i })).toBeInTheDocument();
 
     window.history.replaceState({}, '', '/');

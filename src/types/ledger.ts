@@ -1,3 +1,9 @@
+import type {
+  InvestmentTrackingSettings,
+  InvestmentTxRecord,
+  WatchlistItem,
+} from '../features/investments/types/market';
+
 export type ThemeMode = 'dark' | 'light';
 export type CurrencyCode = 'INR' | 'USD' | 'EUR' | 'GBP';
 export type WalletType = 'bank' | 'cash' | 'credit_card' | 'savings' | 'other';
@@ -293,4 +299,7 @@ export interface LedgerDataset {
   telegramConnection?: TelegramConnection | null;
   telegramPreferences?: TelegramNotificationPreferences;
   receiptScans: ReceiptScanRecord[];
+  investmentTracking?: InvestmentTrackingSettings;
+  investmentTransactions?: InvestmentTxRecord[];
+  stockWatchlist?: WatchlistItem[];
 }

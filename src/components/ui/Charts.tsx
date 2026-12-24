@@ -158,7 +158,7 @@ export function CashFlowAreaChart({
 
       {hoverIdx !== null && data[hoverIdx] && (
         <div
-          className="absolute top-2 right-2 rounded-xl px-3 py-2 text-xs shadow-lg pointer-events-none"
+          className="finance-chart-tooltip absolute top-2 right-2 rounded-xl px-3 py-2 text-xs shadow-lg pointer-events-none"
           style={{
             background: 'var(--side)',
             border: '1px solid var(--edge)',
@@ -188,6 +188,7 @@ export interface DonutSlice {
   value: number;
   percentage: number;
   color: string;
+  sublabel?: string;
 }
 
 export function DonutChart({
@@ -267,9 +268,16 @@ export function DonutChart({
                 className="w-2.5 h-2.5 rounded-full shrink-0"
                 style={{ backgroundColor: slice.color }}
               />
-              <span className="truncate" style={{ color: 'var(--muted)' }}>
-                {slice.label}
-              </span>
+              <div className="min-w-0">
+                <div className="truncate" style={{ color: 'var(--muted)' }}>
+                  {slice.label}
+                </div>
+                {slice.sublabel && (
+                  <div className="text-[11.5px] font-medium tabular-nums" style={{ color: 'var(--text)' }}>
+                    {slice.sublabel}
+                  </div>
+                )}
+              </div>
             </div>
             <span className="font-medium tabular-nums shrink-0">{slice.percentage}%</span>
           </div>

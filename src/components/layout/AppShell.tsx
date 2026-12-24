@@ -129,7 +129,8 @@ export function AppShell({
           setRoute(item.id);
           setDrawerOpen(false);
         }}
-        className="w-full justify-start px-3.5 rounded-xl text-[13.5px] min-h-[42px]"
+        aria-current={active ? 'page' : undefined}
+        className="app-nav-item w-full justify-start px-3.5 rounded-xl text-[13.5px] min-h-[42px]"
         style={{
           background: active
             ? 'linear-gradient(90deg, rgba(167,145,255,0.22) 0%, rgba(167,145,255,0.06) 100%)'

@@ -22,6 +22,11 @@ import type {
   UserReminder,
   Wallet,
 } from '../types/ledger';
+import type {
+  InvestmentTrackingSettings,
+  InvestmentTxRecord,
+  WatchlistItem,
+} from '../features/investments/types/market';
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from '../data/defaultData';
 import { detectUserTimezone } from './reminders';
 import { loadOfflineQueue, saveOfflineQueue, type OfflineMutation } from './syncEngine';
@@ -66,6 +71,10 @@ export async function fetchOrSeedUserDataset(
     tgConnRes,
     tgPrefsRes,
     receiptScansRes,
+    invSettingsRes,
+    mfTxRes,
+    stockTxRes,
+    watchlistRes,
   ] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
     supabase.from('wallets').select('*').eq('user_id', userId).order('sort_order'),
@@ -85,6 +94,10 @@ export async function fetchOrSeedUserDataset(
     supabase.from('telegram_connections').select('*').eq('user_id', userId).maybeSingle(),
     supabase.from('telegram_notification_preferences').select('*').eq('user_id', userId).maybeSingle(),
     supabase.from('telegram_pending_receipts').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(30),
+    supabase.from('investment_tracking_settings').select('*').eq('user_id', userId).maybeSingle(),
+    supabase.from('user_mutual_fund_transactions').select('*').eq('user_id', userId).order('tx_date', { ascending: false }),
+    supabase.from('user_stock_transactions').select('*').eq('user_id', userId).order('tx_date', { ascending: false }),
+    supabase.from('user_stock_watchlists').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
   ]);
 
   let profileRow = profileRes.data;
@@ -371,6 +384,56 @@ export async function fetchOrSeedUserDataset(
     expiresAt: r.expires_at ?? undefined,
   }));
 
+  const investmentTracking: InvestmentTrackingSettings = invSettingsRes.data
+    ? {
+        mutualFundsEnabled: Boolean(invSettingsRes.data.mutual_funds_enabled),
+        nseEnabled: Boolean(invSettingsRes.data.nse_enabled),
+        bseEnabled: Boolean(invSettingsRes.data.bse_enabled),
+      }
+    : {
+        mutualFundsEnabled: true,
+        nseEnabled: false,
+        bseEnabled: false,
+      };
+
+  const investmentTransactions: InvestmentTxRecord[] = [
+    ...(mfTxRes.data ?? []).map((t) => ({
+      id: t.id,
+      assetClass: 'mutual_fund' as const,
+      kind: t.tx_kind,
+      name: t.scheme_name,
+      symbolOrCode: t.scheme_code,
+      units: Number(t.units),
+      pricePerUnit: Number(t.nav),
+      fees: Number(t.fees ?? 0),
+      totalAmount: Number(t.total_amount),
+      txDate: t.tx_date,
+      notes: t.notes ?? undefined,
+    })),
+    ...(stockTxRes.data ?? []).map((t) => ({
+      id: t.id,
+      assetClass: 'stock' as const,
+      kind: t.tx_kind,
+      name: t.company_name,
+      symbolOrCode: t.symbol,
+      exchange: t.exchange,
+      units: Number(t.quantity),
+      pricePerUnit: Number(t.price),
+      fees: Number(t.fees ?? 0),
+      totalAmount: Number(t.total_amount),
+      txDate: t.tx_date,
+      notes: t.notes ?? undefined,
+    })),
+  ].sort((a, b) => b.txDate.localeCompare(a.txDate));
+
+  const stockWatchlist: WatchlistItem[] = (watchlistRes.data ?? []).map((w) => ({
+    id: w.id,
+    symbol: w.symbol,
+    name: w.company_name,
+    exchange: w.exchange,
+    addedAt: w.created_at,
+  }));
+
   return {
     profile,
     wallets,
@@ -390,6 +453,9 @@ export async function fetchOrSeedUserDataset(
     telegramConnection,
     telegramPreferences,
     receiptScans,
+    investmentTracking,
+    investmentTransactions,
+    stockWatchlist,
   };
 }
 

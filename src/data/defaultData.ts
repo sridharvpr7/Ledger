@@ -84,6 +84,13 @@ export function createBlankUserData(profileOverrides: Partial<Profile> = {}): Le
       transactionEditingEnabled: true,
     },
     receiptScans: [],
+    investmentTracking: {
+      mutualFundsEnabled: true,
+      nseEnabled: false,
+      bseEnabled: false,
+    },
+    investmentTransactions: [],
+    stockWatchlist: [],
   };
 }
 
@@ -539,5 +546,12 @@ export function createDemoDataset(): LedgerDataset {
       transactionEditingEnabled: true,
     },
     receiptScans: [],
+    investmentTracking: {
+      mutualFundsEnabled: true,
+      nseEnabled: false,
+      bseEnabled: false,
+    },
+    investmentTransactions: [],
+    stockWatchlist: [],
   };
 }

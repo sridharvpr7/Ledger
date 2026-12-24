@@ -18,6 +18,7 @@ import { getPushCapabilityStatus } from '../lib/pushNotifications';
 import { COMMON_TIMEZONES } from '../lib/reminders';
 import { formatDateShort } from '../lib/format';
 import { SecurityModal } from '../components/modals/SecurityModal';
+import { getConfiguredMarketDataMode, getMarketDataProvider } from '../features/investments/services/marketProvider';
 import type { AppRoute, CurrencyCode, Profile, ThemeMode } from '../types/ledger';
 
 export function SettingsPage() {
@@ -36,8 +37,16 @@ export function SettingsPage() {
     testTelegramConnection,
     disconnectTelegram,
     updateTelegramPreferences,
+    updateInvestmentTrackingSettings,
     showToast,
   } = useLedger();
+  const invTracking = data.investmentTracking ?? {
+    mutualFundsEnabled: true,
+    nseEnabled: false,
+    bseEnabled: false,
+  };
+  const marketMode = getConfiguredMarketDataMode();
+  const marketProvider = getMarketDataProvider();
   const [securityOpen, setSecurityOpen] = useState(false);
   const [tgBusy, setTgBusy] = useState(false);
   const [tgError, setTgError] = useState<string | null>(null);
@@ -548,6 +557,98 @@ export function SettingsPage() {
               ))}
             </select>
           </div>
+        </section>
+
+        <section className="ledger-card p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2>Investments · Market tracking</h2>
+              <p className="text-[12px]" style={{ color: 'var(--muted)' }}>
+                Independent ON/OFF controls for AMFI mutual funds and NSE/BSE equities.
+              </p>
+            </div>
+            <span
+              className="text-[11px] font-medium px-2.5 py-1 rounded-full shrink-0"
+              style={{
+                background: marketProvider.isConfigured ? 'var(--pos-soft)' : 'var(--field)',
+                color: marketProvider.isConfigured ? 'var(--pos)' : 'var(--muted)',
+              }}
+            >
+              {marketMode === 'delayed'
+                ? '15-minute delayed'
+                : marketMode === 'live'
+                  ? 'Live'
+                  : marketMode === 'eod'
+                    ? 'End of day'
+                    : 'Not configured'}
+            </span>
+          </div>
+
+          <label className="flex items-start justify-between gap-3 cursor-pointer">
+            <div>
+              <div className="text-[14px] font-medium">Mutual Fund Tracking</div>
+              <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
+                Data source: Official AMFI NAV (works independently of stock exchanges)
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              aria-label="Mutual Fund Tracking"
+              checked={invTracking.mutualFundsEnabled}
+              onChange={(e) =>
+                updateInvestmentTrackingSettings({ mutualFundsEnabled: e.target.checked })
+              }
+              className="w-4 h-4 mt-1 accent-[#6447dc]"
+            />
+          </label>
+
+          <label className="flex items-start justify-between gap-3 cursor-pointer">
+            <div>
+              <div className="text-[14px] font-medium">NSE Stock Tracking</div>
+              <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
+                Data source: TrueData (only when authorized and configured)
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              aria-label="NSE Stock Tracking"
+              checked={invTracking.nseEnabled}
+              onChange={(e) =>
+                updateInvestmentTrackingSettings({ nseEnabled: e.target.checked })
+              }
+              className="w-4 h-4 mt-1 accent-[#6447dc]"
+            />
+          </label>
+
+          <label className="flex items-start justify-between gap-3 cursor-pointer">
+            <div>
+              <div className="text-[14px] font-medium">BSE Stock Tracking</div>
+              <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
+                Data source: TrueData (only when authorized and configured)
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              aria-label="BSE Stock Tracking"
+              checked={invTracking.bseEnabled}
+              onChange={(e) =>
+                updateInvestmentTrackingSettings({ bseEnabled: e.target.checked })
+              }
+              className="w-4 h-4 mt-1 accent-[#6447dc]"
+            />
+          </label>
+
+          {(invTracking.nseEnabled || invTracking.bseEnabled) && !marketProvider.isConfigured && (
+            <div
+              className="rounded-xl p-3 text-[12px]"
+              style={{
+                background: 'var(--warn-soft)',
+                color: 'var(--warn)',
+              }}
+            >
+              Market data provider is not configured or licensed. Live/delayed NSE/BSE quotes will remain unavailable until TrueData API access and licensing are enabled on the backend.
+            </div>
+          )}
         </section>
 
         <section className="ledger-card p-5 space-y-3">

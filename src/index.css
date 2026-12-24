@@ -149,7 +149,11 @@
   .ledger-card {
     background: var(--panel);
     border: 1px solid var(--edge);
-    border-radius: 20px;
+    border-radius: 16px;
+  }
+
+  [data-theme="light"] .ledger-card {
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   }
 
   .ledger-field {
@@ -223,4 +227,61 @@
 .investment-workspace .tabular-nums { font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) {
   .investment-tabs button { padding: 0 11px; }
+}
+
+/* Shared interaction styles */
+:root {
+  --motion-fast: 180ms;
+  --motion-ease: cubic-bezier(.2, .7, .2, 1);
+}
+.ledger-card, .app-nav-item, .ledger-field, .ledger-btn-primary,
+.ledger-btn-secondary, .investment-tabs button {
+  transition: background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+.app-nav-item svg, .ledger-btn-primary svg, .ledger-btn-secondary svg {
+  transition: color var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease);
+}
+.app-nav-item[aria-current="page"] { box-shadow: inset 3px 0 0 var(--accent); }
+.ledger-field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.premium-dialog { animation: dialog-appear 220ms var(--motion-ease) both; }
+.finance-chart-tooltip {
+  border: 1px solid var(--edge);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 8px 24px #0002;
+}
+.investment-workspace .ledger-card { border-radius: 18px; }
+.investment-workspace .investment-tabs { margin-bottom: 18px; }
+@keyframes dialog-appear {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (hover: hover) and (pointer: fine) {
+  .ledger-card:hover { border-color: color-mix(in srgb, var(--accent) 32%, var(--edge)); }
+  button.ledger-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px #0002;
+  }
+  .app-nav-item:hover { background-color: var(--accent-soft) !important; color: var(--text) !important; }
+  .app-nav-item:hover svg { color: var(--accent); }
+  .ledger-btn-primary:hover:not(:disabled) { box-shadow: 0 5px 16px var(--accent-soft); }
+  .ledger-btn-secondary:hover:not(:disabled), .ledger-field:hover { border-color: var(--accent); }
+  .investment-tabs button:hover { color: var(--accent); background: var(--accent-soft); }
+  .ledger-card :where(tbody tr, [data-interactive-row]):hover { background: var(--accent-soft); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .premium-dialog { animation: none; }
+  .ledger-card, .app-nav-item, .ledger-field, .ledger-btn-primary,
+  .ledger-btn-secondary, .investment-tabs button, .app-nav-item svg {
+    transition: none !important;
+  }
+  button.ledger-card:hover, button:active { transform: none !important; }
 }

@@ -13,8 +13,8 @@ describe('LEDGER critical functionality tests', () => {
     render(<App skipSplash />);
 
     // Sign up
-    fireEvent.click(screen.getByRole('button', { name: /create an account/i }));
-    fireEvent.change(screen.getByPlaceholderText('Sridhar'), { target: { value: 'Asha' } });
+    fireEvent.click(screen.getByRole('button', { name: /^sign up$/i }));
+    fireEvent.change(screen.getByPlaceholderText('Your name'), { target: { value: 'Asha' } });
     fireEvent.change(screen.getByPlaceholderText('you@example.com'), { target: { value: 'asha@example.com' } });
     fireEvent.change(screen.getByPlaceholderText('At least 6 characters'), { target: { value: 'secret123' } });
     fireEvent.click(screen.getByRole('button', { name: /create account/i }));
@@ -27,13 +27,13 @@ describe('LEDGER critical functionality tests', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
     fireEvent.click(screen.getByRole('button', { name: /sign out/i }));
 
-    expect(screen.getByText('Welcome')).toBeInTheDocument();
+    expect(screen.getByText('Welcome Back')).toBeInTheDocument();
 
     // Log in
-    fireEvent.click(screen.getByRole('button', { name: /log in/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^login$/i }));
     fireEvent.change(screen.getByPlaceholderText('you@example.com'), { target: { value: 'asha@example.com' } });
     fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'secret123' } });
-    fireEvent.click(screen.getByRole('button', { name: /^log in$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
 
     await waitFor(() => {
       expect(screen.getByText('Total balance')).toBeInTheDocument();

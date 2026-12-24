@@ -11,7 +11,7 @@ describe('LEDGER application integration', () => {
     render(<App skipSplash />);
 
     // Welcome screen
-    expect(screen.getByText('Welcome')).toBeInTheDocument();
+    expect(screen.getByText('Welcome Back')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /explore demo/i }));
 
     // Overview dashboard with real demo balance
