@@ -1,4 +1,4 @@
-export interface ExtractedReceiptItem {
+﻿export interface ExtractedReceiptItem {
   name: string;
   price?: number;
 }
@@ -107,7 +107,7 @@ export async function extractReceiptFromBase64(
     'Analyze the attached receipt image and return ONLY a valid JSON object (no markdown fences).',
     'Never invent or hallucinate missing values. If a field is unreadable or ambiguous, set it to null and include the field name in "uncertainFields".',
     `Available expense categories: ${availableCategories.join(', ') || 'Food & Dining, Shopping, Transport, Bills, Health'}.`,
-    `Default currency when currency symbol is ₹ or unspecified on Indian receipts: ${defaultCurrency}.`,
+    `Default currency when currency symbol is â‚¹ or unspecified on Indian receipts: ${defaultCurrency}.`,
     'JSON schema:',
     '{',
     '  "merchant": string | null,',
@@ -127,7 +127,7 @@ export async function extractReceiptFromBase64(
   ].join('\n');
 
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
