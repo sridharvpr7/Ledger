@@ -1,0 +1,116 @@
+﻿diff --git a/supabase/functions/telegram-webhook/index.ts b/supabase/functions/telegram-webhook/index.ts
+index 84f3e29..45d8378 100644
+--- a/supabase/functions/telegram-webhook/index.ts
++++ b/supabase/functions/telegram-webhook/index.ts
+@@ -327,7 +327,7 @@ Deno.serve(async (req) => {
+             const amt = Number(p.amount);
+             await supabase.from('transactions').insert({
+               user_id: linked.userId,
+-              type: 'expense',
++              type: p.type === 'income' ? 'income' : 'expense',
+               amount: amt,
+               description: String(p.description || 'Telegram Expense'),
+               category_id: (p.categoryId as string | null) ?? null,
+@@ -336,12 +336,20 @@ Deno.serve(async (req) => {
+             });
+             await supabase
+               .from('wallets')
+-              .update({ balance: Number(wallet.balance) - amt })
++              .update({
++  balance: Number(wallet.balance) + (p.type === 'income' ? amt : -amt),
++})
+               .eq('id', wallet.id);
+           }
+           await supabase.from('telegram_pending_actions').delete().eq('id', act.id);
+           await answerCallbackQuery(botToken, cq.id, 'Saved!');
+-          await sendTelegramMessage(botToken, chatId, 'Γ£à Expense saved to EXPENSA.');
++          await sendTelegramMessage(
++  botToken,
++  chatId,
++  p.type === 'income'
++    ? 'Γ£à Income saved to EXPENSA. Wallet balance increased.'
++    : 'Γ£à Expense saved to EXPENSA.',
++);
+         } else if (act.action_type === 'edit' && p.transactionId) {
+           const patch: Record<string, unknown> = {};
+           if (p.amount) patch.amount = Number(p.amount);
+@@ -597,6 +605,7 @@ Deno.serve(async (req) => {
+           '/recent ΓÇö Recent transactions',
+           '/category ΓÇö Category spending summary',
+           '/add amount category description ΓÇö Add expense',
++          '/income amount description ΓÇö Add income',
+           '/edit transaction_id amount description ΓÇö Edit transaction',
+           '/delete transaction_id ΓÇö Delete transaction',
+           '/cancel ΓÇö Cancel pending action',
+@@ -686,22 +695,55 @@ Deno.serve(async (req) => {
+           expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+         })
+         .select()
+-        .single();
+-      if (act) {
+-        await sendTelegramMessage(
+-          botToken,
+-          chatId,
+-          `Confirm adding expense:\n<b>${desc}</b> ΓÇö ${formatCurrency(amt, currency)}`,
+-          {
+-            inline_keyboard: [
+-              [
+-                { text: 'Γ£à Confirm & Save', callback_data: `act_confirm:${act.id}` },
+-                { text: 'Γ¥î Cancel', callback_data: `act_cancel:${act.id}` },
+-              ],
+-            ],
+-          },
+-        );
+-      }
++        } else if (cmd === '/add' || cmd === '/income') {
++  const isIncome = cmd === '/income';
++  const amt = Number(args[0]);
++  const description = args.slice(1).join(' ').trim();
++
++  if (!Number.isFinite(amt) || amt <= 0 || !description) {
++    await sendTelegramMessage(
++      botToken,
++      chatId,
++      isIncome
++        ? 'Usage: <code>/income 2500 Salary</code>'
++        : 'Usage: <code>/add 250 Food Lunch</code>',
++    );
++    return new Response('OK', { status: 200 });
++  }
++
++  const { data: act, error: actionError } = await supabase
++    .from('telegram_pending_actions')
++    .insert({
++      user_id: linked.userId,
++      telegram_user_id: tgUserId,
++      action_type: 'add',
++      payload: {
++        amount: amt,
++        description,
++        type: isIncome ? 'income' : 'expense',
++      },
++      expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
++    })
++    .select()
++    .single();
++
++  if (actionError) throw actionError;
++
++  if (act) {
++    await sendTelegramMessage(
++      botToken,
++      chatId,
++      `Confirm adding ${isIncome ? 'income' : 'expense'}:\n<b>${description}</b> ΓÇö ${formatCurrency(amt, currency)}`,
++      {
++        inline_keyboard: [
++          [
++            { text: 'Γ£à Confirm & Save', callback_data: `act_confirm:${act.id}` },
++            { text: 'Γ¥î Cancel', callback_data: `act_cancel:${act.id}` },
++          ],
++        ],
++      },
++    );
++  }
+     } else if (cmd === '/edit') {
+       const txId = args[0];
+       const newAmt = Number(args[1]);

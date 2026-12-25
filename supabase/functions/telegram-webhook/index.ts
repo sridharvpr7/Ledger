@@ -23,9 +23,9 @@ function formatReceiptPreview(d: ExtractedReceiptData): string {
   const itemsText =
     d.items.length > 0
       ? `\n\n<b>Items:</b>\n${d.items
-          .slice(0, 8)
-          .map((i) => `• ${i.name}${i.price !== undefined ? ` (${formatCurrency(i.price, d.currency)})` : ''}`)
-          .join('\n')}`
+        .slice(0, 8)
+        .map((i) => `• ${i.name}${i.price !== undefined ? ` (${formatCurrency(i.price, d.currency)})` : ''}`)
+        .join('\n')}`
       : '';
   const uncertainText =
     d.uncertainFields.length > 0
@@ -316,32 +316,47 @@ Deno.serve(async (req) => {
           await answerCallbackQuery(botToken, cq.id, 'Deleted');
           await sendTelegramMessage(botToken, chatId, '🗑️ Transaction deleted and balance updated.');
         } else if (act.action_type === 'add') {
-          const { data: wallets } = await supabase
-            .from('wallets')
-            .select('id, balance')
-            .eq('user_id', linked.userId)
-            .order('sort_order')
-            .limit(1);
-          const wallet = wallets?.[0];
-          if (wallet) {
-            const amt = Number(p.amount);
-            await supabase.from('transactions').insert({
-              user_id: linked.userId,
-              type: 'expense',
-              amount: amt,
-              description: String(p.description || 'Telegram Expense'),
-              category_id: (p.categoryId as string | null) ?? null,
-              wallet_id: wallet.id,
-              occurred_at: new Date().toISOString(),
-            });
-            await supabase
-              .from('wallets')
-              .update({ balance: Number(wallet.balance) - amt })
-              .eq('id', wallet.id);
+          const { data: result, error: confirmError } = await supabase.rpc(
+            'confirm_telegram_transaction',
+            {
+              p_action_id: act.id,
+              p_user_id: linked.userId,
+              p_telegram_user_id: tgUserId,
+            },
+          );
+
+          if (confirmError || !result?.success) {
+            console.error(
+              'Telegram transaction confirmation failed:',
+              confirmError,
+            );
+
+            await answerCallbackQuery(
+              botToken,
+              cq.id,
+              confirmError?.message?.toLowerCase().includes('expired')
+                ? 'Confirmation expired.'
+                : 'Could not save. Please try again.',
+            );
+
+            await sendTelegramMessage(
+              botToken,
+              chatId,
+              'Transaction was not saved. Please check your wallet and try again.',
+            );
+
+            return new Response('OK', { status: 200 });
           }
-          await supabase.from('telegram_pending_actions').delete().eq('id', act.id);
+
           await answerCallbackQuery(botToken, cq.id, 'Saved!');
-          await sendTelegramMessage(botToken, chatId, '✅ Expense saved to EXPENSA.');
+
+          await sendTelegramMessage(
+            botToken,
+            chatId,
+            result.type === 'income'
+              ? 'Income saved to EXPENSA. Wallet balance increased.'
+              : 'Expense saved to EXPENSA.',
+          );
         } else if (act.action_type === 'edit' && p.transactionId) {
           const patch: Record<string, unknown> = {};
           if (p.amount) patch.amount = Number(p.amount);
@@ -359,9 +374,15 @@ Deno.serve(async (req) => {
       }
 
       if (action === 'act_cancel' && targetId) {
-        await supabase.from('telegram_pending_actions').delete().eq('id', targetId);
+        await supabase
+          .from('telegram_pending_actions')
+          .delete()
+          .eq('id', targetId)
+          .eq('user_id', linked.userId)
+          .eq('telegram_user_id', tgUserId);
+
         await answerCallbackQuery(botToken, cq.id, 'Cancelled');
-        await sendTelegramMessage(botToken, chatId, '❌ Cancelled.');
+        await sendTelegramMessage(botToken, chatId, 'Cancelled.');
         return new Response('OK', { status: 200 });
       }
 
@@ -597,6 +618,7 @@ Deno.serve(async (req) => {
           '/recent — Recent transactions',
           '/category — Category spending summary',
           '/add amount category description — Add expense',
+          '/income amount description — Add income',
           '/edit transaction_id amount description — Edit transaction',
           '/delete transaction_id — Delete transaction',
           '/cancel — Cancel pending action',
@@ -668,35 +690,68 @@ Deno.serve(async (req) => {
       const monthKey = new Date().toISOString().slice(0, 7);
       const report = await buildMonthlyReport(supabase, linked.userId, currency, monthKey);
       await sendTelegramMessage(botToken, chatId, report);
-    } else if (cmd === '/add') {
+    } else if (cmd === '/add' || cmd === '/income') {
+      const isIncome = cmd === '/income';
       const amt = Number(args[0]);
-      const catName = args[1] ?? '';
-      const desc = args.slice(2).join(' ') || catName || 'Expense';
-      if (!Number.isFinite(amt) || amt <= 0) {
-        await sendTelegramMessage(botToken, chatId, 'Usage: <code>/add 250 Food Lunch</code>');
+
+      const catName = isIncome ? '' : (args[1] ?? '');
+      const description = isIncome
+        ? args.slice(1).join(' ').trim()
+        : args.slice(2).join(' ').trim() || catName || 'Expense';
+
+      if (!Number.isFinite(amt) || amt <= 0 || !description) {
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          isIncome
+            ? 'Usage: <code>/income 2500 Salary</code>'
+            : 'Usage: <code>/add 250 Food Lunch</code>',
+        );
         return new Response('OK', { status: 200 });
       }
-      const { data: act } = await supabase
+
+      const { data: categories } = isIncome
+        ? { data: [] }
+        : await supabase
+          .from('categories')
+          .select('id, name')
+          .eq('user_id', linked.userId)
+          .eq('type', 'expense');
+
+      const matchedCategory = (categories ?? []).find(
+        (category) =>
+          String(category.name).toLowerCase() === catName.toLowerCase(),
+      );
+
+      const { data: act, error: actionError } = await supabase
         .from('telegram_pending_actions')
         .insert({
           user_id: linked.userId,
           telegram_user_id: tgUserId,
           action_type: 'add',
-          payload: { amount: amt, description: desc },
+          payload: {
+            amount: amt,
+            description,
+            type: isIncome ? 'income' : 'expense',
+            categoryId: matchedCategory?.id ?? null,
+          },
           expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
         })
         .select()
         .single();
+
+      if (actionError) throw actionError;
+
       if (act) {
         await sendTelegramMessage(
           botToken,
           chatId,
-          `Confirm adding expense:\n<b>${desc}</b> — ${formatCurrency(amt, currency)}`,
+          `Confirm adding ${isIncome ? 'income' : 'expense'}:\n<b>${description}</b> - ${formatCurrency(amt, currency)}`,
           {
             inline_keyboard: [
               [
-                { text: '✅ Confirm & Save', callback_data: `act_confirm:${act.id}` },
-                { text: '❌ Cancel', callback_data: `act_cancel:${act.id}` },
+                { text: 'Confirm & Save', callback_data: `act_confirm:${act.id}` },
+                { text: 'Cancel', callback_data: `act_cancel:${act.id}` },
               ],
             ],
           },
