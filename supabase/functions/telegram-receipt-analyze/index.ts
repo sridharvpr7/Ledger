@@ -10,6 +10,10 @@ import {
   createAdminClient,
 } from '../_shared/telegram.ts';
 import { extractReceiptFromBase64 } from '../_shared/receiptExtractor.ts';
+import {
+  resolveOrCreateReceiptCategory,
+  type CategoryRecord,
+} from '../_shared/aiCategoryResolver.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -55,11 +59,12 @@ Deno.serve(async (req) => {
 
     const [{ data: profile }, { data: categories }] = await Promise.all([
       supabase.from('profiles').select('currency').eq('id', userId).maybeSingle(),
-      supabase.from('categories').select('name').eq('user_id', userId).eq('type', 'expense'),
+      supabase.from('categories').select('id, name, type').eq('user_id', userId).eq('type', 'expense'),
     ]);
 
     const defaultCurrency = (profile?.currency as 'INR' | 'USD' | 'EUR' | 'GBP') ?? 'INR';
-    const catNames = (categories ?? []).map((c) => c.name as string);
+    const catRecords = (categories ?? []) as CategoryRecord[];
+    const catNames = catRecords.map((c) => c.name);
 
     const extraction = await extractReceiptFromBase64(base64, mimeType, catNames, defaultCurrency);
     if (extraction.error || !extraction.data) {
@@ -68,6 +73,21 @@ Deno.serve(async (req) => {
         { status: 422, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
       );
     }
+
+    const resolvedCat = await resolveOrCreateReceiptCategory(
+      supabase,
+      userId,
+      'expense',
+      extraction.data,
+      catRecords,
+    );
+    const enrichedData = {
+      ...extraction.data,
+      suggestedCategory: resolvedCat.categoryName ?? extraction.data.suggestedCategory,
+      categoryId: resolvedCat.categoryId,
+      categoryName: resolvedCat.categoryName,
+      categoryCreatedByAi: resolvedCat.createdByAi,
+    };
 
     // Check for potential duplicate transaction (same amount + date)
     let possibleDuplicate = false;
@@ -95,8 +115,8 @@ Deno.serve(async (req) => {
         {
           user_id: userId,
           source: body.source || 'web',
-          extracted_data: extraction.data,
-          uncertain_fields: extraction.data.uncertainFields,
+          extracted_data: enrichedData,
+          uncertain_fields: enrichedData.uncertainFields,
           status: 'pending',
           idempotency_key: idempotencyKey,
           expires_at: expiresAt,
@@ -112,7 +132,7 @@ Deno.serve(async (req) => {
       JSON.stringify({
         pendingReceiptId: pending.id,
         idempotencyKey,
-        extracted: extraction.data,
+        extracted: enrichedData,
         possibleDuplicate,
         expiresAt,
       }),

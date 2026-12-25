@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { Modal } from '../components/ui/Modal';
@@ -16,13 +16,27 @@ export function CategoriesPage({
 }) {
   const { data, addCategory, reorderCategory, deleteCategory } = useLedger();
   const [tab, setTab] = useState<CategoryType>('expense');
+  const [search, setSearch] = useState('');
 
   const [name, setName] = useState('');
   const [catType, setCatType] = useState<CategoryType>('expense');
   const [color, setColor] = useState('#A791FF');
   const [error, setError] = useState<string | null>(null);
 
-  const items = data.categories.filter((c) => c.type === tab);
+  const counts = useMemo(
+    () => ({
+      expense: data.categories.filter((c) => c.type === 'expense').length,
+      income: data.categories.filter((c) => c.type === 'income').length,
+    }),
+    [data.categories],
+  );
+
+  const items = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return data.categories.filter(
+      (c) => c.type === tab && (!q || c.name.toLowerCase().includes(q)),
+    );
+  }, [data.categories, tab, search]);
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,13 +57,30 @@ export function CategoriesPage({
 
   return (
     <div className="space-y-5">
-      <div className="flex justify-end lg:hidden">
-        <button type="button" onClick={onOpenAdd} className="ledger-btn-primary">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative flex-1 min-w-[200px] max-w-[360px]">
+          <Search
+            size={15}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            style={{ color: 'var(--muted)' }}
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={`Search ${tab} categories`}
+            aria-label={`Search ${tab} categories`}
+            className="ledger-field pl-9"
+          />
+        </div>
+        <button type="button" onClick={onOpenAdd} className="ledger-btn-primary lg:hidden">
           <Plus size={16} /> Add category
         </button>
       </div>
 
       <div
+        role="tablist"
+        aria-label="Category type"
         className="grid grid-cols-2 p-1 rounded-2xl gap-1"
         style={{ background: 'var(--panel)', border: '1px solid var(--edge)' }}
       >
@@ -57,67 +88,96 @@ export function CategoriesPage({
           <button
             key={t}
             type="button"
+            role="tab"
+            aria-selected={tab === t}
             onClick={() => setTab(t)}
-            className="rounded-xl min-h-[40px] text-[13.5px] capitalize"
+            className="rounded-xl min-h-[40px] text-[13.5px] capitalize gap-2"
             style={{
               background: tab === t ? 'var(--accent-solid)' : 'transparent',
               color: tab === t ? '#FFFFFF' : 'var(--muted)',
             }}
           >
-            {t}
+            <span>{t}</span>
+            <span
+              className="text-[11px] px-1.5 py-0.5 rounded-full tabular-nums"
+              style={{
+                background: tab === t ? 'rgba(255,255,255,0.2)' : 'var(--field)',
+                color: tab === t ? '#FFFFFF' : 'var(--muted)',
+              }}
+            >
+              {counts[t]}
+            </span>
           </button>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {items.map((cat, idx) => (
-          <section key={cat.id} className="ledger-card p-4 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <CategoryIcon icon={cat.icon} color={cat.color} />
-                <div className="min-w-0">
-                  <div className="text-[14.5px] font-semibold truncate">{cat.name}</div>
-                  <div className="text-[12px] capitalize" style={{ color: 'var(--muted)' }}>
-                    {cat.type}
+      {items.length === 0 ? (
+        <div className="ledger-card p-6 text-center text-[13px]" style={{ color: 'var(--muted)' }}>
+          {search.trim()
+            ? `No ${tab} categories match "${search.trim()}".`
+            : `No ${tab} categories yet. Add one to get started.`}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {items.map((cat, idx) => (
+            <section key={cat.id} className="ledger-card p-4 flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <CategoryIcon icon={cat.icon} color={cat.color} />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <div className="text-[14.5px] font-semibold truncate">{cat.name}</div>
+                      {cat.isAiCreated && (
+                        <span
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0"
+                          style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          <Sparkles size={10} /> AI Created
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[12px] capitalize" style={{ color: 'var(--muted)' }}>
+                      {cat.type}
+                    </div>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => deleteCategory(cat.id)}
+                  aria-label={`Delete ${cat.name}`}
+                  className="w-8 h-8 min-h-0 rounded-lg opacity-60 hover:opacity-100"
+                  style={{ color: 'var(--neg)' }}
+                >
+                  <Trash2 size={14} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => deleteCategory(cat.id)}
-                aria-label={`Delete ${cat.name}`}
-                className="w-8 h-8 min-h-0 rounded-lg opacity-60 hover:opacity-100"
-                style={{ color: 'var(--neg)' }}
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
 
-            <div className="flex items-center gap-1 pt-1">
-              <button
-                type="button"
-                disabled={idx === 0}
-                onClick={() => reorderCategory(cat.id, 'up')}
-                aria-label={`Move ${cat.name} up`}
-                className="w-8 h-8 min-h-0 rounded-lg hover:bg-white/5"
-                style={{ color: 'var(--muted)' }}
-              >
-                <ArrowUp size={15} />
-              </button>
-              <button
-                type="button"
-                disabled={idx === items.length - 1}
-                onClick={() => reorderCategory(cat.id, 'down')}
-                aria-label={`Move ${cat.name} down`}
-                className="w-8 h-8 min-h-0 rounded-lg hover:bg-white/5"
-                style={{ color: 'var(--muted)' }}
-              >
-                <ArrowDown size={15} />
-              </button>
-            </div>
-          </section>
-        ))}
-      </div>
+              <div className="flex items-center gap-1 pt-1">
+                <button
+                  type="button"
+                  disabled={idx === 0 || Boolean(search.trim())}
+                  onClick={() => reorderCategory(cat.id, 'up')}
+                  aria-label={`Move ${cat.name} up`}
+                  className="w-8 h-8 min-h-0 rounded-lg hover:bg-white/5"
+                  style={{ color: 'var(--muted)' }}
+                >
+                  <ArrowUp size={15} />
+                </button>
+                <button
+                  type="button"
+                  disabled={idx === items.length - 1 || Boolean(search.trim())}
+                  onClick={() => reorderCategory(cat.id, 'down')}
+                  aria-label={`Move ${cat.name} down`}
+                  className="w-8 h-8 min-h-0 rounded-lg hover:bg-white/5"
+                  style={{ color: 'var(--muted)' }}
+                >
+                  <ArrowDown size={15} />
+                </button>
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
 
       <Modal open={addOpen} onClose={onCloseAdd} title="Add category">
         <form onSubmit={handleAdd} className="space-y-4">

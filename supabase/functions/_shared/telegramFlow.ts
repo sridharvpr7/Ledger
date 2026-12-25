@@ -8,8 +8,82 @@ export interface TelegramWalletOption {
   name: string;
 }
 
+export function normalizeCategoryName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/**
+ * Deduplicates Telegram categories strictly by ID (primary identity).
+ * Also detects conflicting normalized duplicate names across distinct IDs without merging them.
+ */
+export function deduplicateCategories(
+  categories: TelegramCategoryOption[],
+): { categories: TelegramCategoryOption[]; duplicateNames: string[] } {
+  const seenIds = new Set<string>();
+  const seenNames = new Map<string, string>();
+  const duplicateNames = new Set<string>();
+  const unique: TelegramCategoryOption[] = [];
+
+  for (const cat of categories) {
+    const id = typeof cat?.id === 'string' ? cat.id.trim() : '';
+    const name = typeof cat?.name === 'string' ? cat.name.trim() : '';
+    if (!id || !name) continue;
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+
+    const norm = normalizeCategoryName(name);
+    if (seenNames.has(norm)) {
+      duplicateNames.add(norm);
+    } else {
+      seenNames.set(norm, id);
+    }
+
+    unique.push({ id, name });
+  }
+
+  return {
+    categories: unique,
+    duplicateNames: Array.from(duplicateNames),
+  };
+}
+
+/**
+ * Parses shorthand commands such as `/add 45 tea`, `/add 125.50 lunch`, `/income 500 freelance`.
+ * Preserves the description text without automatically treating it as a category name.
+ */
+export function parseShorthandCommand(
+  args: string[],
+): { ok: true; amount: number; description: string } | { ok: false; error: string } {
+  if (args.length < 2) {
+    return { ok: false, error: 'Provide both an amount and a description.' };
+  }
+  const parsedAmt = validateTransactionAmount(args[0] ?? '');
+  if (!parsedAmt.ok) {
+    return parsedAmt;
+  }
+  const description = args.slice(1).join(' ').trim();
+  if (!description) {
+    return { ok: false, error: 'Description cannot be empty.' };
+  }
+  if (description.length > 120) {
+    return { ok: false, error: 'Description cannot exceed 120 characters.' };
+  }
+  return { ok: true, amount: parsedAmt.amount, description };
+}
+
 export function parseTransactionType(value: unknown): 'income' | 'expense' | null {
   return value === 'income' || value === 'expense' ? value : null;
+}
+
+export function isPlainObjectPayload(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function parsePageNumber(raw: string | undefined, maxPage = 1000): number | null {
+  if (!raw || !/^\d+$/.test(raw.trim())) return null;
+  const parsed = Number(raw.trim());
+  if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > maxPage) return null;
+  return parsed;
 }
 
 export function escapeTelegramHtml(value: string): string {
@@ -86,9 +160,11 @@ export function buildCategoryKeyboard(
   page = 0,
   pageSize = 8,
 ) {
-  const totalPages = Math.max(1, Math.ceil(categories.length / pageSize));
-  const safePage = Math.max(0, Math.min(page, totalPages - 1));
-  const slice = categories.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const { categories: uniqueCategories } = deduplicateCategories(categories);
+  const totalPages = Math.max(1, Math.ceil(uniqueCategories.length / pageSize));
+  const normalizedPage = Number.isInteger(page) && page >= 0 ? page : 0;
+  const safePage = Math.max(0, Math.min(normalizedPage, totalPages - 1));
+  const slice = uniqueCategories.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   const rows: Array<Array<{ text: string; callback_data: string }>> = [];
   for (let i = 0; i < slice.length; i += 2) {
@@ -126,7 +202,8 @@ export function buildWalletKeyboard(
 ) {
   const encodedActionId = encodeUuid(actionId);
   const totalPages = Math.max(1, Math.ceil(wallets.length / pageSize));
-  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const normalizedPage = Number.isInteger(page) && page >= 0 ? page : 0;
+  const safePage = Math.max(0, Math.min(normalizedPage, totalPages - 1));
   const slice = wallets.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   const rows: Array<Array<{ text: string; callback_data: string }>> = [];

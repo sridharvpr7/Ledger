@@ -3,6 +3,7 @@ import { Camera } from 'lucide-react';
 import { useLedger } from '../../store/LedgerContext';
 import type { Transaction, TransactionType } from '../../types/ledger';
 import { Modal } from '../ui/Modal';
+import { CategoryPicker } from '../ui/CategoryPicker';
 import { ReceiptScannerPanel } from './ReceiptScannerPanel';
 
 export function AddTransactionModal({
@@ -195,23 +196,12 @@ export function AddTransactionModal({
         </div>
 
         {type !== 'transfer' && (
-          <div>
-            <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-              Category
-            </label>
-            <select
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className="ledger-field"
-            >
-              <option value="">Select category</option>
-              {availableCategories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <CategoryPicker
+            categories={availableCategories}
+            selectedId={categoryId}
+            onSelect={setCategoryId}
+            typeLabel={type === 'income' ? 'income' : 'expense'}
+          />
         )}
 
         <div className={type === 'transfer' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>

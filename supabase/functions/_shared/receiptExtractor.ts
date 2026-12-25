@@ -1,4 +1,4 @@
-﻿export interface ExtractedReceiptItem {
+export interface ExtractedReceiptItem {
   name: string;
   price?: number;
 }
@@ -14,6 +14,10 @@ export interface ExtractedReceiptData {
   discount?: number | null;
   paymentMethod?: string | null;
   suggestedCategory: string | null;
+  proposedNewCategory?: string | null;
+  categoryId?: string | null;
+  categoryName?: string | null;
+  categoryCreatedByAi?: boolean;
   receiptReference?: string | null;
   notes?: string | null;
   uncertainFields: string[];
@@ -82,6 +86,10 @@ export function normalizeExtractedReceipt(
       typeof raw.suggestedCategory === 'string' && raw.suggestedCategory.trim()
         ? raw.suggestedCategory.trim()
         : null,
+    proposedNewCategory:
+      typeof raw.proposedNewCategory === 'string' && raw.proposedNewCategory.trim()
+        ? raw.proposedNewCategory.trim().slice(0, 30)
+        : null,
     receiptReference:
       typeof raw.receiptReference === 'string' && raw.receiptReference.trim()
         ? raw.receiptReference.trim()
@@ -106,8 +114,10 @@ export async function extractReceiptFromBase64(
     'You are a precision financial receipt OCR & extraction engine.',
     'Analyze the attached receipt image and return ONLY a valid JSON object (no markdown fences).',
     'Never invent or hallucinate missing values. If a field is unreadable or ambiguous, set it to null and include the field name in "uncertainFields".',
-    `Available expense categories: ${availableCategories.join(', ') || 'Food & Dining, Shopping, Transport, Bills, Health'}.`,
-    `Default currency when currency symbol is â‚¹ or unspecified on Indian receipts: ${defaultCurrency}.`,
+    `Available expense categories: ${availableCategories.join(', ') || 'None'}.`,
+    'Match the receipt to the most suitable existing category in "suggestedCategory" whenever one fits.',
+    'Only if NO existing category fits AND the receipt clearly shows what was bought (merchant or items), set "suggestedCategory": null and propose a concise 1-3 word category name in "proposedNewCategory" (never use generic words like Other, Misc, General, Expense, or Unknown). Otherwise set "proposedNewCategory": null.',
+    `Default currency when currency symbol is ₹ or unspecified on Indian receipts: ${defaultCurrency}.`,
     'JSON schema:',
     '{',
     '  "merchant": string | null,',
@@ -120,6 +130,7 @@ export async function extractReceiptFromBase64(
     '  "discount": number | null,',
     '  "paymentMethod": string | null,',
     '  "suggestedCategory": string | null,',
+    '  "proposedNewCategory": string | null,',
     '  "receiptReference": string | null,',
     '  "notes": string | null,',
     '  "uncertainFields": string[]',

@@ -8,6 +8,8 @@ import {
   buildCategoryKeyboard,
   buildWalletKeyboard,
   escapeTelegramHtml,
+  isPlainObjectPayload,
+  parsePageNumber,
   parseTransactionType,
   validateTransactionAmount,
   encodeUuid,
@@ -163,6 +165,83 @@ describe('Telegram Smart Transactions — Dynamic Categories & Validation', () =
     expect(instantDeleteIdx).toBeGreaterThan(-1);
     expect(notFoundIdx).toBeGreaterThan(instantDeleteIdx);
     expect(undoInsertIdx).toBeGreaterThan(notFoundIdx);
+  });
+
+  it('rejects malformed or null payloads at runtime', () => {
+    expect(isPlainObjectPayload({ step: 'awaiting_wallet' })).toBe(true);
+    expect(isPlainObjectPayload(null)).toBe(false);
+    expect(isPlainObjectPayload(undefined)).toBe(false);
+    expect(isPlainObjectPayload([])).toBe(false);
+    expect(isPlainObjectPayload('string')).toBe(false);
+    expect(isPlainObjectPayload(123)).toBe(false);
+
+    expect(webhookSrc).toContain('if (!isPlainObjectPayload(act.payload))');
+    expect(webhookSrc).toContain('if (!isPlainObjectPayload(activeAdd.payload))');
+    expect(webhookSrc).not.toMatch(/if \(action === 'tx_wal[\s\S]{0,1600}as Record<string, unknown>/);
+  });
+
+  it('guards the stale-category reset inside tx_wal before sending the category keyboard', () => {
+    const txWalIdx = webhookSrc.indexOf("if (action === 'tx_wal' && targetId && extra)");
+    const resetIdx = webhookSrc.indexOf("payload: { step: 'awaiting_category', type: txType }", txWalIdx);
+    const snippet = webhookSrc.slice(resetIdx, resetIdx + 550);
+
+    expect(txWalIdx).toBeGreaterThan(-1);
+    expect(resetIdx).toBeGreaterThan(txWalIdx);
+    expect(snippet).toContain(".eq('action_type', 'add')");
+    expect(snippet).toContain(".contains('payload', { step: 'awaiting_wallet' })");
+    expect(snippet).toContain(".gt('expires_at', now)");
+    expect(snippet).toContain(".select('id')");
+    expect(snippet).toContain('.maybeSingle()');
+    expect(snippet).toContain('if (resetCatError || !resetCatAction)');
+  });
+
+  it('rejects expired sessions in tx_wal_page, tx_wal, and interactive replies', () => {
+    const txWalPageIdx = webhookSrc.indexOf("if (action === 'tx_wal_page' && targetId)");
+    const txWalIdx = webhookSrc.indexOf("if (action === 'tx_wal' && targetId && extra)");
+    const activeAddIdx = webhookSrc.indexOf('if (activeAdd)');
+
+    expect(webhookSrc.slice(txWalPageIdx, txWalIdx)).toContain(".gt('expires_at', now)");
+    expect(webhookSrc.slice(txWalIdx, txWalIdx + 900)).toContain(".gt('expires_at', now)");
+    expect(webhookSrc.slice(activeAddIdx, activeAddIdx + 400)).toContain(
+      'new Date(activeAdd.expires_at).getTime() <= Date.now()',
+    );
+  });
+
+  it('validates wallet page numbers and clamps invalid keyboard pagination safely', () => {
+    expect(parsePageNumber('0')).toBe(0);
+    expect(parsePageNumber('2')).toBe(2);
+    expect(parsePageNumber(undefined)).toBeNull();
+    expect(parsePageNumber('')).toBeNull();
+    expect(parsePageNumber('-1')).toBeNull();
+    expect(parsePageNumber('1.5')).toBeNull();
+    expect(parsePageNumber('NaN')).toBeNull();
+    expect(parsePageNumber('Infinity')).toBeNull();
+    expect(parsePageNumber('1001')).toBeNull();
+    expect(parsePageNumber('999999999')).toBeNull();
+
+    const wallets = Array.from({ length: 10 }, (_, i) => ({
+      id: `22222222-2222-4222-8222-${String(i + 1).padStart(12, '0')}`,
+      name: `Wallet ${i + 1}`,
+    }));
+    expect(buildWalletKeyboard(wallets, actionId, -5, 8).inline_keyboard[0][0].text).toBe('Wallet 1');
+    expect(buildWalletKeyboard(wallets, actionId, Number.NaN, 8).inline_keyboard[0][0].text).toBe('Wallet 1');
+    expect(buildWalletKeyboard(wallets, actionId, 1.5, 8).inline_keyboard[0][0].text).toBe('Wallet 1');
+    expect(buildWalletKeyboard(wallets, actionId, Number.POSITIVE_INFINITY, 8).inline_keyboard[0][0].text).toBe('Wallet 1');
+    expect(buildWalletKeyboard(wallets, actionId, 9999, 8).inline_keyboard[0][0].text).toBe('Wallet 9');
+  });
+
+  it('does not delete pending actions or claim save success on ambiguous instant-save failure', () => {
+    const recoveryMsg =
+      'Could not confirm instant save. Please check /recent before retrying, or send /cancel to start over.';
+    const occurrences = webhookSrc.split('if (instantErr || !instantRes?.success)');
+    expect(occurrences.length).toBeGreaterThanOrEqual(3); // 2 call sites
+
+    for (const block of occurrences.slice(1)) {
+      const handlerBody = block.slice(0, 420);
+      expect(handlerBody).toContain(recoveryMsg);
+      expect(handlerBody).not.toContain('.delete()');
+      expect(handlerBody).not.toContain('saved successfully');
+    }
   });
 });
 

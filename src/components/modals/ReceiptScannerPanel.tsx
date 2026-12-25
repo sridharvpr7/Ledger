@@ -6,6 +6,7 @@ import {
   FileImage,
   Loader2,
   RotateCw,
+  Sparkles,
   Upload,
   WifiOff,
   X,
@@ -81,12 +82,14 @@ export function ReceiptScannerPanel({
     setMerchant(ext.merchant ?? '');
     setAmount(ext.amount !== null ? String(ext.amount) : '');
     setDate(ext.date ?? new Date().toISOString().slice(0, 10));
-    const matchedCat = expenseCategories.find(
-      (c) =>
-        ext.suggestedCategory &&
-        c.name.toLowerCase().includes(ext.suggestedCategory.toLowerCase()),
-    );
-    setCategoryId(matchedCat?.id ?? expenseCategories[0]?.id ?? '');
+    const matchedCat =
+      (ext.categoryId ? expenseCategories.find((c) => c.id === ext.categoryId) : undefined) ??
+      expenseCategories.find(
+        (c) =>
+          ext.suggestedCategory &&
+          c.name.toLowerCase().includes(ext.suggestedCategory.toLowerCase()),
+      );
+    setCategoryId(matchedCat?.id ?? ext.categoryId ?? expenseCategories[0]?.id ?? '');
     setMemo(ext.paymentMethod ? `Paid via ${ext.paymentMethod}` : ext.notes ?? '');
 
     const localDup = findPossibleDuplicateTransaction(
@@ -436,9 +439,20 @@ export function ReceiptScannerPanel({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11.5px] mb-1" style={{ color: 'var(--muted)' }}>
-                    Category
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-[11.5px]" style={{ color: 'var(--muted)' }}>
+                      Category
+                    </label>
+                    {(extracted.categoryCreatedByAi ||
+                      expenseCategories.find((c) => c.id === categoryId)?.isAiCreated) && (
+                      <span
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
+                        style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      >
+                        <Sparkles size={10} /> AI Created
+                      </span>
+                    )}
+                  </div>
                   <select
                     value={categoryId}
                     disabled={!editMode}
@@ -448,9 +462,16 @@ export function ReceiptScannerPanel({
                     <option value="">Uncategorized</option>
                     {expenseCategories.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name}
+                        {c.name}{c.isAiCreated ? ' (AI Created)' : ''}
                       </option>
                     ))}
+                    {extracted.categoryId &&
+                      !expenseCategories.some((c) => c.id === extracted.categoryId) && (
+                        <option value={extracted.categoryId}>
+                          {extracted.categoryName ?? extracted.suggestedCategory ?? 'AI Category'}
+                          {extracted.categoryCreatedByAi ? ' (AI Created)' : ''}
+                        </option>
+                      )}
                   </select>
                 </div>
               </div>

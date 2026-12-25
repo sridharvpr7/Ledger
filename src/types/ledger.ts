@@ -89,6 +89,7 @@ export interface Category {
   icon: string;
   color: string;
   sortOrder: number;
+  isAiCreated?: boolean;
 }
 
 export interface Transaction {
@@ -264,6 +265,10 @@ export interface ExtractedReceiptData {
   discount?: number | null;
   paymentMethod?: string | null;
   suggestedCategory: string | null;
+  proposedNewCategory?: string | null;
+  categoryId?: string | null;
+  categoryName?: string | null;
+  categoryCreatedByAi?: boolean;
   receiptReference?: string | null;
   notes?: string | null;
   uncertainFields: string[];

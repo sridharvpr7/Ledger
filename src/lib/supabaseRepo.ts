@@ -205,6 +205,7 @@ export async function fetchOrSeedUserDataset(
     icon: c.icon,
     color: c.color,
     sortOrder: Number(c.sort_order),
+    isAiCreated: Boolean(c.is_ai_created),
   }));
 
   const transactions: Transaction[] = (txRes.data ?? [])

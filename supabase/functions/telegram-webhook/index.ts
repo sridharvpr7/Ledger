@@ -21,11 +21,19 @@ import {
 import {
   buildCategoryKeyboard,
   buildWalletKeyboard,
+  deduplicateCategories,
   escapeTelegramHtml,
+  isPlainObjectPayload,
+  parsePageNumber,
+  parseShorthandCommand,
   parseTransactionType,
   validateTransactionAmount,
   decodeUuid,
 } from '../_shared/telegramFlow.ts';
+import {
+  resolveOrCreateReceiptCategory,
+  type CategoryRecord,
+} from '../_shared/aiCategoryResolver.ts';
 
 function formatReceiptPreview(d: ExtractedReceiptData): string {
   const itemsText =
@@ -45,7 +53,7 @@ function formatReceiptPreview(d: ExtractedReceiptData): string {
     '',
     `<b>Merchant:</b> ${d.merchant ?? 'Unclear'}`,
     `<b>Amount:</b> ${d.amount !== null ? formatCurrency(d.amount, d.currency) : 'Unclear'}`,
-    `<b>Category:</b> ${d.suggestedCategory ?? 'Uncategorized'}`,
+    `<b>Category:</b> ${escapeTelegramHtml(String(d.categoryName ?? d.suggestedCategory ?? 'Uncategorized'))}${d.categoryCreatedByAi ? ' <i>(AI Created)</i>' : ''}`,
     `<b>Date:</b> ${d.date ?? 'Unclear'}`,
     `<b>Payment:</b> ${d.paymentMethod ?? 'Unspecified'}`,
     d.tax ? `<b>Tax:</b> ${formatCurrency(d.tax, d.currency)}` : null,
@@ -226,7 +234,7 @@ Deno.serve(async (req) => {
             p_user_id: linked.userId,
             p_telegram_user_id: tgUserId,
             p_wallet_id: null,
-            p_category_id: null,
+            p_category_id: typeof extracted.categoryId === 'string' && extracted.categoryId ? extracted.categoryId : null,
             p_merchant: merchant,
             p_amount: amount,
             p_date: dateStr,
@@ -499,7 +507,12 @@ Deno.serve(async (req) => {
       }
 
       if (action === 'tx_cat_page' && targetId) {
-        const page = Number(extra ?? '0');
+        const page = parsePageNumber(extra);
+        if (page === null) {
+          await answerCallbackQuery(botToken, cq.id, 'Invalid category page.');
+          return new Response('OK', { status: 200 });
+        }
+
         const { data: act } = await supabase
           .from('telegram_pending_actions')
           .select('*')
@@ -515,10 +528,28 @@ Deno.serve(async (req) => {
           return new Response('OK', { status: 200 });
         }
 
-        const p = act.payload as Record<string, unknown>;
+        if (!isPlainObjectPayload(act.payload)) {
+          await supabase
+            .from('telegram_pending_actions')
+            .delete()
+            .eq('id', act.id)
+            .eq('user_id', linked.userId)
+            .eq('telegram_user_id', tgUserId)
+            .eq('action_type', 'add');
+          await answerCallbackQuery(botToken, cq.id, 'Invalid pending action.');
+          return new Response('OK', { status: 200 });
+        }
+
+        const p = act.payload;
         const txType = parseTransactionType(p.type);
         if (!txType) {
-          await supabase.from('telegram_pending_actions').delete().eq('id', act.id);
+          await supabase
+            .from('telegram_pending_actions')
+            .delete()
+            .eq('id', act.id)
+            .eq('user_id', linked.userId)
+            .eq('telegram_user_id', tgUserId)
+            .eq('action_type', 'add');
           await answerCallbackQuery(botToken, cq.id, 'Invalid transaction type.');
           return new Response('OK', { status: 200 });
         }
@@ -530,12 +561,25 @@ Deno.serve(async (req) => {
           .order('sort_order')
           .order('name');
 
+        const { categories: uniqueCats, duplicateNames } = deduplicateCategories(
+          (cats ?? []) as { id: string; name: string }[],
+        );
+        if (duplicateNames.length > 0) {
+          console.warn('Duplicate category names detected for user', linked.userId, duplicateNames);
+        }
+
+        const pageAmount = typeof p.amount === 'number' && Number.isFinite(p.amount) && p.amount > 0 ? p.amount : null;
+        const pageDesc = typeof p.description === 'string' && p.description.trim() ? p.description.trim() : null;
+        const pagePrompt = pageDesc && pageAmount !== null
+          ? `Choose ${txType === 'income' ? 'an income' : 'an expense'} category for <b>${escapeTelegramHtml(pageDesc)}</b> (${formatCurrency(pageAmount, currency)}):`
+          : `Choose ${txType === 'income' ? 'an income' : 'an expense'} category:`;
+
         await answerCallbackQuery(botToken, cq.id);
         await sendTelegramMessage(
           botToken,
           chatId,
-          `Choose ${txType === 'income' ? 'an income' : 'an expense'} category:`,
-          buildCategoryKeyboard((cats ?? []) as { id: string; name: string }[], act.id as string, Number.isFinite(page) ? page : 0),
+          pagePrompt,
+          buildCategoryKeyboard(uniqueCats, act.id as string, page),
         );
         return new Response('OK', { status: 200 });
       }
@@ -573,7 +617,19 @@ Deno.serve(async (req) => {
           return new Response('OK', { status: 200 });
         }
 
-        const p = act.payload as Record<string, unknown>;
+        if (!isPlainObjectPayload(act.payload)) {
+          await supabase
+            .from('telegram_pending_actions')
+            .delete()
+            .eq('id', act.id)
+            .eq('user_id', linked.userId)
+            .eq('telegram_user_id', tgUserId)
+            .eq('action_type', 'add');
+          await answerCallbackQuery(botToken, cq.id, 'Invalid pending action.');
+          return new Response('OK', { status: 200 });
+        }
+
+        const p = act.payload;
 
         if (p.step !== 'awaiting_category') {
           await answerCallbackQuery(botToken, cq.id, 'Already selected.');
@@ -582,7 +638,13 @@ Deno.serve(async (req) => {
 
         const txType = parseTransactionType(p.type);
         if (!txType) {
-          await supabase.from('telegram_pending_actions').delete().eq('id', act.id);
+          await supabase
+            .from('telegram_pending_actions')
+            .delete()
+            .eq('id', act.id)
+            .eq('user_id', linked.userId)
+            .eq('telegram_user_id', tgUserId)
+            .eq('action_type', 'add');
           await answerCallbackQuery(botToken, cq.id, 'Invalid transaction type.');
           return new Response('OK', { status: 200 });
         }
@@ -631,7 +693,13 @@ Deno.serve(async (req) => {
           .order('name');
 
         if (walletFetchError || !wallets || wallets.length === 0) {
-          await supabase.from('telegram_pending_actions').delete().eq('id', decodedActionId);
+          await supabase
+            .from('telegram_pending_actions')
+            .delete()
+            .eq('id', decodedActionId)
+            .eq('user_id', linked.userId)
+            .eq('telegram_user_id', tgUserId)
+            .eq('action_type', 'add');
           await answerCallbackQuery(botToken, cq.id, 'No wallet found.');
           await sendTelegramMessage(
             botToken,
@@ -640,6 +708,9 @@ Deno.serve(async (req) => {
           );
           return new Response('OK', { status: 200 });
         }
+
+        const preservedAmount = typeof p.amount === 'number' && Number.isFinite(p.amount) && p.amount > 0 ? p.amount : null;
+        const preservedDesc = typeof p.description === 'string' && p.description.trim() ? p.description.trim() : String(cat.name);
 
         // Atomically advance only if the action is still awaiting_category.
         const { data: updatedAction, error: updateError } = await supabase
@@ -650,13 +721,15 @@ Deno.serve(async (req) => {
               type: txType,
               categoryId: cat.id,
               categoryName: cat.name,
-              description: cat.name,
+              description: preservedDesc,
+              ...(preservedAmount !== null ? { amount: preservedAmount } : {}),
             },
             expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
           })
           .eq('id', decodedActionId)
           .eq('user_id', linked.userId)
           .eq('telegram_user_id', tgUserId)
+          .eq('action_type', 'add')
           .contains('payload', { step: 'awaiting_category' })
           .gt('expires_at', new Date().toISOString())
           .select('id')
@@ -671,7 +744,7 @@ Deno.serve(async (req) => {
         await sendTelegramMessage(
           botToken,
           chatId,
-          `Choose a wallet for <b>${escapeTelegramHtml(String(cat.name))}</b>:`,
+          `Choose a wallet for <b>${escapeTelegramHtml(preservedDesc)}</b>${preservedAmount !== null ? ` (${formatCurrency(preservedAmount, currency)})` : ''}:`,
           buildWalletKeyboard(wallets as { id: string; name: string }[], act.id as string, 0),
         );
         return new Response('OK', { status: 200 });
@@ -702,7 +775,19 @@ Deno.serve(async (req) => {
     return new Response('OK', { status: 200 });
   }
 
-  const p = act.payload as Record<string, unknown>;
+  if (!isPlainObjectPayload(act.payload)) {
+    await supabase
+      .from('telegram_pending_actions')
+      .delete()
+      .eq('id', act.id)
+      .eq('user_id', linked.userId)
+      .eq('telegram_user_id', tgUserId)
+      .eq('action_type', 'add');
+    await answerCallbackQuery(botToken, cq.id, 'Invalid pending action.');
+    return new Response('OK', { status: 200 });
+  }
+
+  const p = act.payload;
 
   if (p.step !== 'awaiting_category') {
     await answerCallbackQuery(botToken, cq.id, 'Already selected.');
@@ -711,8 +796,74 @@ Deno.serve(async (req) => {
 
   const txType = parseTransactionType(p.type);
   if (!txType) {
-    await supabase.from('telegram_pending_actions').delete().eq('id', act.id);
+    await supabase
+      .from('telegram_pending_actions')
+      .delete()
+      .eq('id', act.id)
+      .eq('user_id', linked.userId)
+      .eq('telegram_user_id', tgUserId)
+      .eq('action_type', 'add');
     await answerCallbackQuery(botToken, cq.id, 'Invalid transaction type.');
+    return new Response('OK', { status: 200 });
+  }
+
+  const preservedAmount = typeof p.amount === 'number' && Number.isFinite(p.amount) && p.amount > 0 ? p.amount : null;
+  const preservedDesc = typeof p.description === 'string' && p.description.trim() ? p.description.trim() : null;
+
+  if (preservedAmount !== null && preservedDesc) {
+    const { data: wallets } = await supabase
+      .from('wallets')
+      .select('id, name')
+      .eq('user_id', linked.userId)
+      .order('sort_order')
+      .order('name');
+
+    if (!wallets || wallets.length === 0) {
+      await supabase
+        .from('telegram_pending_actions')
+        .delete()
+        .eq('id', targetId)
+        .eq('user_id', linked.userId)
+        .eq('telegram_user_id', tgUserId)
+        .eq('action_type', 'add');
+      await answerCallbackQuery(botToken, cq.id, 'No wallet found.');
+      await sendTelegramMessage(botToken, chatId, '⚠️ No wallet found. Create a wallet in EXPENSA before adding transactions.');
+      return new Response('OK', { status: 200 });
+    }
+
+    const { data: updatedWalAction, error: walUpdateError } = await supabase
+      .from('telegram_pending_actions')
+      .update({
+        payload: {
+          step: 'awaiting_wallet',
+          type: txType,
+          categoryId: null,
+          description: preservedDesc,
+          amount: preservedAmount,
+        },
+        expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      })
+      .eq('id', targetId)
+      .eq('user_id', linked.userId)
+      .eq('telegram_user_id', tgUserId)
+      .eq('action_type', 'add')
+      .contains('payload', { step: 'awaiting_category' })
+      .gt('expires_at', now)
+      .select('id')
+      .maybeSingle();
+
+    if (walUpdateError || !updatedWalAction) {
+      await answerCallbackQuery(botToken, cq.id, 'Already selected or session expired.');
+      return new Response('OK', { status: 200 });
+    }
+
+    await answerCallbackQuery(botToken, cq.id);
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      `Choose a wallet for <b>${escapeTelegramHtml(preservedDesc)}</b> (${formatCurrency(preservedAmount, currency)}):`,
+      buildWalletKeyboard(wallets as { id: string; name: string }[], act.id as string, 0),
+    );
     return new Response('OK', { status: 200 });
   }
 
@@ -755,8 +906,8 @@ Deno.serve(async (req) => {
 
       if (action === 'tx_wal_page' && targetId) {
         const decodedActionId = decodeUuid(targetId);
-        const page = Number(extra ?? '0');
-        if (!decodedActionId) {
+        const page = parsePageNumber(extra);
+        if (!decodedActionId || page === null) {
           await answerCallbackQuery(botToken, cq.id, 'Invalid wallet page.');
           return new Response('OK', { status: 200 });
         }
@@ -778,7 +929,19 @@ Deno.serve(async (req) => {
           return new Response('OK', { status: 200 });
         }
 
-        const p = act.payload as Record<string, unknown>;
+        if (!isPlainObjectPayload(act.payload)) {
+          await supabase
+            .from('telegram_pending_actions')
+            .delete()
+            .eq('id', act.id)
+            .eq('user_id', linked.userId)
+            .eq('telegram_user_id', tgUserId)
+            .eq('action_type', 'add');
+          await answerCallbackQuery(botToken, cq.id, 'Invalid pending action.');
+          return new Response('OK', { status: 200 });
+        }
+
+        const p = act.payload;
         if (p.step !== 'awaiting_wallet') {
           await answerCallbackQuery(botToken, cq.id, 'Session moved to next step.');
           return new Response('OK', { status: 200 });
@@ -802,7 +965,7 @@ Deno.serve(async (req) => {
           botToken,
           chatId,
           `Choose a wallet for <b>${escapeTelegramHtml(String(p.description ?? 'transaction'))}</b>:`,
-          buildWalletKeyboard(wallets as { id: string; name: string }[], act.id as string, Number.isFinite(page) ? page : 0),
+          buildWalletKeyboard(wallets as { id: string; name: string }[], act.id as string, page),
         );
         return new Response('OK', { status: 200 });
       }
@@ -833,7 +996,19 @@ Deno.serve(async (req) => {
           return new Response('OK', { status: 200 });
         }
 
-        const p = act.payload as Record<string, unknown>;
+        if (!isPlainObjectPayload(act.payload)) {
+          await supabase
+            .from('telegram_pending_actions')
+            .delete()
+            .eq('id', act.id)
+            .eq('user_id', linked.userId)
+            .eq('telegram_user_id', tgUserId)
+            .eq('action_type', 'add');
+          await answerCallbackQuery(botToken, cq.id, 'Invalid pending action.');
+          return new Response('OK', { status: 200 });
+        }
+
+        const p = act.payload;
         if (p.step !== 'awaiting_wallet') {
           await answerCallbackQuery(botToken, cq.id, 'Already selected.');
           return new Response('OK', { status: 200 });
@@ -841,7 +1016,13 @@ Deno.serve(async (req) => {
 
         const txType = parseTransactionType(p.type);
         if (!txType) {
-          await supabase.from('telegram_pending_actions').delete().eq('id', act.id);
+          await supabase
+            .from('telegram_pending_actions')
+            .delete()
+            .eq('id', act.id)
+            .eq('user_id', linked.userId)
+            .eq('telegram_user_id', tgUserId)
+            .eq('action_type', 'add');
           await answerCallbackQuery(botToken, cq.id, 'Invalid transaction type.');
           return new Response('OK', { status: 200 });
         }
@@ -866,7 +1047,13 @@ Deno.serve(async (req) => {
             .order('name');
 
           if (!freshWallets || freshWallets.length === 0) {
-            await supabase.from('telegram_pending_actions').delete().eq('id', decodedActionId);
+            await supabase
+              .from('telegram_pending_actions')
+              .delete()
+              .eq('id', decodedActionId)
+              .eq('user_id', linked.userId)
+              .eq('telegram_user_id', tgUserId)
+              .eq('action_type', 'add');
             await answerCallbackQuery(botToken, cq.id, 'No wallet found.');
             await sendTelegramMessage(botToken, chatId, '⚠️ No wallet found. Create a wallet in EXPENSA first.');
             return new Response('OK', { status: 200 });
@@ -903,7 +1090,7 @@ Deno.serve(async (req) => {
               .order('sort_order')
               .order('name');
 
-            await supabase
+            const { data: resetCatAction, error: resetCatError } = await supabase
               .from('telegram_pending_actions')
               .update({
                 payload: { step: 'awaiting_category', type: txType },
@@ -911,7 +1098,17 @@ Deno.serve(async (req) => {
               })
               .eq('id', decodedActionId)
               .eq('user_id', linked.userId)
-              .eq('telegram_user_id', tgUserId);
+              .eq('telegram_user_id', tgUserId)
+              .eq('action_type', 'add')
+              .contains('payload', { step: 'awaiting_wallet' })
+              .gt('expires_at', now)
+              .select('id')
+              .maybeSingle();
+
+            if (resetCatError || !resetCatAction) {
+              await answerCallbackQuery(botToken, cq.id, 'Session expired or already updated.');
+              return new Response('OK', { status: 200 });
+            }
 
             await answerCallbackQuery(botToken, cq.id, 'Category no longer available.');
             await sendTelegramMessage(
@@ -945,6 +1142,7 @@ Deno.serve(async (req) => {
             .eq('id', decodedActionId)
             .eq('user_id', linked.userId)
             .eq('telegram_user_id', tgUserId)
+            .eq('action_type', 'add')
             .contains('payload', { step: 'awaiting_wallet' })
             .gt('expires_at', now)
             .select('id')
@@ -972,11 +1170,11 @@ Deno.serve(async (req) => {
               },
             );
             if (instantErr || !instantRes?.success) {
-              await answerCallbackQuery(botToken, cq.id, 'Could not save.');
+              await answerCallbackQuery(botToken, cq.id, 'Could not confirm save.');
               await sendTelegramMessage(
                 botToken,
                 chatId,
-                'Transaction was not saved. Please check your wallet and try again.',
+                '⚠️ Could not confirm instant save. Please check /recent before retrying, or send /cancel to start over.',
               );
               return new Response('OK', { status: 200 });
             }
@@ -1028,6 +1226,7 @@ Deno.serve(async (req) => {
           .eq('id', decodedActionId)
           .eq('user_id', linked.userId)
           .eq('telegram_user_id', tgUserId)
+          .eq('action_type', 'add')
           .contains('payload', { step: 'awaiting_wallet' })
           .gt('expires_at', now)
           .select('id')
@@ -1198,10 +1397,11 @@ Deno.serve(async (req) => {
 
       const { data: cats } = await supabase
         .from('categories')
-        .select('name')
+        .select('id, name, type')
         .eq('user_id', linked.userId)
         .eq('type', 'expense');
-      const catNames = (cats ?? []).map((c) => c.name as string);
+      const catRecords = (cats ?? []) as CategoryRecord[];
+      const catNames = catRecords.map((c) => c.name);
 
       const extraction = await extractReceiptFromBase64(
         downloaded.base64,
@@ -1214,6 +1414,21 @@ Deno.serve(async (req) => {
         return new Response('OK', { status: 200 });
       }
 
+      const resolvedCat = await resolveOrCreateReceiptCategory(
+        supabase,
+        linked.userId,
+        'expense',
+        extraction.data,
+        catRecords,
+      );
+      const enrichedData: ExtractedReceiptData = {
+        ...extraction.data,
+        suggestedCategory: resolvedCat.categoryName ?? extraction.data.suggestedCategory,
+        categoryId: resolvedCat.categoryId,
+        categoryName: resolvedCat.categoryName,
+        categoryCreatedByAi: resolvedCat.createdByAi,
+      };
+
       const idempotencyKey = `tg-${update.update_id ?? msg.message_id}`;
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
@@ -1223,8 +1438,8 @@ Deno.serve(async (req) => {
           user_id: linked.userId,
           telegram_user_id: tgUserId,
           source: 'telegram',
-          extracted_data: extraction.data,
-          uncertain_fields: extraction.data.uncertainFields,
+          extracted_data: enrichedData,
+          uncertain_fields: enrichedData.uncertainFields,
           status: 'pending',
           idempotency_key: idempotencyKey,
           expires_at: expiresAt,
@@ -1236,7 +1451,7 @@ Deno.serve(async (req) => {
         await sendTelegramMessage(
           botToken,
           chatId,
-          formatReceiptPreview(extraction.data),
+          formatReceiptPreview(enrichedData),
           receiptKeyboard(pending.id as string),
         );
       }
@@ -1383,15 +1598,39 @@ Deno.serve(async (req) => {
 
       if (activeAdd) {
         if (new Date(activeAdd.expires_at).getTime() <= Date.now()) {
-          await supabase.from('telegram_pending_actions').delete().eq('id', activeAdd.id);
+          await supabase
+            .from('telegram_pending_actions')
+            .delete()
+            .eq('id', activeAdd.id)
+            .eq('user_id', linked.userId)
+            .eq('telegram_user_id', tgUserId)
+            .eq('action_type', 'add');
           await sendTelegramMessage(botToken, chatId, '⏱️ This transaction session expired. Send /add or /income to start again.');
           return new Response('OK', { status: 200 });
         }
 
-        const p = activeAdd.payload as Record<string, unknown>;
+        if (!isPlainObjectPayload(activeAdd.payload)) {
+          await supabase
+            .from('telegram_pending_actions')
+            .delete()
+            .eq('id', activeAdd.id)
+            .eq('user_id', linked.userId)
+            .eq('telegram_user_id', tgUserId)
+            .eq('action_type', 'add');
+          await sendTelegramMessage(botToken, chatId, '⚠️ Invalid transaction state. Send /add or /income to start again.');
+          return new Response('OK', { status: 200 });
+        }
+
+        const p = activeAdd.payload;
         const txType = parseTransactionType(p.type);
         if (!txType) {
-          await supabase.from('telegram_pending_actions').delete().eq('id', activeAdd.id);
+          await supabase
+            .from('telegram_pending_actions')
+            .delete()
+            .eq('id', activeAdd.id)
+            .eq('user_id', linked.userId)
+            .eq('telegram_user_id', tgUserId)
+            .eq('action_type', 'add');
           await sendTelegramMessage(botToken, chatId, '⚠️ Invalid transaction state. Send /add or /income to start again.');
           return new Response('OK', { status: 200 });
         }
@@ -1412,7 +1651,13 @@ Deno.serve(async (req) => {
             .order('name');
 
           if (!wallets || wallets.length === 0) {
-            await supabase.from('telegram_pending_actions').delete().eq('id', activeAdd.id);
+            await supabase
+              .from('telegram_pending_actions')
+              .delete()
+              .eq('id', activeAdd.id)
+              .eq('user_id', linked.userId)
+              .eq('telegram_user_id', tgUserId)
+              .eq('action_type', 'add');
             await sendTelegramMessage(
               botToken,
               chatId,
@@ -1519,7 +1764,13 @@ Deno.serve(async (req) => {
               .order('sort_order')
               .order('name');
             if (!freshWallets || freshWallets.length === 0) {
-              await supabase.from('telegram_pending_actions').delete().eq('id', activeAdd.id);
+              await supabase
+                .from('telegram_pending_actions')
+                .delete()
+                .eq('id', activeAdd.id)
+                .eq('user_id', linked.userId)
+                .eq('telegram_user_id', tgUserId)
+                .eq('action_type', 'add');
               await sendTelegramMessage(botToken, chatId, '⚠️ No wallet found. Create a wallet in EXPENSA first.');
               return new Response('OK', { status: 200 });
             }
@@ -1603,7 +1854,7 @@ Deno.serve(async (req) => {
               await sendTelegramMessage(
                 botToken,
                 chatId,
-                'Transaction was not saved. Please check your wallet and try again.',
+                '⚠️ Could not confirm instant save. Please check /recent before retrying, or send /cancel to start over.',
               );
               return new Response('OK', { status: 200 });
             }
@@ -1739,16 +1990,24 @@ Deno.serve(async (req) => {
         .eq('telegram_user_id', tgUserId)
         .eq('action_type', 'add');
 
+      // Fetch fresh user categories and deduplicate strictly by ID (logging conflicting names)
+      const { data: rawCategories } = await supabase
+        .from('categories')
+        .select('id, name')
+        .eq('user_id', linked.userId)
+        .eq('type', txType)
+        .order('sort_order')
+        .order('name');
+
+      const { categories: uniqueCats, duplicateNames } = deduplicateCategories(
+        (rawCategories ?? []) as { id: string; name: string }[],
+      );
+      if (duplicateNames.length > 0) {
+        console.warn('Duplicate category names detected for user', linked.userId, duplicateNames);
+      }
+
       // Interactive category button flow when /add or /income is sent without inline arguments
       if (args.length === 0) {
-        const { data: categories } = await supabase
-          .from('categories')
-          .select('id, name')
-          .eq('user_id', linked.userId)
-          .eq('type', txType)
-          .order('sort_order')
-          .order('name');
-
         const { data: act, error: actionError } = await supabase
           .from('telegram_pending_actions')
           .insert({
@@ -1768,53 +2027,21 @@ Deno.serve(async (req) => {
             botToken,
             chatId,
             `Choose ${isIncome ? 'an income' : 'an expense'} category:`,
-            buildCategoryKeyboard((categories ?? []) as { id: string; name: string }[], act.id as string, 0),
+            buildCategoryKeyboard(uniqueCats, act.id as string, 0),
           );
         }
         return new Response('OK', { status: 200 });
       }
 
-      const parsedAmt = validateTransactionAmount(args[0] ?? '');
-      const catName = isIncome ? '' : (args[1] ?? '');
-      const description = isIncome
-        ? args.slice(1).join(' ').trim()
-        : args.slice(2).join(' ').trim() || catName || 'Expense';
-
-      if (!parsedAmt.ok || !description) {
+      // Shorthand flow: /add 45 tea, /add 125.50 lunch, /income 500 freelance
+      const shorthand = parseShorthandCommand(args);
+      if (!shorthand.ok) {
         await sendTelegramMessage(
           botToken,
           chatId,
           isIncome
-            ? 'Send <code>/income</code> for interactive categories, or <code>/income 2500 Salary</code>'
-            : 'Send <code>/add</code> for interactive categories, or <code>/add 250 Food Lunch</code>',
-        );
-        return new Response('OK', { status: 200 });
-      }
-      const amt = parsedAmt.amount;
-
-      const { data: categories } = await supabase
-        .from('categories')
-        .select('id, name')
-        .eq('user_id', linked.userId)
-        .eq('type', txType);
-
-      const matchedCategory = (categories ?? []).find(
-        (category) =>
-          String(category.name).toLowerCase() === (isIncome ? description : catName).toLowerCase(),
-      );
-
-      const { data: wallets } = await supabase
-        .from('wallets')
-        .select('id, name')
-        .eq('user_id', linked.userId)
-        .order('sort_order')
-        .order('name');
-
-      if (!wallets || wallets.length === 0) {
-        await sendTelegramMessage(
-          botToken,
-          chatId,
-          '⚠️ No wallet found. Create a wallet in EXPENSA before adding transactions.',
+            ? 'Send <code>/income</code> for interactive categories, or <code>/income 500 freelance</code>'
+            : 'Send <code>/add</code> for interactive categories, or <code>/add 45 tea</code>',
         );
         return new Response('OK', { status: 200 });
       }
@@ -1826,11 +2053,10 @@ Deno.serve(async (req) => {
           telegram_user_id: tgUserId,
           action_type: 'add',
           payload: {
-            step: 'awaiting_wallet',
-            amount: amt,
-            description,
+            step: 'awaiting_category',
             type: txType,
-            categoryId: matchedCategory?.id ?? null,
+            amount: shorthand.amount,
+            description: shorthand.description,
           },
           expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
         })
@@ -1843,8 +2069,8 @@ Deno.serve(async (req) => {
         await sendTelegramMessage(
           botToken,
           chatId,
-          `Choose a wallet for <b>${escapeTelegramHtml(description)}</b> (${formatCurrency(amt, currency)}):`,
-          buildWalletKeyboard(wallets as { id: string; name: string }[], act.id as string, 0),
+          `Choose ${isIncome ? 'an income' : 'an expense'} category for <b>${escapeTelegramHtml(shorthand.description)}</b> (${formatCurrency(shorthand.amount, currency)}):`,
+          buildCategoryKeyboard(uniqueCats, act.id as string, 0),
         );
       }
     } else if (cmd === '/edit') {
