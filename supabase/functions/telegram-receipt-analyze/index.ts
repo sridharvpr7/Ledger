@@ -78,6 +78,7 @@ Deno.serve(async (req) => {
         .from('transactions')
         .select('id')
         .eq('user_id', userId)
+        .eq('is_reversed', false)
         .eq('amount', extraction.data.amount)
         .gte('occurred_at', startIso)
         .lte('occurred_at', endIso)

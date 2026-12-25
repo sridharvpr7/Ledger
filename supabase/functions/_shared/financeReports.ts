@@ -23,6 +23,7 @@ export async function buildDailyReport(
       .from('transactions')
       .select('type, amount, category_id')
       .eq('user_id', userId)
+      .eq('is_reversed', false)
       .gte('occurred_at', start)
       .lte('occurred_at', end),
     supabase.from('categories').select('id, name').eq('user_id', userId),
@@ -79,12 +80,14 @@ export async function buildMonthlyReport(
       .from('transactions')
       .select('type, amount, category_id')
       .eq('user_id', userId)
+      .eq('is_reversed', false)
       .gte('occurred_at', start)
       .lte('occurred_at', end),
     supabase
       .from('transactions')
       .select('type, amount')
       .eq('user_id', userId)
+      .eq('is_reversed', false)
       .gte('occurred_at', prevStart)
       .lte('occurred_at', prevEnd),
     supabase.from('categories').select('id, name').eq('user_id', userId),
@@ -164,6 +167,7 @@ export async function evaluateBudgetAlertsForUser(
       .from('transactions')
       .select('category_id, amount')
       .eq('user_id', userId)
+      .eq('is_reversed', false)
       .eq('type', 'expense')
       .gte('occurred_at', start)
       .lte('occurred_at', end),

@@ -2,8 +2,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import App from '../App';
+import webhookSrc from '../../supabase/functions/telegram-webhook/index.ts?raw';
+import sqlSrc from '../../supabase/migrations/0010_telegram_selected_wallet.sql?raw';
 import {
   buildCategoryKeyboard,
+  buildWalletKeyboard,
+  escapeTelegramHtml,
+  parseTransactionType,
   validateTransactionAmount,
   encodeUuid,
   decodeUuid,
@@ -80,6 +85,40 @@ describe('Telegram Smart Transactions — Dynamic Categories & Validation', () =
     expect(() => encodeUuid('invalid-id')).toThrow('Invalid UUID');
   });
 
+  it('builds dynamic paginated wallet buttons (2 columns, 8 per page) with compact encoded UUIDs', () => {
+    const actionId = '11111111-1111-4111-8111-111111111111';
+    const wallets = Array.from({ length: 10 }, (_, i) => ({
+      id: `22222222-2222-4222-8222-${String(i + 1).padStart(12, '0')}`,
+      name: `Wallet ${i + 1}`,
+    }));
+
+    const page0 = buildWalletKeyboard(wallets, actionId, 0, 8);
+    expect(page0.inline_keyboard[0]).toEqual([
+      {
+        text: 'Wallet 1',
+        callback_data: `tx_wal:${encodeUuid(actionId)}:${encodeUuid(wallets[0].id)}`,
+      },
+      {
+        text: 'Wallet 2',
+        callback_data: `tx_wal:${encodeUuid(actionId)}:${encodeUuid(wallets[1].id)}`,
+      },
+    ]);
+    expect(decodeUuid(page0.inline_keyboard[0][0].callback_data.split(':')[1])).toBe(actionId);
+    expect(decodeUuid(page0.inline_keyboard[0][0].callback_data.split(':')[2])).toBe(wallets[0].id);
+    expect(page0.inline_keyboard[4]).toEqual([
+      { text: 'Next ➡️', callback_data: `tx_wal_page:${encodeUuid(actionId)}:1` },
+    ]);
+    expect(page0.inline_keyboard[5]).toEqual([
+      { text: 'Cancel', callback_data: `act_cancel:${actionId}` },
+    ]);
+
+    const page1 = buildWalletKeyboard(wallets, actionId, 1, 8);
+    expect(page1.inline_keyboard[0]).toHaveLength(2);
+    expect(page1.inline_keyboard[1]).toEqual([
+      { text: '⬅️ Prev', callback_data: `tx_wal_page:${encodeUuid(actionId)}:0` },
+    ]);
+  });
+
   it('validates transaction amounts strictly (positive, <= 2 decimals, within bounds)', () => {
     expect(validateTransactionAmount('50')).toEqual({ ok: true, amount: 50 });
     expect(validateTransactionAmount('₹1,250.75')).toEqual({ ok: true, amount: 1250.75 });
@@ -89,6 +128,41 @@ describe('Telegram Smart Transactions — Dynamic Categories & Validation', () =
     expect(validateTransactionAmount('12.345').ok).toBe(false);
     expect(validateTransactionAmount('abc').ok).toBe(false);
     expect(validateTransactionAmount('1000000000000').ok).toBe(false);
+  });
+
+  it('rejects invalid transaction types without defaulting to expense', () => {
+    expect(parseTransactionType('income')).toBe('income');
+    expect(parseTransactionType('expense')).toBe('expense');
+    expect(parseTransactionType('transfer')).toBeNull();
+    expect(parseTransactionType('EXPENSE')).toBeNull();
+    expect(parseTransactionType(null)).toBeNull();
+    expect(parseTransactionType(undefined)).toBeNull();
+    expect(parseTransactionType('')).toBeNull();
+  });
+
+  it('escapes HTML special characters (<, >, &) in dynamic Telegram text', () => {
+    expect(escapeTelegramHtml('Coffee & <script>alert("x")</script> > Tea')).toBe(
+      'Coffee &amp; &lt;script&gt;alert("x")&lt;/script&gt; &gt; Tea',
+    );
+  });
+
+  it('guards interactive pending-action updates and preserves walletId through confirmation', () => {
+    expect(webhookSrc).not.toContain("p.type === 'income' ? 'income' : 'expense'");
+    expect(webhookSrc).toContain(".contains('payload', { step: 'awaiting_custom_desc' })");
+    expect(webhookSrc).toContain(".contains('payload', { step: 'awaiting_amount' })");
+    expect(webhookSrc).toContain('if (confirmUpdateErr || !updatedConfirmAction)');
+    expect(webhookSrc).toContain('walletId: walletCheck.id');
+  });
+
+  it('checks IF NOT FOUND after consuming pending action before creating undo token in SQL', () => {
+    const deleteIdx = sqlSrc.indexOf('delete from public.telegram_pending_actions');
+    const instantDeleteIdx = sqlSrc.indexOf('delete from public.telegram_pending_actions', deleteIdx + 1);
+    const notFoundIdx = sqlSrc.indexOf("raise exception 'Pending action could not be consumed'", instantDeleteIdx);
+    const undoInsertIdx = sqlSrc.indexOf('insert into public.telegram_undo_tokens', instantDeleteIdx);
+
+    expect(instantDeleteIdx).toBeGreaterThan(-1);
+    expect(notFoundIdx).toBeGreaterThan(instantDeleteIdx);
+    expect(undoInsertIdx).toBeGreaterThan(notFoundIdx);
   });
 });
 

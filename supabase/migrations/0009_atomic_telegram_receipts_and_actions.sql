@@ -236,8 +236,14 @@ BEGIN
     RAISE EXCEPTION 'Action expired or not found';
   END IF;
 
-  IF jsonb_typeof(v_action.payload->'transactionId') <> 'string' THEN
+  IF jsonb_typeof(v_action.payload) IS DISTINCT FROM 'object'
+     OR jsonb_typeof(v_action.payload->'transactionId') IS DISTINCT FROM 'string' THEN
     RAISE EXCEPTION 'Invalid transaction action';
+  END IF;
+
+  IF (v_action.payload->>'transactionId') !~
+     '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN
+    RAISE EXCEPTION 'Invalid transaction ID';
   END IF;
 
   v_transaction_id := (v_action.payload->>'transactionId')::uuid;
@@ -254,7 +260,7 @@ BEGIN
     RAISE EXCEPTION 'Transaction not found';
   END IF;
 
-  -- Lock affected wallets in a consistent order.
+  -- Lock all owned affected wallets in a consistent order.
   FOR v_wallet IN
     SELECT *
     FROM public.wallets
@@ -267,10 +273,29 @@ BEGIN
   END LOOP;
 
   IF NOT EXISTS (
-    SELECT 1 FROM public.wallets
-    WHERE id = v_tx.wallet_id AND user_id = p_user_id
+    SELECT 1
+    FROM public.wallets
+    WHERE id = v_tx.wallet_id
+      AND user_id = p_user_id
   ) THEN
     RAISE EXCEPTION 'Source wallet not found';
+  END IF;
+
+  -- Transfers must always have two distinct wallets owned by this user.
+  IF v_tx.type = 'transfer' THEN
+    IF v_tx.to_wallet_id IS NULL
+       OR v_tx.to_wallet_id = v_tx.wallet_id THEN
+      RAISE EXCEPTION 'Invalid transfer destination';
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.wallets
+      WHERE id = v_tx.to_wallet_id
+        AND user_id = p_user_id
+    ) THEN
+      RAISE EXCEPTION 'Destination wallet not found';
+    END IF;
   END IF;
 
   IF v_action.action_type = 'delete' THEN
@@ -286,7 +311,7 @@ BEGIN
     WHERE id = v_tx.wallet_id
       AND user_id = p_user_id;
 
-    IF v_tx.type = 'transfer' AND v_tx.to_wallet_id IS NOT NULL THEN
+    IF v_tx.type = 'transfer' THEN
       UPDATE public.wallets
       SET balance = balance - v_tx.amount,
           updated_at = now()
@@ -312,10 +337,9 @@ BEGIN
     );
   END IF;
 
-  -- Edit action.
-  IF v_action.payload ? 'amount'
-     AND v_action.payload->'amount' <> 'null'::jsonb THEN
-    IF jsonb_typeof(v_action.payload->'amount') <> 'number' THEN
+  -- Edit action: validate supplied JSON values strictly.
+  IF v_action.payload ? 'amount' THEN
+    IF jsonb_typeof(v_action.payload->'amount') IS DISTINCT FROM 'number' THEN
       RAISE EXCEPTION 'Invalid amount';
     END IF;
 
@@ -330,10 +354,17 @@ BEGIN
     v_amount := v_tx.amount;
   END IF;
 
-  v_description := NULLIF(
-    trim(v_action.payload->>'description'),
-    ''
-  );
+  IF v_action.payload ? 'description' THEN
+    IF jsonb_typeof(v_action.payload->'description') IS DISTINCT FROM 'string' THEN
+      RAISE EXCEPTION 'Invalid description';
+    END IF;
+
+    v_description := NULLIF(trim(v_action.payload->>'description'), '');
+
+    IF v_description IS NOT NULL AND char_length(v_description) > 500 THEN
+      RAISE EXCEPTION 'Description is too long';
+    END IF;
+  END IF;
 
   IF v_amount = v_tx.amount AND v_description IS NULL THEN
     RAISE EXCEPTION 'No valid edit supplied';
@@ -353,7 +384,7 @@ BEGIN
   WHERE id = v_tx.wallet_id
     AND user_id = p_user_id;
 
-  IF v_tx.type = 'transfer' AND v_tx.to_wallet_id IS NOT NULL THEN
+  IF v_tx.type = 'transfer' THEN
     UPDATE public.wallets
     SET balance = balance + (v_amount - v_tx.amount),
         updated_at = now()

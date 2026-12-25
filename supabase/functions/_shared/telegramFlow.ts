@@ -3,6 +3,22 @@ export interface TelegramCategoryOption {
   name: string;
 }
 
+export interface TelegramWalletOption {
+  id: string;
+  name: string;
+}
+
+export function parseTransactionType(value: unknown): 'income' | 'expense' | null {
+  return value === 'income' || value === 'expense' ? value : null;
+}
+
+export function escapeTelegramHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 export function encodeUuid(value: string): string {
   const hex = value.replace(/-/g, '');
 
@@ -98,6 +114,42 @@ export function buildCategoryKeyboard(
     { text: 'Other', callback_data: `tx_cat_other:${actionId}` },
     { text: 'Cancel', callback_data: `act_cancel:${actionId}` },
   ]);
+
+  return { inline_keyboard: rows };
+}
+
+export function buildWalletKeyboard(
+  wallets: TelegramWalletOption[],
+  actionId: string,
+  page = 0,
+  pageSize = 8,
+) {
+  const encodedActionId = encodeUuid(actionId);
+  const totalPages = Math.max(1, Math.ceil(wallets.length / pageSize));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const slice = wallets.slice(safePage * pageSize, (safePage + 1) * pageSize);
+
+  const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+  for (let i = 0; i < slice.length; i += 2) {
+    const pair = slice.slice(i, i + 2).map((wallet) => ({
+      text: wallet.name,
+      callback_data: `tx_wal:${encodedActionId}:${encodeUuid(wallet.id)}`,
+    }));
+    rows.push(pair);
+  }
+
+  if (totalPages > 1) {
+    const navRow: Array<{ text: string; callback_data: string }> = [];
+    if (safePage > 0) {
+      navRow.push({ text: '⬅️ Prev', callback_data: `tx_wal_page:${encodedActionId}:${safePage - 1}` });
+    }
+    if (safePage < totalPages - 1) {
+      navRow.push({ text: 'Next ➡️', callback_data: `tx_wal_page:${encodedActionId}:${safePage + 1}` });
+    }
+    if (navRow.length > 0) rows.push(navRow);
+  }
+
+  rows.push([{ text: 'Cancel', callback_data: `act_cancel:${actionId}` }]);
 
   return { inline_keyboard: rows };
 }
