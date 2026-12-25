@@ -18,6 +18,11 @@ import {
   evaluateBudgetAlertsForUser,
   formatCurrency,
 } from '../_shared/financeReports.ts';
+import {
+  buildCategoryKeyboard,
+  validateTransactionAmount,
+  decodeUuid,
+} from '../_shared/telegramFlow.ts';
 
 function formatReceiptPreview(d: ExtractedReceiptData): string {
   const itemsText =
@@ -386,6 +391,257 @@ Deno.serve(async (req) => {
         return new Response('OK', { status: 200 });
       }
 
+      if (action === 'tx_cat_page' && targetId) {
+        const page = Number(extra ?? '0');
+        const { data: act } = await supabase
+          .from('telegram_pending_actions')
+          .select('*')
+          .eq('id', targetId)
+          .eq('user_id', linked.userId)
+          .eq('telegram_user_id', tgUserId)
+          .eq('action_type', 'add')
+          .maybeSingle();
+
+        if (!act || new Date(act.expires_at).getTime() <= Date.now()) {
+          await answerCallbackQuery(botToken, cq.id, 'Session expired.');
+          await sendTelegramMessage(botToken, chatId, '⏱️ This session expired. Send /add or /income to start again.');
+          return new Response('OK', { status: 200 });
+        }
+
+        const p = act.payload as Record<string, unknown>;
+        const txType = p.type === 'income' ? 'income' : 'expense';
+        const { data: cats } = await supabase
+          .from('categories')
+          .select('id, name')
+          .eq('user_id', linked.userId)
+          .eq('type', txType)
+          .order('sort_order')
+          .order('name');
+
+        await answerCallbackQuery(botToken, cq.id);
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          `Choose ${txType === 'income' ? 'an income' : 'an expense'} category:`,
+          buildCategoryKeyboard((cats ?? []) as { id: string; name: string }[], act.id as string, Number.isFinite(page) ? page : 0),
+        );
+        return new Response('OK', { status: 200 });
+      }
+
+     
+      if (action === 'tx_cat' && targetId && extra) {
+        const decodedActionId = decodeUuid(targetId);
+        const decodedCategoryId = decodeUuid(extra);
+
+        if (!decodedActionId || !decodedCategoryId) {
+          await answerCallbackQuery(
+            botToken,
+            cq.id,
+            'Invalid category selection.',
+          );
+          return new Response('OK', { status: 200 });
+        }
+
+        const { data: act, error: actionError } = await supabase
+          .from('telegram_pending_actions')
+          .select('*')
+          .eq('id', decodedActionId)
+          .eq('user_id', linked.userId)
+          .eq('telegram_user_id', tgUserId)
+          .eq('action_type', 'add')
+          .maybeSingle();
+
+        if (actionError || !act || new Date(act.expires_at).getTime() <= Date.now()) {
+          await answerCallbackQuery(botToken, cq.id, 'Session expired.');
+          await sendTelegramMessage(
+            botToken,
+            chatId,
+            'This session expired. Send /add or /income to start again.',
+          );
+          return new Response('OK', { status: 200 });
+        }
+
+        const p = act.payload as Record<string, unknown>;
+
+        if (p.step !== 'awaiting_category') {
+          await answerCallbackQuery(botToken, cq.id, 'Already selected.');
+          return new Response('OK', { status: 200 });
+        }
+
+        const txType = p.type === 'income' ? 'income' : 'expense';
+
+        const { data: cat, error: categoryError } = await supabase
+          .from('categories')
+          .select('id, name, type')
+          .eq('id', decodedCategoryId)
+          .eq('user_id', linked.userId)
+          .eq('type', txType)
+          .maybeSingle();
+
+        if (categoryError) {
+          await answerCallbackQuery(botToken, cq.id, 'Could not verify category.');
+          return new Response('OK', { status: 200 });
+        }
+
+        if (!cat) {
+          const { data: freshCats } = await supabase
+            .from('categories')
+            .select('id, name')
+            .eq('user_id', linked.userId)
+            .eq('type', txType)
+            .order('sort_order')
+            .order('name');
+
+          await answerCallbackQuery(botToken, cq.id, 'Category no longer available.');
+          await sendTelegramMessage(
+            botToken,
+            chatId,
+            `That category is no longer available. Choose ${txType === 'income' ? 'an income' : 'an expense'} category:`,
+            buildCategoryKeyboard(
+              (freshCats ?? []) as { id: string; name: string }[],
+              act.id as string,
+              0,
+            ),
+          );
+          return new Response('OK', { status: 200 });
+        }
+
+        // Atomically advance only if the action is still awaiting_category.
+        const { data: updatedAction, error: updateError } = await supabase
+          .from('telegram_pending_actions')
+          .update({
+            payload: {
+              step: 'awaiting_amount',
+              type: txType,
+              categoryId: cat.id,
+              categoryName: cat.name,
+              description: cat.name,
+            },
+            expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+          })
+          .eq('id', decodedActionId)
+          .eq('user_id', linked.userId)
+          .eq('telegram_user_id', tgUserId)
+                    .contains('payload', { step: 'awaiting_category' })
+          .gt('expires_at', new Date().toISOString())
+          .select('id')
+          .maybeSingle();
+
+        if (updateError || !updatedAction) {
+          await answerCallbackQuery(botToken, cq.id, 'Already selected or session expired.');
+          return new Response('OK', { status: 200 });
+        }
+
+        await answerCallbackQuery(botToken, cq.id);
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          `Enter amount for <b>${cat.name}</b>:`,
+        );
+        return new Response('OK', { status: 200 });
+      }
+
+        
+
+      if (action === 'tx_cat_other' && targetId) {
+  const now = new Date().toISOString();
+
+  const { data: act } = await supabase
+    .from('telegram_pending_actions')
+    .select('*')
+    .eq('id', targetId)
+    .eq('user_id', linked.userId)
+    .eq('telegram_user_id', tgUserId)
+    .eq('action_type', 'add')
+    .gt('expires_at', now)
+    .maybeSingle();
+
+  if (!act) {
+    await answerCallbackQuery(botToken, cq.id, 'Session expired.');
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      'This session expired. Send /add or /income to start again.',
+    );
+    return new Response('OK', { status: 200 });
+  }
+
+  const p = act.payload as Record<string, unknown>;
+
+  if (p.step !== 'awaiting_category') {
+    await answerCallbackQuery(botToken, cq.id, 'Already selected.');
+    return new Response('OK', { status: 200 });
+  }
+
+  const txType = p.type === 'income' ? 'income' : 'expense';
+
+  const { data: updatedAction, error: updateError } = await supabase
+    .from('telegram_pending_actions')
+    .update({
+      payload: {
+        step: 'awaiting_custom_desc',
+        type: txType,
+        categoryId: null,
+      },
+      expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    })
+    .eq('id', targetId)
+    .eq('user_id', linked.userId)
+    .eq('telegram_user_id', tgUserId)
+    .eq('action_type', 'add')
+    .contains('payload', { step: 'awaiting_category' })
+    .gt('expires_at', now)
+    .select('id')
+    .maybeSingle();
+
+  if (updateError || !updatedAction) {
+    await answerCallbackQuery(
+      botToken,
+      cq.id,
+      'Already selected or session expired.',
+    );
+    return new Response('OK', { status: 200 });
+  }
+
+  await answerCallbackQuery(botToken, cq.id);
+  await sendTelegramMessage(
+    botToken,
+    chatId,
+    `Type a description for this ${txType}:`,
+  );
+  return new Response('OK', { status: 200 });
+}
+
+      if (action === 'tx_undo' && targetId) {
+        const { data: undoRes, error: undoErr } = await supabase.rpc('undo_telegram_transaction', {
+          p_undo_token: targetId,
+          p_user_id: linked.userId,
+          p_telegram_user_id: tgUserId,
+        });
+
+        if (undoErr) {
+          console.error('Telegram undo failed:', undoErr);
+          await answerCallbackQuery(botToken, cq.id, 'Could not undo transaction.');
+          await sendTelegramMessage(botToken, chatId, '⚠️ Unable to reverse transaction safely.');
+          return new Response('OK', { status: 200 });
+        }
+
+        if (undoRes?.success) {
+          await answerCallbackQuery(botToken, cq.id, 'Transaction reversed.');
+          await sendTelegramMessage(
+            botToken,
+            chatId,
+            '↩ Transaction reversed successfully.\nWallet balance restored.',
+          );
+          return new Response('OK', { status: 200 });
+        }
+
+        const msgText = String(undoRes?.message ?? 'Undo failed.');
+        await answerCallbackQuery(botToken, cq.id, msgText);
+        await sendTelegramMessage(botToken, chatId, msgText);
+        return new Response('OK', { status: 200 });
+      }
+
       await answerCallbackQuery(botToken, cq.id);
       return new Response('OK', { status: 200 });
     }
@@ -600,6 +856,153 @@ Deno.serve(async (req) => {
         );
         return new Response('OK', { status: 200 });
       }
+
+      // Handle interactive /add or /income step replies (custom description or amount)
+      const { data: activeAdd } = await supabase
+        .from('telegram_pending_actions')
+        .select('*')
+        .eq('user_id', linked.userId)
+        .eq('telegram_user_id', tgUserId)
+        .eq('action_type', 'add')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (activeAdd) {
+        if (new Date(activeAdd.expires_at).getTime() <= Date.now()) {
+          await supabase.from('telegram_pending_actions').delete().eq('id', activeAdd.id);
+          await sendTelegramMessage(botToken, chatId, '⏱️ This transaction session expired. Send /add or /income to start again.');
+          return new Response('OK', { status: 200 });
+        }
+
+        const p = activeAdd.payload as Record<string, unknown>;
+        const txType = p.type === 'income' ? 'income' : 'expense';
+
+        if (p.step === 'awaiting_custom_desc') {
+          const desc = text.slice(0, 120).trim();
+          if (!desc) {
+            await sendTelegramMessage(botToken, chatId, '⚠️ Please type a valid description.');
+            return new Response('OK', { status: 200 });
+          }
+          await supabase
+            .from('telegram_pending_actions')
+            .update({
+              payload: { step: 'awaiting_amount', type: txType, categoryId: null, description: desc },
+              expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+            })
+            .eq('id', activeAdd.id);
+          await sendTelegramMessage(botToken, chatId, `Enter amount for <b>${desc}</b>:`);
+          return new Response('OK', { status: 200 });
+        }
+
+        if (p.step === 'awaiting_amount') {
+          const parsedAmt = validateTransactionAmount(text);
+          if (!parsedAmt.ok) {
+            await sendTelegramMessage(botToken, chatId, `⚠️ ${parsedAmt.error}`);
+            return new Response('OK', { status: 200 });
+          }
+
+          const categoryId = typeof p.categoryId === 'string' && p.categoryId ? p.categoryId : null;
+          let description = String(p.description ?? (txType === 'income' ? 'Income' : 'Expense'));
+
+          if (categoryId) {
+            const { data: catCheck } = await supabase
+              .from('categories')
+              .select('id, name')
+              .eq('id', categoryId)
+              .eq('user_id', linked.userId)
+              .eq('type', txType)
+              .maybeSingle();
+            if (!catCheck) {
+              const { data: freshCats } = await supabase
+                .from('categories')
+                .select('id, name')
+                .eq('user_id', linked.userId)
+                .eq('type', txType)
+                .order('sort_order')
+                .order('name');
+              await supabase
+                .from('telegram_pending_actions')
+                .update({ payload: { step: 'awaiting_category', type: txType } })
+                .eq('id', activeAdd.id);
+              await sendTelegramMessage(
+                botToken,
+                chatId,
+                '⚠️ The selected category was removed or changed. Please choose again:',
+                buildCategoryKeyboard((freshCats ?? []) as { id: string; name: string }[], activeAdd.id as string, 0),
+              );
+              return new Response('OK', { status: 200 });
+            }
+            description = catCheck.name as string;
+          }
+
+          await supabase
+            .from('telegram_pending_actions')
+            .update({
+              payload: {
+                step: 'awaiting_confirm',
+                type: txType,
+                amount: parsedAmt.amount,
+                description,
+                categoryId,
+              },
+              expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+            })
+            .eq('id', activeAdd.id);
+
+          const { data: prefRow } = await supabase
+            .from('telegram_notification_preferences')
+            .select('transaction_confirmation_enabled')
+            .eq('user_id', linked.userId)
+            .maybeSingle();
+          const confirmEnabled = prefRow?.transaction_confirmation_enabled ?? true;
+
+          if (!confirmEnabled) {
+            const { data: instantRes, error: instantErr } = await supabase.rpc(
+              'save_telegram_transaction_instant',
+              {
+                p_action_id: activeAdd.id,
+                p_user_id: linked.userId,
+                p_telegram_user_id: tgUserId,
+              },
+            );
+            if (instantErr || !instantRes?.success) {
+              await sendTelegramMessage(
+                botToken,
+                chatId,
+                'Transaction was not saved. Please check your wallet and try again.',
+              );
+              return new Response('OK', { status: 200 });
+            }
+            await sendTelegramMessage(
+              botToken,
+              chatId,
+              `✅ ${txType === 'income' ? 'Income' : 'Expense'} saved successfully!\n\n<b>${description}</b> · ${formatCurrency(parsedAmt.amount, currency)}`,
+              {
+                inline_keyboard: [
+                  [{ text: '↩ Undo', callback_data: `tx_undo:${instantRes.undo_token}` }],
+                ],
+              },
+            );
+            return new Response('OK', { status: 200 });
+          }
+
+          await sendTelegramMessage(
+            botToken,
+            chatId,
+            `${txType === 'income' ? 'Income' : 'Expense'}: <b>${description}</b>\nAmount: <b>${formatCurrency(parsedAmt.amount, currency)}</b>`,
+            {
+              inline_keyboard: [
+                [
+                  { text: 'Confirm', callback_data: `act_confirm:${activeAdd.id}` },
+                  { text: 'Cancel', callback_data: `act_cancel:${activeAdd.id}` },
+                ],
+              ],
+            },
+          );
+          return new Response('OK', { status: 200 });
+        }
+      }
     }
 
     // Command Router
@@ -692,35 +1095,78 @@ Deno.serve(async (req) => {
       await sendTelegramMessage(botToken, chatId, report);
     } else if (cmd === '/add' || cmd === '/income') {
       const isIncome = cmd === '/income';
-      const amt = Number(args[0]);
+      const txType = isIncome ? 'income' : 'expense';
 
+      // Clear any stale pending add action to prevent duplicate interactions
+      await supabase
+        .from('telegram_pending_actions')
+        .delete()
+        .eq('user_id', linked.userId)
+        .eq('telegram_user_id', tgUserId)
+        .eq('action_type', 'add');
+
+      // Interactive category button flow when /add or /income is sent without inline arguments
+      if (args.length === 0) {
+        const { data: categories } = await supabase
+          .from('categories')
+          .select('id, name')
+          .eq('user_id', linked.userId)
+          .eq('type', txType)
+          .order('sort_order')
+          .order('name');
+
+        const { data: act, error: actionError } = await supabase
+          .from('telegram_pending_actions')
+          .insert({
+            user_id: linked.userId,
+            telegram_user_id: tgUserId,
+            action_type: 'add',
+            payload: { step: 'awaiting_category', type: txType },
+            expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+          })
+          .select()
+          .single();
+
+        if (actionError) throw actionError;
+
+        if (act) {
+          await sendTelegramMessage(
+            botToken,
+            chatId,
+            `Choose ${isIncome ? 'an income' : 'an expense'} category:`,
+            buildCategoryKeyboard((categories ?? []) as { id: string; name: string }[], act.id as string, 0),
+          );
+        }
+        return new Response('OK', { status: 200 });
+      }
+
+      const parsedAmt = validateTransactionAmount(args[0] ?? '');
       const catName = isIncome ? '' : (args[1] ?? '');
       const description = isIncome
         ? args.slice(1).join(' ').trim()
         : args.slice(2).join(' ').trim() || catName || 'Expense';
 
-      if (!Number.isFinite(amt) || amt <= 0 || !description) {
+      if (!parsedAmt.ok || !description) {
         await sendTelegramMessage(
           botToken,
           chatId,
           isIncome
-            ? 'Usage: <code>/income 2500 Salary</code>'
-            : 'Usage: <code>/add 250 Food Lunch</code>',
+            ? 'Send <code>/income</code> for interactive categories, or <code>/income 2500 Salary</code>'
+            : 'Send <code>/add</code> for interactive categories, or <code>/add 250 Food Lunch</code>',
         );
         return new Response('OK', { status: 200 });
       }
+      const amt = parsedAmt.amount;
 
-      const { data: categories } = isIncome
-        ? { data: [] }
-        : await supabase
-          .from('categories')
-          .select('id, name')
-          .eq('user_id', linked.userId)
-          .eq('type', 'expense');
+      const { data: categories } = await supabase
+        .from('categories')
+        .select('id, name')
+        .eq('user_id', linked.userId)
+        .eq('type', txType);
 
       const matchedCategory = (categories ?? []).find(
         (category) =>
-          String(category.name).toLowerCase() === catName.toLowerCase(),
+          String(category.name).toLowerCase() === (isIncome ? description : catName).toLowerCase(),
       );
 
       const { data: act, error: actionError } = await supabase
@@ -730,9 +1176,10 @@ Deno.serve(async (req) => {
           telegram_user_id: tgUserId,
           action_type: 'add',
           payload: {
+            step: 'awaiting_confirm',
             amount: amt,
             description,
-            type: isIncome ? 'income' : 'expense',
+            type: txType,
             categoryId: matchedCategory?.id ?? null,
           },
           expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
@@ -742,15 +1189,52 @@ Deno.serve(async (req) => {
 
       if (actionError) throw actionError;
 
+      const { data: prefRow } = await supabase
+        .from('telegram_notification_preferences')
+        .select('transaction_confirmation_enabled')
+        .eq('user_id', linked.userId)
+        .maybeSingle();
+      const confirmEnabled = prefRow?.transaction_confirmation_enabled ?? true;
+
+      if (act && !confirmEnabled) {
+        const { data: instantRes, error: instantErr } = await supabase.rpc(
+          'save_telegram_transaction_instant',
+          {
+            p_action_id: act.id,
+            p_user_id: linked.userId,
+            p_telegram_user_id: tgUserId,
+          },
+        );
+        if (instantErr || !instantRes?.success) {
+          await sendTelegramMessage(
+            botToken,
+            chatId,
+            'Transaction was not saved. Please check your wallet and try again.',
+          );
+          return new Response('OK', { status: 200 });
+        }
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          `✅ ${isIncome ? 'Income' : 'Expense'} saved successfully!\n\n<b>${description}</b> · ${formatCurrency(amt, currency)}`,
+          {
+            inline_keyboard: [
+              [{ text: '↩ Undo', callback_data: `tx_undo:${instantRes.undo_token}` }],
+            ],
+          },
+        );
+        return new Response('OK', { status: 200 });
+      }
+
       if (act) {
         await sendTelegramMessage(
           botToken,
           chatId,
-          `Confirm adding ${isIncome ? 'income' : 'expense'}:\n<b>${description}</b> - ${formatCurrency(amt, currency)}`,
+          `${isIncome ? 'Income' : 'Expense'}: <b>${description}</b>\nAmount: <b>${formatCurrency(amt, currency)}</b>`,
           {
             inline_keyboard: [
               [
-                { text: 'Confirm & Save', callback_data: `act_confirm:${act.id}` },
+                { text: 'Confirm', callback_data: `act_confirm:${act.id}` },
                 { text: 'Cancel', callback_data: `act_cancel:${act.id}` },
               ],
             ],

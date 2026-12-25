@@ -1949,6 +1949,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         monthlyReportEnabled: data.telegramPreferences?.monthlyReportEnabled ?? true,
         budgetAlertsEnabled: data.telegramPreferences?.budgetAlertsEnabled ?? true,
         transactionEditingEnabled: data.telegramPreferences?.transactionEditingEnabled ?? true,
+        transactionConfirmationEnabled:
+          data.telegramPreferences?.transactionConfirmationEnabled ?? true,
         ...patch,
       };
       setData((prev) => ({ ...prev, telegramPreferences: next }));
@@ -1962,6 +1964,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
               monthly_report_enabled: next.monthlyReportEnabled,
               budget_alerts_enabled: next.budgetAlertsEnabled,
               transaction_editing_enabled: next.transactionEditingEnabled,
+              transaction_confirmation_enabled: next.transactionConfirmationEnabled ?? true,
             },
             { onConflict: 'user_id' },
           ),

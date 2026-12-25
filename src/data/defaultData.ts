@@ -82,6 +82,7 @@ export function createBlankUserData(profileOverrides: Partial<Profile> = {}): Le
       monthlyReportEnabled: true,
       budgetAlertsEnabled: true,
       transactionEditingEnabled: true,
+      transactionConfirmationEnabled: true,
     },
     receiptScans: [],
     investmentTracking: {
@@ -544,6 +545,7 @@ export function createDemoDataset(): LedgerDataset {
       monthlyReportEnabled: true,
       budgetAlertsEnabled: true,
       transactionEditingEnabled: true,
+      transactionConfirmationEnabled: true,
     },
     receiptScans: [],
     investmentTracking: {

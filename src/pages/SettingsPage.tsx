@@ -436,6 +436,26 @@ export function SettingsPage() {
                 <span className="text-[13.5px]">{item.label}</span>
               </label>
             ))}
+
+            <div className="pt-2 border-t space-y-1.5" style={{ borderColor: 'var(--edge)' }}>
+              <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <span className="text-[13.5px] font-medium">Transaction Confirmation</span>
+                <input
+                  type="checkbox"
+                  aria-label="Transaction Confirmation"
+                  checked={tgPrefs.transactionConfirmationEnabled ?? true}
+                  onChange={(e) =>
+                    updateTelegramPreferences({ transactionConfirmationEnabled: e.target.checked })
+                  }
+                  className="w-4 h-4 accent-[#6447dc]"
+                />
+              </label>
+              <p className="text-[12px]" style={{ color: 'var(--muted)' }}>
+                {(tgPrefs.transactionConfirmationEnabled ?? true)
+                  ? 'Ask for confirmation before saving Telegram transactions.'
+                  : 'Save Telegram transactions immediately with a 30-second Undo option.'}
+              </p>
+            </div>
           </div>
         </section>
 

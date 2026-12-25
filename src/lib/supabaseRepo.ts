@@ -207,7 +207,9 @@ export async function fetchOrSeedUserDataset(
     sortOrder: Number(c.sort_order),
   }));
 
-  const transactions: Transaction[] = (txRes.data ?? []).map((t) => ({
+  const transactions: Transaction[] = (txRes.data ?? [])
+    .filter((t) => !t.is_reversed)
+    .map((t) => ({
     id: t.id,
     type: t.type,
     amount: Number(t.amount),
@@ -364,6 +366,10 @@ export async function fetchOrSeedUserDataset(
         monthlyReportEnabled: Boolean(tgPrefsRes.data.monthly_report_enabled),
         budgetAlertsEnabled: Boolean(tgPrefsRes.data.budget_alerts_enabled),
         transactionEditingEnabled: Boolean(tgPrefsRes.data.transaction_editing_enabled),
+        transactionConfirmationEnabled:
+          tgPrefsRes.data.transaction_confirmation_enabled !== undefined
+            ? Boolean(tgPrefsRes.data.transaction_confirmation_enabled)
+            : true,
       }
     : {
         receiptEnabled: true,
@@ -371,6 +377,7 @@ export async function fetchOrSeedUserDataset(
         monthlyReportEnabled: true,
         budgetAlertsEnabled: true,
         transactionEditingEnabled: true,
+        transactionConfirmationEnabled: true,
       };
 
   const receiptScans: ReceiptScanRecord[] = (receiptScansRes.data ?? []).map((r) => ({

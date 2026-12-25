@@ -245,6 +245,7 @@ export interface TelegramNotificationPreferences {
   monthlyReportEnabled: boolean;
   budgetAlertsEnabled: boolean;
   transactionEditingEnabled: boolean;
+  transactionConfirmationEnabled?: boolean;
 }
 
 export interface ExtractedReceiptItem {
