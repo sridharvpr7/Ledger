@@ -167,7 +167,7 @@ export async function evaluateBudgetAlertsForUser(
   const start = new Date(Date.UTC(y, m - 1, 1)).toISOString();
   const end = new Date(Date.UTC(y, m, 0, 23, 59, 59, 999)).toISOString();
 
-  const [{ data: budgets }, { data: txs }, { data: cats }] = await Promise.all([
+  const [budgetResult, transactionResult, categoryResult] = await Promise.all([
     supabase.from('budgets').select('id, category_id, amount').eq('user_id', userId).eq('month_key', monthKey),
     supabase
       .from('transactions')
@@ -180,7 +180,16 @@ export async function evaluateBudgetAlertsForUser(
     supabase.from('categories').select('id, name').eq('user_id', userId),
   ]);
 
-  const catMap = new Map((cats ?? []).map((c) => [c.id as string, c.name as string]));
+  // Incomplete financial reads must never produce a misleading low-spend alert.
+  const dataError = budgetResult.error ?? transactionResult.error ?? categoryResult.error;
+  if (dataError) {
+    console.error('Unable to evaluate Telegram budget alerts from complete data:', dataError.message);
+    return [];
+  }
+  const budgets = budgetResult.data ?? [];
+  const txs = transactionResult.data ?? [];
+  const cats = categoryResult.data ?? [];
+  const catMap = new Map(cats.map((c) => [c.id as string, c.name as string]));
   const spentByCat = new Map<string, number>();
   for (const t of txs ?? []) {
     if (!t.category_id) continue;
