@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
     const { data: profiles, error: profileError } = dueUserIds.length
       ? await supabase
           .from('profiles')
-          .select('id, reminders_enabled, bill_reminders')
+          .select('id, reminders_enabled, bill_reminders, push_notifications_enabled')
           .in('id', dueUserIds)
       : { data: [], error: null };
     if (profileError) throw profileError;
@@ -68,6 +68,7 @@ Deno.serve(async (req) => {
         {
           remindersEnabled: profile.reminders_enabled !== false,
           billReminders: profile.bill_reminders !== false,
+          pushNotificationsEnabled: profile.push_notifications_enabled === true,
         },
       ]),
     );
@@ -84,11 +85,54 @@ Deno.serve(async (req) => {
 
     for (const r of dueReminders ?? []) {
       const preferences = preferencesByUser.get(r.user_id as string);
-      // Missing profile/preferences are treated conservatively: no delivery.
-      if (!preferences || !preferences.remindersEnabled) continue;
-      if (billReminderCategories.has(r.category) && !preferences.billReminders) continue;
-
       const scheduledFor = r.next_trigger_at ?? nowIso;
+      const preferenceSkipReason = !preferences
+        ? 'User profile unavailable; delivery suppressed'
+        : !preferences.remindersEnabled
+          ? 'All reminders are disabled in user preferences'
+          : billReminderCategories.has(r.category) && !preferences.billReminders
+            ? 'Bill reminders are disabled in user preferences'
+            : null;
+
+      // A disabled preference suppresses this occurrence, not just this cron attempt.
+      // Record skipped channels and advance the schedule so it cannot be retried every run
+      // or delivered as a stale backlog after the user re-enables notifications.
+      if (preferenceSkipReason) {
+        const skippedChannels = [
+          ...(r.notify_in_app ? ['in_app'] : []),
+          ...(r.notify_push ? ['push'] : []),
+        ];
+        if (skippedChannels.length > 0) {
+          const { error: skippedLogError } = await supabase
+            .from('reminder_delivery_logs')
+            .upsert(
+              skippedChannels.map((channel) => ({
+                user_id: r.user_id,
+                reminder_id: r.id,
+                scheduled_for: scheduledFor,
+                channel,
+                status: 'skipped',
+                error_message: preferenceSkipReason,
+              })),
+              { onConflict: 'reminder_id,scheduled_for,channel', ignoreDuplicates: true },
+            );
+          if (skippedLogError) throw skippedLogError;
+        }
+
+        const nextTrigger = computeNextDate(scheduledFor, r.repeat_frequency);
+        const { error: advanceError } = await supabase
+          .from('user_reminders')
+          .update({
+            last_notified_at: nowIso,
+            next_trigger_at: nextTrigger,
+            status: r.repeat_frequency === 'none' ? 'overdue' : 'pending',
+            snoozed_until: null,
+          })
+          .eq('id', r.id);
+        if (advanceError) throw advanceError;
+        processed += 1;
+        continue;
+      }
 
       // 1. In-app notification with deduplication via unique constraint
       if (r.notify_in_app) {
@@ -111,8 +155,8 @@ Deno.serve(async (req) => {
         }
       }
 
-      // 2. Web Push notification if VAPID configured & enabled
-      if (r.notify_push && vapidPublic && vapidPrivate) {
+      // 2. Web Push respects both the reminder's channel setting and the profile opt-in.
+      if (r.notify_push && preferences?.pushNotificationsEnabled && vapidPublic && vapidPrivate) {
         const { error: pushLogErr } = await supabase.from('reminder_delivery_logs').insert({
           user_id: r.user_id,
           reminder_id: r.id,
@@ -122,11 +166,12 @@ Deno.serve(async (req) => {
         });
 
         if (!pushLogErr) {
-          const { data: subs } = await supabase
+          const { data: subs, error: subsError } = await supabase
             .from('push_subscriptions')
             .select('*')
             .eq('user_id', r.user_id)
             .eq('is_active', true);
+          if (subsError) throw subsError;
 
           for (const sub of subs ?? []) {
             try {
@@ -148,10 +193,30 @@ Deno.serve(async (req) => {
                   .from('push_subscriptions')
                   .update({ is_active: false })
                   .eq('id', sub.id);
+              } else {
+                console.error('Web Push delivery failed:', err);
               }
             }
           }
         }
+      } else if (r.notify_push) {
+        const reason = !preferences?.pushNotificationsEnabled
+          ? 'Web Push is disabled in user preferences'
+          : 'Web Push server keys are not configured';
+        const { error: skippedPushError } = await supabase
+          .from('reminder_delivery_logs')
+          .upsert(
+            {
+              user_id: r.user_id,
+              reminder_id: r.id,
+              scheduled_for: scheduledFor,
+              channel: 'push',
+              status: 'skipped',
+              error_message: reason,
+            },
+            { onConflict: 'reminder_id,scheduled_for,channel', ignoreDuplicates: true },
+          );
+        if (skippedPushError) throw skippedPushError;
       }
 
       // 3. Advance recurring schedule or mark overdue/notified
