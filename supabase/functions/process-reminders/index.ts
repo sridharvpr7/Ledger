@@ -119,7 +119,9 @@ Deno.serve(async (req) => {
           if (skippedLogError) throw skippedLogError;
         }
 
-        const nextTrigger = computeNextDate(scheduledFor, r.repeat_frequency);
+        // Resume at the next future occurrence; do not replay every missed interval
+        // after a long period with notifications disabled.
+        const nextTrigger = computeNextDate(nowIso, r.repeat_frequency);
         const { error: advanceError } = await supabase
           .from('user_reminders')
           .update({
