@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Pencil, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { Modal } from '../components/ui/Modal';
@@ -14,9 +14,11 @@ export function CategoriesPage({
   onOpenAdd: () => void;
   onCloseAdd: () => void;
 }) {
-  const { data, addCategory, reorderCategory, deleteCategory } = useLedger();
+  const { data, addCategory, updateCategory, reorderCategory, deleteCategory } = useLedger();
   const [tab, setTab] = useState<CategoryType>('expense');
   const [search, setSearch] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
 
   const [name, setName] = useState('');
   const [catType, setCatType] = useState<CategoryType>('expense');
@@ -122,34 +124,89 @@ export function CategoriesPage({
           {items.map((cat, idx) => (
             <section key={cat.id} className="ledger-card p-4 flex flex-col justify-between gap-3">
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <CategoryIcon icon={cat.icon} color={cat.color} />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <div className="text-[14.5px] font-semibold truncate">{cat.name}</div>
-                      {cat.isAiCreated && (
-                        <span
-                          className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0"
-                          style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  <div className="min-w-0 flex-1">
+                    {editingId === cat.id ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (editingName.trim()) {
+                            updateCategory(cat.id, { name: editingName.trim() });
+                          }
+                          setEditingId(null);
+                        }}
+                        className="flex items-center gap-1.5"
+                      >
+                        <input
+                          type="text"
+                          value={editingName}
+                          onChange={(e) => setEditingName(e.target.value)}
+                          aria-label={`Rename ${cat.name}`}
+                          className="ledger-field min-h-[34px] py-1 text-[13px]"
+                          autoFocus
+                        />
+                        <button
+                          type="submit"
+                          aria-label={`Save ${cat.name}`}
+                          className="w-8 h-8 min-h-0 rounded-lg shrink-0"
+                          style={{ color: 'var(--pos)' }}
                         >
-                          <Sparkles size={10} /> AI Created
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[12px] capitalize" style={{ color: 'var(--muted)' }}>
-                      {cat.type}
-                    </div>
+                          <Check size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          aria-label={`Cancel rename ${cat.name}`}
+                          className="w-8 h-8 min-h-0 rounded-lg shrink-0"
+                          style={{ color: 'var(--muted)' }}
+                        >
+                          <X size={14} />
+                        </button>
+                      </form>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <div className="text-[14.5px] font-semibold truncate">{cat.name}</div>
+                          {cat.isAiCreated && (
+                            <span
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0"
+                              style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                            >
+                              <Sparkles size={10} /> AI Created
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[12px] capitalize" style={{ color: 'var(--muted)' }}>
+                          {cat.type}
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => deleteCategory(cat.id)}
-                  aria-label={`Delete ${cat.name}`}
-                  className="w-8 h-8 min-h-0 rounded-lg opacity-60 hover:opacity-100"
-                  style={{ color: 'var(--neg)' }}
-                >
-                  <Trash2 size={14} />
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingId(cat.id);
+                      setEditingName(cat.name);
+                    }}
+                    aria-label={`Edit ${cat.name}`}
+                    className="w-8 h-8 min-h-0 rounded-lg opacity-60 hover:opacity-100"
+                    style={{ color: 'var(--muted)' }}
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteCategory(cat.id)}
+                    aria-label={`Delete ${cat.name}`}
+                    className="w-8 h-8 min-h-0 rounded-lg opacity-60 hover:opacity-100"
+                    style={{ color: 'var(--neg)' }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center gap-1 pt-1">

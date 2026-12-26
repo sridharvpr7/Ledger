@@ -264,6 +264,7 @@ export interface ExtractedReceiptData {
   tax?: number | null;
   discount?: number | null;
   paymentMethod?: string | null;
+  suggestedDescription?: string | null;
   suggestedCategory: string | null;
   proposedNewCategory?: string | null;
   categoryId?: string | null;

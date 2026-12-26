@@ -94,14 +94,53 @@ export function mergeCloudWithPendingOffline(
   }
 
   const pendingTables = new Set(pendingQueue.map((m) => m.table));
+  const pendingCategoryDeletes = new Set(
+    pendingQueue
+      .filter((m) => m.table === 'categories' && m.operation === 'delete' && m.match?.id)
+      .map((m) => String(m.match?.id)),
+  );
+  const categories = pendingTables.has('categories')
+    ? mergeById(
+        remote.categories.filter((c) => !pendingCategoryDeletes.has(c.id)),
+        localCache.categories.filter((c) => !pendingCategoryDeletes.has(c.id)),
+      )
+    : remote.categories;
+
+  const pendingWalletDeletes = new Set(
+    pendingQueue
+      .filter((m) => m.table === 'wallets' && m.operation === 'delete' && m.match?.id)
+      .map((m) => String(m.match?.id)),
+  );
+  const pendingWalletUpdates = new Map(
+    pendingQueue
+      .filter((m) => m.table === 'wallets' && m.operation === 'update' && m.match?.id)
+      .map((m) => [String(m.match?.id), m.payload]),
+  );
+  const wallets = pendingTables.has('wallets')
+    ? mergeById(
+        remote.wallets.filter((w) => !pendingWalletDeletes.has(w.id)),
+        localCache.wallets.filter((w) => !pendingWalletDeletes.has(w.id)),
+      ).map((w) => {
+        const patch = pendingWalletUpdates.get(w.id);
+        if (!patch) return w;
+        return {
+          ...w,
+          ...(typeof patch.name === 'string' ? { name: patch.name } : {}),
+          ...(typeof patch.type === 'string' ? { type: patch.type as typeof w.type } : {}),
+          ...(typeof patch.icon === 'string' ? { icon: patch.icon } : {}),
+          ...(typeof patch.color === 'string' ? { color: patch.color } : {}),
+          ...(typeof patch.balance === 'number' ? { balance: patch.balance } : {}),
+        };
+      })
+    : remote.wallets;
+
   return {
     ...remote,
+    categories,
     transactions: pendingTables.has('transactions')
       ? mergeById(remote.transactions, localCache.transactions)
       : remote.transactions,
-    wallets: pendingTables.has('wallets')
-      ? mergeById(remote.wallets, localCache.wallets)
-      : remote.wallets,
+    wallets,
     reminders: pendingTables.has('user_reminders')
       ? mergeById(remote.reminders, localCache.reminders)
       : remote.reminders,

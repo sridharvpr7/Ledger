@@ -74,7 +74,10 @@ export function CategoryPicker({
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[210px] overflow-y-auto pr-0.5">
+      <div
+        data-testid="category-picker-grid"
+        className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[112px] overflow-y-auto overscroll-contain pr-0.5 scroll-smooth"
+      >
         {allowEmpty && !search.trim() && (
           <button
             type="button"

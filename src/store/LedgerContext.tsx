@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AppNotification,
   AppRoute,
@@ -34,6 +34,11 @@ import {
   syncWalletBalance,
 } from '../lib/supabaseRepo';
 import { parseLedgerBackupJSON } from '../lib/backup';
+import {
+  buildWalletUpdatePayload,
+  validateWalletInput,
+  walletHasTransactions,
+} from '../lib/walletValidation';
 import {
   computeNextReminderSchedule,
   computeSnoozeUntil,
@@ -92,7 +97,7 @@ interface LedgerContextValue {
   }) => { error?: string };
 
   addWallet: (wallet: Omit<Wallet, 'id' | 'sortOrder'>) => void;
-  updateWallet: (wallet: Wallet) => void;
+  updateWallet: (wallet: Wallet) => Promise<{ error?: string }>;
   deleteWallet: (id: string) => void;
 
   upsertBudget: (budget: Omit<Budget, 'id'>) => void;
@@ -122,8 +127,10 @@ interface LedgerContextValue {
   deleteLoan: (id: string) => void;
 
   addCategory: (cat: Omit<Category, 'id' | 'sortOrder'>) => void;
+  updateCategory: (id: string, patch: Partial<Pick<Category, 'name' | 'type' | 'icon' | 'color'>>) => void;
   reorderCategory: (id: string, direction: 'up' | 'down') => void;
   deleteCategory: (id: string) => void;
+  refreshFromCloud: () => Promise<void>;
 
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
@@ -213,6 +220,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   );
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' | 'info' } | null>(null);
+  const pendingDeletedCategoryIdsRef = useRef<Set<string>>(new Set());
 
   const showToast = useCallback((message: string, tone: 'success' | 'error' | 'info' = 'success') => {
     setToast({ message, tone });
@@ -414,6 +422,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           );
           setData((prev) => ({
             ...remote,
+            categories: remote.categories.filter(
+              (c) => !pendingDeletedCategoryIdsRef.current.has(c.id),
+            ),
             profile: { ...remote.profile, authProvider: prev.profile.authProvider },
           }));
         } catch {
@@ -425,6 +436,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     const client = supabase;
     const channel = client
       .channel(`expensa-sync-${userId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'categories', filter: `user_id=eq.${userId}` },
+        scheduleRefresh,
+      )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'transactions', filter: `user_id=eq.${userId}` },
@@ -935,32 +951,144 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateWallet = useCallback(
-    (wallet: Wallet) => {
+    async (wallet: Wallet): Promise<{ error?: string }> => {
+      const existing = data.wallets.find((w) => w.id === wallet.id);
+      if (!existing) {
+        const msg = 'Wallet not found or no longer accessible.';
+        showToast(msg, 'error');
+        return { error: msg };
+      }
+
+      const hasTransactions = walletHasTransactions(wallet.id, data.transactions);
+      const validation = validateWalletInput({
+        walletId: wallet.id,
+        name: wallet.name,
+        type: wallet.type,
+        icon: wallet.icon,
+        color: wallet.color,
+        balanceInput: wallet.balance,
+        allowBalanceEdit: !hasTransactions,
+        existingWallets: data.wallets,
+      });
+
+      if (!validation.ok) {
+        showToast(validation.error, 'error');
+        return { error: validation.error };
+      }
+
+      const nextWallet: Wallet = {
+        ...existing,
+        id: existing.id,
+        currency: existing.currency,
+        sortOrder: existing.sortOrder,
+        name: validation.normalizedName,
+        type: validation.type,
+        icon: validation.icon,
+        color: validation.color,
+        balance: hasTransactions ? existing.balance : (validation.balance ?? existing.balance),
+      };
+
+      const payload = buildWalletUpdatePayload(nextWallet, hasTransactions);
+
+      if (sessionMode === 'supabase' && supabase) {
+        const userId = data.profile.id;
+        if (!userId) {
+          const msg = 'You must be signed in to update a wallet.';
+          showToast(msg, 'error');
+          return { error: msg };
+        }
+
+        if (!isOnline) {
+          setData((prev) => ({
+            ...prev,
+            wallets: prev.wallets.map((w) => (w.id === existing.id ? nextWallet : w)),
+          }));
+          enqueueOfflineMutation(userId, {
+            id: `wallet-update-${existing.id}`,
+            table: 'wallets',
+            operation: 'update',
+            payload,
+            match: { id: existing.id, user_id: userId },
+            queuedAt: new Date().toISOString(),
+          });
+          showToast('Wallet saved offline — will sync when online', 'info');
+          return {};
+        }
+
+        try {
+          const { data: updatedRow, error } = await supabase
+            .from('wallets')
+            .update(payload)
+            .eq('id', existing.id)
+            .eq('user_id', userId)
+            .select('id, name, type, currency, balance, color, icon, sort_order')
+            .maybeSingle();
+
+          if (error || !updatedRow) {
+            const msg = error?.message || 'Wallet could not be updated or permission was denied.';
+            showToast(`Could not update wallet: ${msg}`, 'error');
+            return { error: msg };
+          }
+
+          const syncedWallet: Wallet = {
+            id: String(updatedRow.id),
+            name: String(updatedRow.name),
+            type: updatedRow.type as Wallet['type'],
+            currency: updatedRow.currency as Wallet['currency'],
+            balance: Number(updatedRow.balance),
+            color: String(updatedRow.color),
+            icon: String(updatedRow.icon),
+            sortOrder: Number(updatedRow.sort_order),
+          };
+
+          setData((prev) => ({
+            ...prev,
+            wallets: prev.wallets.map((w) => (w.id === syncedWallet.id ? syncedWallet : w)),
+          }));
+
+          try {
+            const remote = await fetchOrSeedUserDataset(
+              userId,
+              data.profile.email,
+              data.profile.fullName,
+            );
+            setData((prev) => ({
+              ...remote,
+              categories: remote.categories.filter(
+                (c) => !pendingDeletedCategoryIdsRef.current.has(c.id),
+              ),
+              profile: { ...remote.profile, authProvider: prev.profile.authProvider },
+            }));
+          } catch {
+            // Keep authoritative syncedWallet update even if background refresh transiently fails.
+          }
+
+          showToast(`Wallet "${syncedWallet.name}" updated`, 'success');
+          return {};
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Unable to update wallet.';
+          showToast(`Could not update wallet: ${msg}`, 'error');
+          return { error: msg };
+        }
+      }
+
       setData((prev) => ({
         ...prev,
-        wallets: prev.wallets.map((w) => (w.id === wallet.id ? wallet : w)),
+        wallets: prev.wallets.map((w) => (w.id === existing.id ? nextWallet : w)),
       }));
-      showToast('Wallet updated', 'success');
-      if (sessionMode === 'supabase' && supabase) {
-        void runSupabaseSync(
-          supabase
-            .from('wallets')
-            .update({
-              name: wallet.name,
-              type: wallet.type,
-              currency: wallet.currency,
-              balance: wallet.balance,
-              color: wallet.color,
-              icon: wallet.icon,
-              sort_order: wallet.sortOrder,
-            })
-            .eq('id', wallet.id)
-            .eq('user_id', data.profile.id),
-          (msg) => showToast(`Sync error: ${msg}`, 'error'),
-        );
-      }
+      showToast(`Wallet "${nextWallet.name}" updated`, 'success');
+      return {};
     },
-    [data.profile.id, sessionMode, showToast],
+    [
+      data.profile.email,
+      data.profile.fullName,
+      data.profile.id,
+      data.transactions,
+      data.wallets,
+      isOnline,
+      sessionMode,
+      showToast,
+    ],
   );
 
   const deleteWallet = useCallback(
@@ -1501,21 +1629,69 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       }));
       showToast(`Category "${cat.name}" added`, 'success');
       if (sessionMode === 'supabase' && supabase) {
+        const userId = data.profile.id;
+        const payload = {
+          id,
+          user_id: userId,
+          name: cat.name,
+          type: cat.type,
+          icon: cat.icon,
+          color: cat.color,
+          sort_order: sortOrder,
+        };
+        if (!isOnline) {
+          enqueueOfflineMutation(userId, {
+            id: `cat-insert-${id}`,
+            table: 'categories',
+            operation: 'insert',
+            payload,
+            queuedAt: new Date().toISOString(),
+          });
+          return;
+        }
         void runSupabaseSync(
-          supabase.from('categories').insert({
-            id,
-            user_id: data.profile.id,
-            name: cat.name,
-            type: cat.type,
-            icon: cat.icon,
-            color: cat.color,
-            sort_order: sortOrder,
-          }),
+          supabase.from('categories').insert(payload),
           (msg) => showToast(`Sync error: ${msg}`, 'error'),
         );
       }
     },
-    [data.categories.length, data.profile.id, sessionMode, showToast],
+    [data.categories.length, data.profile.id, isOnline, sessionMode, showToast],
+  );
+
+  const updateCategory = useCallback(
+    (id: string, patch: Partial<Pick<Category, 'name' | 'type' | 'icon' | 'color'>>) => {
+      const cleanPatch = {
+        ...patch,
+        ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+      };
+      if (cleanPatch.name !== undefined && !cleanPatch.name) return;
+
+      setData((prev) => ({
+        ...prev,
+        categories: prev.categories.map((c) => (c.id === id ? { ...c, ...cleanPatch } : c)),
+      }));
+      showToast('Category updated', 'success');
+
+      if (sessionMode === 'supabase' && supabase) {
+        const userId = data.profile.id;
+        if (!isOnline) {
+          enqueueOfflineMutation(userId, {
+            id: `cat-update-${id}`,
+            table: 'categories',
+            operation: 'update',
+            payload: cleanPatch,
+            match: { id, user_id: userId },
+            queuedAt: new Date().toISOString(),
+          });
+          return;
+        }
+        void runSupabaseSync(
+          supabase.from('categories').update(cleanPatch).eq('id', id).eq('user_id', userId),
+          (msg) => showToast(`Sync error: ${msg}`, 'error'),
+        );
+      }
+    },
+    [data.profile.id, isOnline, sessionMode, showToast],
   );
 
   const reorderCategory = useCallback(
@@ -1554,20 +1730,64 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
   const deleteCategory = useCallback(
     (id: string) => {
+      pendingDeletedCategoryIdsRef.current.add(id);
       setData((prev) => ({
         ...prev,
         categories: prev.categories.filter((c) => c.id !== id),
       }));
       showToast('Category deleted', 'info');
       if (sessionMode === 'supabase' && supabase) {
+        const userId = data.profile.id;
+        if (!isOnline) {
+          enqueueOfflineMutation(userId, {
+            id: `cat-delete-${id}`,
+            table: 'categories',
+            operation: 'delete',
+            payload: {},
+            match: { id, user_id: userId },
+            queuedAt: new Date().toISOString(),
+          });
+          return;
+        }
         void runSupabaseSync(
-          supabase.from('categories').delete().eq('id', id).eq('user_id', data.profile.id),
-          (msg) => showToast(`Sync error: ${msg}`, 'error'),
+          supabase
+            .from('categories')
+            .delete()
+            .eq('id', id)
+            .eq('user_id', userId)
+            .then((res) => {
+              if (!res.error) pendingDeletedCategoryIdsRef.current.delete(id);
+              return res;
+            }),
+          (msg) => {
+            pendingDeletedCategoryIdsRef.current.delete(id);
+            showToast(`Sync error: ${msg}`, 'error');
+          },
         );
       }
     },
-    [data.profile.id, sessionMode, showToast],
+    [data.profile.id, isOnline, sessionMode, showToast],
   );
+
+  const refreshFromCloud = useCallback(async () => {
+    if (sessionMode !== 'supabase' || !supabase || !data.profile.id) return;
+    try {
+      const remote = await fetchOrSeedUserDataset(
+        data.profile.id,
+        data.profile.email,
+        data.profile.fullName,
+      );
+      setData((prev) => ({
+        ...remote,
+        categories: remote.categories.filter(
+          (c) => !pendingDeletedCategoryIdsRef.current.has(c.id),
+        ),
+        profile: { ...remote.profile, authProvider: prev.profile.authProvider },
+      }));
+    } catch {
+      // ignore transient refresh failure
+    }
+  }, [data.profile.email, data.profile.fullName, data.profile.id, sessionMode]);
 
   // Notifications
   const markNotificationRead = useCallback(
@@ -2216,8 +2436,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       recordLoanRepayment,
       deleteLoan,
       addCategory,
+      updateCategory,
       reorderCategory,
       deleteCategory,
+      refreshFromCloud,
       markNotificationRead,
       markAllNotificationsRead,
       addReminder,
@@ -2293,8 +2515,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       recordLoanRepayment,
       deleteLoan,
       addCategory,
+      updateCategory,
       reorderCategory,
       deleteCategory,
+      refreshFromCloud,
       markNotificationRead,
       markAllNotificationsRead,
       addReminder,

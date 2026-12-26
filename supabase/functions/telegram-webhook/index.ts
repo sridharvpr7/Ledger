@@ -25,10 +25,11 @@ import {
   escapeTelegramHtml,
   isPlainObjectPayload,
   parsePageNumber,
-  parseShorthandCommand,
+  parseTelegramTransactionCommand,
   parseTransactionType,
   validateTransactionAmount,
   decodeUuid,
+  type TelegramTypedCategoryOption,
 } from '../_shared/telegramFlow.ts';
 import {
   resolveOrCreateReceiptCategory,
@@ -63,6 +64,32 @@ function formatReceiptPreview(d: ExtractedReceiptData): string {
     .filter((x) => x !== null)
     .join('\n')
     .concat(itemsText, uncertainText);
+}
+
+function generateUndoToken(): string {
+  const bytes = new Uint8Array(20);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function formatTelegramTxSummary(params: {
+  txType: 'income' | 'expense';
+  description: string;
+  categoryName?: string | null;
+  walletName?: string | null;
+  amount: number;
+  currency: string;
+}): string {
+  const label = params.txType === 'income' ? 'Income' : 'Expense';
+  const category = params.categoryName?.trim() || 'Other / Uncategorized';
+  const wallet = params.walletName?.trim() || 'Primary wallet';
+  return [
+    `<b>${label}</b>`,
+    `Description: <b>${escapeTelegramHtml(params.description)}</b>`,
+    `Category: <b>${escapeTelegramHtml(category)}</b>`,
+    `Wallet: <b>${escapeTelegramHtml(wallet)}</b>`,
+    `Amount: <b>${formatCurrency(params.amount, params.currency)}</b>`,
+  ].join('\n');
 }
 
 function receiptKeyboard(pendingId: string) {
@@ -389,15 +416,31 @@ Deno.serve(async (req) => {
           .eq('telegram_user_id', tgUserId)
           .maybeSingle();
 
-        if (!act || new Date(act.expires_at).getTime() < Date.now()) {
+        if (!act || new Date(act.expires_at).getTime() <= Date.now()) {
           await answerCallbackQuery(botToken, cq.id, 'Action expired.');
           return new Response('OK', { status: 200 });
         }
 
-        const p = act.payload as Record<string, unknown>;
+        if (!isPlainObjectPayload(act.payload)) {
+          await supabase
+            .from('telegram_pending_actions')
+            .delete()
+            .eq('id', act.id)
+            .eq('user_id', linked.userId)
+            .eq('telegram_user_id', tgUserId);
+          await answerCallbackQuery(botToken, cq.id, 'Invalid pending action.');
+          return new Response('OK', { status: 200 });
+        }
+
+        const p = act.payload;
         if (act.action_type === 'disconnect') {
           await supabase.from('telegram_connections').delete().eq('user_id', linked.userId);
-          await supabase.from('telegram_pending_actions').delete().eq('id', act.id);
+          await supabase
+            .from('telegram_pending_actions')
+            .delete()
+            .eq('id', act.id)
+            .eq('user_id', linked.userId)
+            .eq('telegram_user_id', tgUserId);
           await answerCallbackQuery(botToken, cq.id, 'Disconnected');
           await sendTelegramMessage(botToken, chatId, '🔌 Disconnected from EXPENSA.');
         } else if (act.action_type === 'add') {
@@ -433,13 +476,65 @@ Deno.serve(async (req) => {
             return new Response('OK', { status: 200 });
           }
 
+          const { data: profileRow } = await supabase
+            .from('profiles')
+            .select('currency')
+            .eq('id', linked.userId)
+            .maybeSingle();
+          const txCurrency = (profileRow?.currency as string) ?? 'INR';
+          const txType = result.type === 'income' ? 'income' : 'expense';
+          const amountNum = Number(result.amount ?? p.amount ?? 0);
+          const desc = String(p.description ?? (txType === 'income' ? 'Income' : 'Expense'));
+          const categoryLabel = typeof p.categoryName === 'string' ? p.categoryName : null;
+          const resolvedWalletId =
+            typeof result.wallet_id === 'string'
+              ? result.wallet_id
+              : (typeof p.walletId === 'string' ? p.walletId : null);
+          let walletLabel = typeof p.walletName === 'string' ? p.walletName : null;
+          if (resolvedWalletId) {
+            const { data: liveWallet } = await supabase
+              .from('wallets')
+              .select('name')
+              .eq('id', resolvedWalletId)
+              .eq('user_id', linked.userId)
+              .maybeSingle();
+            if (typeof liveWallet?.name === 'string' && liveWallet.name.trim()) {
+              walletLabel = liveWallet.name;
+            }
+          }
+
+          const undoToken = generateUndoToken();
+          const undoExpiresAt = new Date(Date.now() + 30 * 1000).toISOString();
+          const { error: undoInsertErr } = await supabase.from('telegram_undo_tokens').insert({
+            undo_token: undoToken,
+            user_id: linked.userId,
+            telegram_user_id: tgUserId,
+            transaction_id: result.transaction_id,
+            wallet_id: result.wallet_id,
+            type: txType,
+            amount: amountNum,
+            expires_at: undoExpiresAt,
+          });
+
           await answerCallbackQuery(botToken, cq.id, 'Saved!');
           await sendTelegramMessage(
             botToken,
             chatId,
-            result.type === 'income'
-              ? 'Income saved to EXPENSA. Wallet balance increased.'
-              : 'Expense saved to EXPENSA.',
+            `✅ ${txType === 'income' ? 'Income' : 'Expense'} saved successfully!\n\n${formatTelegramTxSummary({
+              txType,
+              description: desc,
+              categoryName: categoryLabel,
+              walletName: walletLabel,
+              amount: amountNum,
+              currency: txCurrency,
+            })}`,
+            undoInsertErr
+              ? undefined
+              : {
+                  inline_keyboard: [
+                    [{ text: '↩ Undo', callback_data: `tx_undo:${undoToken}` }],
+                  ],
+                },
           );
         } else if (act.action_type === 'delete' || act.action_type === 'edit') {
           const { data: result, error: actionError } = await supabase.rpc(
@@ -1134,6 +1229,7 @@ Deno.serve(async (req) => {
                 amount: inlineAmount,
                 description,
                 categoryId,
+                categoryName: typeof p.categoryName === 'string' ? p.categoryName : (categoryId ? description : null),
                 walletId: wallet.id,
                 walletName: wallet.name,
               },
@@ -1196,7 +1292,14 @@ Deno.serve(async (req) => {
           await sendTelegramMessage(
             botToken,
             chatId,
-            `${txType === 'income' ? 'Income' : 'Expense'}: <b>${escapeTelegramHtml(description)}</b>\nWallet: <b>${escapeTelegramHtml(String(wallet.name))}</b>\nAmount: <b>${formatCurrency(inlineAmount, currency)}</b>`,
+            `Confirm transaction:\n\n${formatTelegramTxSummary({
+              txType,
+              description,
+              categoryName: typeof p.categoryName === 'string' ? p.categoryName : (categoryId ? description : null),
+              walletName: String(wallet.name),
+              amount: inlineAmount,
+              currency,
+            })}`,
             {
               inline_keyboard: [
                 [
@@ -1815,6 +1918,7 @@ Deno.serve(async (req) => {
                 amount: parsedAmt.amount,
                 description,
                 categoryId,
+                categoryName: typeof p.categoryName === 'string' ? p.categoryName : (categoryId ? description : null),
                 walletId: walletCheck.id,
                 walletName: walletCheck.name,
               },
@@ -1874,7 +1978,14 @@ Deno.serve(async (req) => {
           await sendTelegramMessage(
             botToken,
             chatId,
-            `${txType === 'income' ? 'Income' : 'Expense'}: <b>${escapeTelegramHtml(description)}</b>\nWallet: <b>${escapeTelegramHtml(String(walletCheck.name))}</b>\nAmount: <b>${formatCurrency(parsedAmt.amount, currency)}</b>`,
+            `Confirm transaction:\n\n${formatTelegramTxSummary({
+              txType,
+              description,
+              categoryName: typeof p.categoryName === 'string' ? p.categoryName : (categoryId ? description : null),
+              walletName: String(walletCheck.name),
+              amount: parsedAmt.amount,
+              currency,
+            })}`,
             {
               inline_keyboard: [
                 [
@@ -1921,7 +2032,7 @@ Deno.serve(async (req) => {
         .order('sort_order');
       const total = (wallets ?? []).reduce((s, w) => s + Number(w.balance), 0);
       const list = (wallets ?? [])
-        .map((w) => `• ${w.name}: ${formatCurrency(Number(w.balance), currency)}`)
+        .map((w) => `• ${escapeTelegramHtml(String(w.name))}: ${formatCurrency(Number(w.balance), currency)}`)
         .join('\n');
       await sendTelegramMessage(
         botToken,
@@ -1978,8 +2089,8 @@ Deno.serve(async (req) => {
       const monthKey = new Date().toISOString().slice(0, 7);
       const report = await buildMonthlyReport(supabase, linked.userId, currency, monthKey);
       await sendTelegramMessage(botToken, chatId, report);
-    } else if (cmd === '/add' || cmd === '/income') {
-      const isIncome = cmd === '/income';
+    } else if (cmd === '/add' || cmd === '/income' || cmd === '/incom') {
+      const isIncome = cmd === '/income' || cmd === '/incom';
       const txType = isIncome ? 'income' : 'expense';
 
       // Clear any stale pending add action to prevent duplicate interactions
@@ -1990,24 +2101,46 @@ Deno.serve(async (req) => {
         .eq('telegram_user_id', tgUserId)
         .eq('action_type', 'add');
 
-      // Fetch fresh user categories and deduplicate strictly by ID (logging conflicting names)
-      const { data: rawCategories } = await supabase
-        .from('categories')
-        .select('id, name')
-        .eq('user_id', linked.userId)
-        .eq('type', txType)
-        .order('sort_order')
-        .order('name');
+      // Fetch fresh user categories (all types for validation) and wallets
+      const [{ data: allRawCategories }, { data: userWallets }] = await Promise.all([
+        supabase
+          .from('categories')
+          .select('id, name, type')
+          .eq('user_id', linked.userId)
+          .order('sort_order')
+          .order('name'),
+        supabase
+          .from('wallets')
+          .select('id, name')
+          .eq('user_id', linked.userId)
+          .order('sort_order')
+          .order('name'),
+      ]);
 
-      const { categories: uniqueCats, duplicateNames } = deduplicateCategories(
-        (rawCategories ?? []) as { id: string; name: string }[],
-      );
+      const typedCategories = (allRawCategories ?? []) as TelegramTypedCategoryOption[];
+      const scopedCategories = typedCategories.filter((c) => c.type === txType);
+      const { categories: uniqueCats, duplicateNames } = deduplicateCategories(scopedCategories);
       if (duplicateNames.length > 0) {
         console.warn('Duplicate category names detected for user', linked.userId, duplicateNames);
       }
 
-      // Interactive category button flow when /add or /income is sent without inline arguments
-      if (args.length === 0) {
+      const parsedCmd = parseTelegramTransactionCommand(
+        txType,
+        args,
+        typedCategories,
+        (userWallets ?? []) as { id: string; name: string }[],
+      );
+
+      if (parsedCmd.mode === 'error') {
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          `⚠️ ${escapeTelegramHtml(parsedCmd.error)}`,
+        );
+        return new Response('OK', { status: 200 });
+      }
+
+      if (parsedCmd.mode === 'interactive') {
         const { data: act, error: actionError } = await supabase
           .from('telegram_pending_actions')
           .insert({
@@ -2033,19 +2166,56 @@ Deno.serve(async (req) => {
         return new Response('OK', { status: 200 });
       }
 
-      // Shorthand flow: /add 45 tea, /add 125.50 lunch, /income 500 freelance
-      const shorthand = parseShorthandCommand(args);
-      if (!shorthand.ok) {
-        await sendTelegramMessage(
-          botToken,
-          chatId,
-          isIncome
-            ? 'Send <code>/income</code> for interactive categories, or <code>/income 500 freelance</code>'
-            : 'Send <code>/add</code> for interactive categories, or <code>/add 45 tea</code>',
-        );
+      if (parsedCmd.mode === 'direct_confirm') {
+        const { data: act, error: actionError } = await supabase
+          .from('telegram_pending_actions')
+          .insert({
+            user_id: linked.userId,
+            telegram_user_id: tgUserId,
+            action_type: 'add',
+            payload: {
+              step: 'awaiting_confirm',
+              type: txType,
+              amount: parsedCmd.amount,
+              description: parsedCmd.description,
+              categoryId: parsedCmd.category.id,
+              categoryName: parsedCmd.category.name,
+              walletId: parsedCmd.wallet.id,
+              walletName: parsedCmd.wallet.name,
+            },
+            expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+          })
+          .select()
+          .single();
+
+        if (actionError) throw actionError;
+
+        if (act) {
+          await sendTelegramMessage(
+            botToken,
+            chatId,
+            `Confirm transaction:\n\n${formatTelegramTxSummary({
+              txType,
+              description: parsedCmd.description,
+              categoryName: parsedCmd.category.name,
+              walletName: parsedCmd.wallet.name,
+              amount: parsedCmd.amount,
+              currency,
+            })}`,
+            {
+              inline_keyboard: [
+                [
+                  { text: 'Confirm', callback_data: `act_confirm:${act.id}` },
+                  { text: 'Cancel', callback_data: `act_cancel:${act.id}` },
+                ],
+              ],
+            },
+          );
+        }
         return new Response('OK', { status: 200 });
       }
 
+      // Shorthand flow: /add 43 tea, /income 5000 Freelance payment
       const { data: act, error: actionError } = await supabase
         .from('telegram_pending_actions')
         .insert({
@@ -2055,8 +2225,8 @@ Deno.serve(async (req) => {
           payload: {
             step: 'awaiting_category',
             type: txType,
-            amount: shorthand.amount,
-            description: shorthand.description,
+            amount: parsedCmd.amount,
+            description: parsedCmd.description,
           },
           expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
         })
@@ -2069,7 +2239,7 @@ Deno.serve(async (req) => {
         await sendTelegramMessage(
           botToken,
           chatId,
-          `Choose ${isIncome ? 'an income' : 'an expense'} category for <b>${escapeTelegramHtml(shorthand.description)}</b> (${formatCurrency(shorthand.amount, currency)}):`,
+          `Choose ${isIncome ? 'an income' : 'an expense'} category for <b>${escapeTelegramHtml(parsedCmd.description)}</b> (${formatCurrency(parsedCmd.amount, currency)}):`,
           buildCategoryKeyboard(uniqueCats, act.id as string, 0),
         );
       }

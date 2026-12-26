@@ -43,7 +43,28 @@ export function newUuid(): string {
   });
 }
 
+const inFlightDatasetFetches = new Map<string, Promise<LedgerDataset>>();
+
 export async function fetchOrSeedUserDataset(
+  userId: string,
+  email: string,
+  fullNameFallback: string,
+): Promise<LedgerDataset> {
+  if (!supabase) {
+    throw new Error('Supabase client is not configured');
+  }
+
+  const existing = inFlightDatasetFetches.get(userId);
+  if (existing) return existing;
+
+  const task = fetchOrSeedUserDatasetImpl(userId, email, fullNameFallback).finally(() => {
+    inFlightDatasetFetches.delete(userId);
+  });
+  inFlightDatasetFetches.set(userId, task);
+  return task;
+}
+
+async function fetchOrSeedUserDatasetImpl(
   userId: string,
   email: string,
   fullNameFallback: string,
@@ -101,6 +122,7 @@ export async function fetchOrSeedUserDataset(
   ]);
 
   let profileRow = profileRes.data;
+  const isNewProfile = !profileRow;
   if (!profileRow) {
     const insertProfile = {
       id: userId,
@@ -122,7 +144,7 @@ export async function fetchOrSeedUserDataset(
   }
 
   let walletRows = walletsRes.data ?? [];
-  if (walletRows.length === 0) {
+  if (isNewProfile && walletRows.length === 0) {
     const defaultWallet = {
       id: newUuid(),
       user_id: userId,
@@ -138,8 +160,10 @@ export async function fetchOrSeedUserDataset(
     walletRows = createdWal ?? [defaultWallet];
   }
 
+  // Only seed default categories once when a brand-new profile is created.
+  // Never re-seed categories for existing users (even if they deleted all categories).
   let categoryRows = categoriesRes.data ?? [];
-  if (categoryRows.length === 0) {
+  if (isNewProfile && categoryRows.length === 0) {
     const seeds = [
       ...DEFAULT_EXPENSE_CATEGORIES.map((c) => ({
         id: newUuid(),

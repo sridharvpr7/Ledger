@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from '../App';
+import analyzeFnSrc from '../../supabase/functions/telegram-receipt-analyze/index.ts?raw';
 import {
   captureReceiptWithCapacitor,
   findPossibleDuplicateTransaction,
@@ -60,8 +61,25 @@ describe('EXPENSA — Cross-Platform Receipt Scanner & Telegram Assistant', () =
     expect(loadOfflineReceiptDrafts(userId)).toHaveLength(0);
   });
 
-  it('detects possible duplicate transactions by amount and date', () => {
+  it('detects possible duplicate expense transactions while ignoring income and transfer transactions', () => {
     const txs: Transaction[] = [
+      {
+        id: 'tx-inc',
+        type: 'income',
+        amount: 850,
+        description: 'Refund',
+        walletId: 'wal-1',
+        occurredAt: '2026-12-24T09:00:00.000Z',
+      },
+      {
+        id: 'tx-trf',
+        type: 'transfer',
+        amount: 850,
+        description: 'Wallet Move',
+        walletId: 'wal-1',
+        toWalletId: 'wal-2',
+        occurredAt: '2026-12-24T09:30:00.000Z',
+      },
       {
         id: 'tx-1',
         type: 'expense',
@@ -72,8 +90,16 @@ describe('EXPENSA — Cross-Platform Receipt Scanner & Telegram Assistant', () =
       },
     ];
     expect(findPossibleDuplicateTransaction(txs, 850, '2026-12-24')?.id).toBe('tx-1');
+    expect(findPossibleDuplicateTransaction([txs[0], txs[1]], 850, '2026-12-24')).toBeUndefined();
     expect(findPossibleDuplicateTransaction(txs, 900, '2026-12-24')).toBeUndefined();
     expect(findPossibleDuplicateTransaction(txs, 850, '2026-12-25')).toBeUndefined();
+
+    // Verify telegram-receipt-analyze Edge Function duplicate query filters for type = 'expense'
+    const dupIdx = analyzeFnSrc.indexOf("from('transactions')");
+    const dupBlock = analyzeFnSrc.slice(dupIdx, dupIdx + 320);
+    expect(dupIdx).toBeGreaterThan(-1);
+    expect(dupBlock).toContain(".eq('type', 'expense')");
+    expect(dupBlock).toContain(".eq('is_reversed', false)");
   });
 
   it('handles Capacitor native camera fallback cleanly in Web environment', async () => {

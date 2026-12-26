@@ -8,6 +8,22 @@ export interface TelegramWalletOption {
   name: string;
 }
 
+export interface TelegramTypedCategoryOption extends TelegramCategoryOption {
+  type: 'expense' | 'income';
+}
+
+export type ParsedTelegramTxCommand =
+  | { mode: 'interactive' }
+  | { mode: 'shorthand'; amount: number; description: string }
+  | {
+      mode: 'direct_confirm';
+      amount: number;
+      description: string;
+      category: TelegramTypedCategoryOption;
+      wallet: TelegramWalletOption;
+    }
+  | { mode: 'error'; error: string };
+
 export function normalizeCategoryName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
@@ -69,6 +85,140 @@ export function parseShorthandCommand(
     return { ok: false, error: 'Description cannot exceed 120 characters.' };
   }
   return { ok: true, amount: parsedAmt.amount, description };
+}
+
+/**
+ * Parses `/add` and `/income` (or `/incom`) commands supporting:
+ * 1. Interactive: `/add` -> mode 'interactive'
+ * 2. Shorthand: `/add 43 tea`, `/income 5000 Freelance payment` -> mode 'shorthand'
+ * 3. One-line complete: `/add 43 tea Food & Dining Cash Wallet` -> mode 'direct_confirm'
+ * Matches longest valid category and wallet names from the end of the command,
+ * preserving the middle text as description without hardcoding names.
+ */
+export function parseTelegramTransactionCommand(
+  txType: 'expense' | 'income',
+  args: string[],
+  allCategories: TelegramTypedCategoryOption[],
+  wallets: TelegramWalletOption[],
+): ParsedTelegramTxCommand {
+  const cleanArgs = args.map((a) => a.trim()).filter(Boolean);
+  if (cleanArgs.length === 0) {
+    return { mode: 'interactive' };
+  }
+
+  const parsedAmt = validateTransactionAmount(cleanArgs[0] ?? '');
+  if (!parsedAmt.ok) {
+    return { mode: 'error', error: parsedAmt.error };
+  }
+
+  const restTokens = cleanArgs.slice(1);
+  if (restTokens.length === 0) {
+    return { mode: 'error', error: 'Provide a description after the amount.' };
+  }
+
+  const walletsByNorm = new Map<string, TelegramWalletOption[]>();
+  for (const w of wallets) {
+    const key = normalizeCategoryName(w.name);
+    if (!key) continue;
+    const list = walletsByNorm.get(key) ?? [];
+    list.push(w);
+    walletsByNorm.set(key, list);
+  }
+
+  const sameTypeCatsByNorm = new Map<string, TelegramTypedCategoryOption[]>();
+  const otherTypeCatsByNorm = new Map<string, TelegramTypedCategoryOption[]>();
+  for (const c of allCategories) {
+    const key = normalizeCategoryName(c.name);
+    if (!key) continue;
+    const targetMap = c.type === txType ? sameTypeCatsByNorm : otherTypeCatsByNorm;
+    const list = targetMap.get(key) ?? [];
+    list.push(c);
+    targetMap.set(key, list);
+  }
+
+  let bestMatch: {
+    cStart: number;
+    score: number;
+    walletLen: number;
+    matchedCategories: TelegramTypedCategoryOption[];
+    matchedWallets: TelegramWalletOption[];
+  } | null = null;
+
+  let wrongTypeMatch: TelegramTypedCategoryOption | null = null;
+
+  for (let cStart = 1; cStart <= restTokens.length - 2; cStart++) {
+    for (let wStart = cStart + 1; wStart <= restTokens.length - 1; wStart++) {
+      const catKey = normalizeCategoryName(restTokens.slice(cStart, wStart).join(' '));
+      const walKey = normalizeCategoryName(restTokens.slice(wStart).join(' '));
+      const matchedWallets = walletsByNorm.get(walKey);
+      if (!matchedWallets || matchedWallets.length === 0) continue;
+
+      const matchedCategories = sameTypeCatsByNorm.get(catKey);
+      if (matchedCategories && matchedCategories.length > 0) {
+        const score = walKey.length + catKey.length;
+        if (
+          !bestMatch ||
+          score > bestMatch.score ||
+          (score === bestMatch.score && walKey.length > bestMatch.walletLen)
+        ) {
+          bestMatch = {
+            cStart,
+            score,
+            walletLen: walKey.length,
+            matchedCategories,
+            matchedWallets,
+          };
+        }
+      } else {
+        const wrongCats = otherTypeCatsByNorm.get(catKey);
+        if (wrongCats && wrongCats.length > 0 && !wrongTypeMatch) {
+          wrongTypeMatch = wrongCats[0];
+        }
+      }
+    }
+  }
+
+  if (bestMatch) {
+    if (bestMatch.matchedWallets.length > 1) {
+      return {
+        mode: 'error',
+        error: 'Multiple wallets match that name. Please select your wallet interactively.',
+      };
+    }
+    if (bestMatch.matchedCategories.length > 1) {
+      return {
+        mode: 'error',
+        error: 'Multiple categories match that name. Please select your category interactively.',
+      };
+    }
+    const description = restTokens.slice(0, bestMatch.cStart).join(' ').trim();
+    if (!description) {
+      return { mode: 'error', error: 'Provide a description before the category and wallet.' };
+    }
+    if (description.length > 120) {
+      return { mode: 'error', error: 'Description cannot exceed 120 characters.' };
+    }
+    return {
+      mode: 'direct_confirm',
+      amount: parsedAmt.amount,
+      description,
+      category: bestMatch.matchedCategories[0],
+      wallet: bestMatch.matchedWallets[0],
+    };
+  }
+
+  if (wrongTypeMatch) {
+    return {
+      mode: 'error',
+      error: `Category "${wrongTypeMatch.name}" belongs to ${wrongTypeMatch.type}, not ${txType}.`,
+    };
+  }
+
+  const description = restTokens.join(' ').trim();
+  if (description.length > 120) {
+    return { mode: 'error', error: 'Description cannot exceed 120 characters.' };
+  }
+  return { mode: 'shorthand', amount: parsedAmt.amount, description };
 }
 
 export function parseTransactionType(value: unknown): 'income' | 'expense' | null {

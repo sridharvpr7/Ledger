@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { ArrowLeftRight, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { formatMoney } from '../lib/format';
 import { computeTotalBalance } from '../lib/finance';
+import { validateWalletInput, walletHasTransactions } from '../lib/walletValidation';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { Modal } from '../components/ui/Modal';
-import type { WalletType } from '../types/ledger';
+import { EditWalletModal } from '../components/modals/EditWalletModal';
+import type { Wallet, WalletType } from '../types/ledger';
 
 export function WalletsPage({
   addWalletOpen,
@@ -16,8 +18,10 @@ export function WalletsPage({
   onCloseAddWallet: () => void;
   onOpenAddWallet: () => void;
 }) {
-  const { data, addWallet, deleteWallet, transferBetweenWallets, setRoute } = useLedger();
+  const { data, addWallet, updateWallet, deleteWallet, transferBetweenWallets, setRoute } =
+    useLedger();
   const [transferOpen, setTransferOpen] = useState(false);
+  const [editingWallet, setEditingWallet] = useState<Wallet | null>(null);
 
   // Add wallet state
   const [name, setName] = useState('');
@@ -38,15 +42,6 @@ export function WalletsPage({
 
   const handleAddWallet = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
-      setWalletError('Enter a wallet name.');
-      return;
-    }
-    const bal = Number(balance || 0);
-    if (!Number.isFinite(bal)) {
-      setWalletError('Enter a valid starting balance.');
-      return;
-    }
     const colorMap: Record<WalletType, string> = {
       bank: '#A791FF',
       cash: '#44D9AA',
@@ -61,13 +56,26 @@ export function WalletsPage({
       savings: 'shield',
       other: 'wallet',
     };
-    addWallet({
-      name: name.trim(),
+    const validation = validateWalletInput({
+      name,
       type,
-      currency,
-      balance: bal,
-      color: colorMap[type],
       icon: iconMap[type],
+      color: colorMap[type],
+      balanceInput: balance,
+      allowBalanceEdit: true,
+      existingWallets: data.wallets,
+    });
+    if (!validation.ok) {
+      setWalletError(validation.error);
+      return;
+    }
+    addWallet({
+      name: validation.normalizedName,
+      type: validation.type,
+      currency,
+      balance: validation.balance ?? 0,
+      color: validation.color,
+      icon: validation.icon,
     });
     setName('');
     setBalance('');
@@ -135,17 +143,28 @@ export function WalletsPage({
                   </div>
                 </div>
               </div>
-              {data.wallets.length > 1 && (
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={() => deleteWallet(w.id)}
-                  aria-label={`Delete ${w.name}`}
-                  className="w-8 h-8 min-h-0 rounded-lg opacity-60 hover:opacity-100"
-                  style={{ color: 'var(--neg)' }}
+                  onClick={() => setEditingWallet(w)}
+                  aria-label={`Edit ${w.name}`}
+                  className="w-8 h-8 min-h-0 rounded-lg opacity-70 hover:opacity-100 hover:bg-white/5"
+                  style={{ color: 'var(--muted)' }}
                 >
-                  <Trash2 size={14} />
+                  <Pencil size={14} />
                 </button>
-              )}
+                {data.wallets.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => deleteWallet(w.id)}
+                    aria-label={`Delete ${w.name}`}
+                    className="w-8 h-8 min-h-0 rounded-lg opacity-60 hover:opacity-100 hover:bg-white/5"
+                    style={{ color: 'var(--neg)' }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
             </div>
             <div className="text-[24px] font-bold tabular-nums mt-4">
               {formatMoney(w.balance, currency, { masked })}
@@ -189,6 +208,18 @@ export function WalletsPage({
           ))}
         </div>
       </section>
+
+      {/* Edit Wallet Modal */}
+      <EditWalletModal
+        wallet={editingWallet}
+        existingWallets={data.wallets}
+        hasTransactions={
+          editingWallet ? walletHasTransactions(editingWallet.id, data.transactions) : false
+        }
+        masked={masked}
+        onClose={() => setEditingWallet(null)}
+        onSave={updateWallet}
+      />
 
       {/* Add Wallet Modal */}
       <Modal open={addWalletOpen} onClose={onCloseAddWallet} title="Add wallet">

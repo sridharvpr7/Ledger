@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   FileImage,
   Loader2,
+  RefreshCw,
   RotateCw,
   Sparkles,
   Upload,
@@ -27,6 +28,7 @@ import {
   validateReceiptFile,
 } from '../../lib/receiptScanner';
 import { newUuid } from '../../lib/supabaseRepo';
+import { CategoryPicker } from '../ui/CategoryPicker';
 import type { ExtractedReceiptData } from '../../types/ledger';
 
 export function ReceiptScannerPanel({
@@ -43,14 +45,18 @@ export function ReceiptScannerPanel({
     addTransaction,
     addReceiptScan,
     updateReceiptScanStatus,
+    refreshFromCloud,
     showToast,
   } = useLedger();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const submittingRef = useRef(false);
+  const processingRef = useRef(false);
 
   const [dragActive, setDragActive] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [fileName, setFileName] = useState<string>('receipt-scan.jpg');
   const [mimeType, setMimeType] = useState<string>('image/jpeg');
   const [processing, setProcessing] = useState(false);
   const [progressLabel, setProgressLabel] = useState('');
@@ -59,11 +65,13 @@ export function ReceiptScannerPanel({
   const [pendingReceiptId, setPendingReceiptId] = useState<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => `web-${newUuid()}`);
   const [extracted, setExtracted] = useState<ExtractedReceiptData | null>(null);
-  const [editMode, setEditMode] = useState(false);
   const [duplicateWarning, setDuplicateWarning] = useState(false);
+  const [lowCategoryConfidence, setLowCategoryConfidence] = useState(false);
+  const [savedTxId, setSavedTxId] = useState<string | null>(null);
 
   // Editable review fields
   const [merchant, setMerchant] = useState('');
+  const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [categoryId, setCategoryId] = useState('');
@@ -77,11 +85,25 @@ export function ReceiptScannerPanel({
   const expenseCategories = data.categories.filter((c) => c.type === 'expense');
   const source: 'web' | 'android' = isCapacitorNative() ? 'android' : 'web';
 
+  const resetReceiptState = () => {
+    setPreviewUrl(null);
+    setExtracted(null);
+    setPendingReceiptId(null);
+    setDuplicateWarning(false);
+    setLowCategoryConfidence(false);
+    setSavedTxId(null);
+    setError(null);
+  };
+
   const populateReview = (ext: ExtractedReceiptData) => {
     setExtracted(ext);
-    setMerchant(ext.merchant ?? '');
+    setSavedTxId(null);
+    const merchantVal = ext.merchant ?? '';
+    setMerchant(merchantVal);
+    setDescription(ext.suggestedDescription ?? merchantVal);
     setAmount(ext.amount !== null ? String(ext.amount) : '');
     setDate(ext.date ?? new Date().toISOString().slice(0, 10));
+
     const matchedCat =
       (ext.categoryId ? expenseCategories.find((c) => c.id === ext.categoryId) : undefined) ??
       expenseCategories.find(
@@ -89,7 +111,9 @@ export function ReceiptScannerPanel({
           ext.suggestedCategory &&
           c.name.toLowerCase().includes(ext.suggestedCategory.toLowerCase()),
       );
-    setCategoryId(matchedCat?.id ?? ext.categoryId ?? expenseCategories[0]?.id ?? '');
+    const resolvedId = matchedCat?.id ?? ext.categoryId ?? '';
+    setCategoryId(resolvedId);
+    setLowCategoryConfidence(!resolvedId);
     setMemo(ext.paymentMethod ? `Paid via ${ext.paymentMethod}` : ext.notes ?? '');
 
     const localDup = findPossibleDuplicateTransaction(
@@ -98,15 +122,22 @@ export function ReceiptScannerPanel({
       ext.date,
     );
     if (localDup) setDuplicateWarning(true);
-    setEditMode(ext.uncertainFields.length > 0);
   };
 
-  const handleImageSelected = async (dataUrl: string, mime: string) => {
+  const handleImageSelected = async (
+    dataUrl: string,
+    mime: string,
+    name = 'receipt-scan.jpg',
+    existingIdempotencyKey?: string,
+  ) => {
+    if (processingRef.current || processing) return;
     setError(null);
     setDuplicateWarning(false);
+    setSavedTxId(null);
     setPreviewUrl(dataUrl);
     setMimeType(mime);
-    const key = `${source}-${newUuid()}`;
+    setFileName(name);
+    const key = existingIdempotencyKey?.trim() || `${source}-${newUuid()}`;
     setIdempotencyKey(key);
 
     if (!isOnline) {
@@ -124,37 +155,48 @@ export function ReceiptScannerPanel({
       return;
     }
 
+    processingRef.current = true;
     setProcessing(true);
     setProgressLabel('Uploading and analyzing receipt with AI…');
-    const res = await analyzeReceiptWithBackend({
-      imageDataUrl: dataUrl,
-      mimeType: mime,
-      source,
-      idempotencyKey: key,
-    });
-    setProcessing(false);
-    setProgressLabel('');
-
-    if (res.error || !res.extracted) {
-      setError(res.error || 'Could not extract receipt details.');
-      return;
-    }
-
-    setPendingReceiptId(res.pendingReceiptId ?? null);
-    if (res.possibleDuplicate) setDuplicateWarning(true);
-    populateReview(res.extracted);
-
-    addReceiptScan(
-      receiptScanFromExtraction({
-        id: res.pendingReceiptId ?? newUuid(),
+    try {
+      const res = await analyzeReceiptWithBackend({
+        imageDataUrl: dataUrl,
+        mimeType: mime,
         source,
-        status: 'pending',
-        extracted: res.extracted,
         idempotencyKey: key,
-        thumbnailDataUrl: dataUrl,
-        expiresAt: res.expiresAt,
-      }),
-    );
+      });
+
+      if (res.extracted?.categoryCreatedByAi || res.extracted?.categoryId) {
+        await refreshFromCloud();
+      }
+
+      if (res.error || !res.extracted) {
+        setError(res.error || 'Could not extract receipt details. You can retry or enter details manually.');
+        return;
+      }
+
+      setPendingReceiptId(res.pendingReceiptId ?? null);
+      if (res.possibleDuplicate) setDuplicateWarning(true);
+      populateReview(res.extracted);
+
+      addReceiptScan(
+        receiptScanFromExtraction({
+          id: res.pendingReceiptId ?? newUuid(),
+          source,
+          status: 'pending',
+          extracted: res.extracted,
+          idempotencyKey: key,
+          thumbnailDataUrl: dataUrl,
+          expiresAt: res.expiresAt,
+        }),
+      );
+    } catch {
+      setError('Could not analyze the receipt. Please retry or enter details manually.');
+    } finally {
+      processingRef.current = false;
+      setProcessing(false);
+      setProgressLabel('');
+    }
   };
 
   const handleFile = async (file: File) => {
@@ -163,8 +205,12 @@ export function ReceiptScannerPanel({
       setError(validationErr);
       return;
     }
-    const dataUrl = await fileToDataUrl(file);
-    await handleImageSelected(dataUrl, file.type || 'image/jpeg');
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      await handleImageSelected(dataUrl, file.type || 'image/jpeg', file.name || 'receipt-scan.jpg');
+    } catch {
+      setError('Could not read the selected image file. Please try another image.');
+    }
   };
 
   const handleNativeCapture = async (mode: 'camera' | 'gallery') => {
@@ -187,8 +233,9 @@ export function ReceiptScannerPanel({
   };
 
   const handleConfirmSave = async () => {
+    if (submittingRef.current || processing || savedTxId) return;
     const numAmount = Number(amount);
-    if (!Number.isFinite(numAmount) || numAmount <= 0) {
+    if (!Number.isFinite(numAmount) || numAmount <= 0 || numAmount > 999999999999.99) {
       setError('Enter a valid amount greater than zero.');
       return;
     }
@@ -197,56 +244,85 @@ export function ReceiptScannerPanel({
       return;
     }
 
+    const cleanDescription = description.trim() || merchant.trim() || 'Receipt Expense';
+    const cleanMemo = [
+      merchant.trim() && merchant.trim() !== cleanDescription ? `Merchant: ${merchant.trim()}` : '',
+      memo.trim(),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    submittingRef.current = true;
     setProcessing(true);
     setProgressLabel('Saving confirmed transaction…');
+    setError(null);
 
-    if (sessionMode === 'supabase' && pendingReceiptId) {
-      const res = await confirmReceiptWithBackend({
-        pendingReceiptId,
-        overrides: {
-          merchant: merchant.trim() || 'Receipt Expense',
-          amount: numAmount,
-          date,
-          categoryId: categoryId || undefined,
-          walletId,
-          memo: memo.trim() || undefined,
-        },
-      });
-      setProcessing(false);
-      if (res.error) {
-        setError(res.error);
+    try {
+      if (sessionMode === 'supabase' && pendingReceiptId) {
+        const res = await confirmReceiptWithBackend({
+          pendingReceiptId,
+          overrides: {
+            merchant: cleanDescription,
+            amount: numAmount,
+            date,
+            categoryId: categoryId || undefined,
+            walletId,
+            memo: cleanMemo || undefined,
+          },
+        });
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        setSavedTxId(res.transactionId ?? 'confirmed');
+        removeOfflineReceiptDraft(data.profile.id, idempotencyKey);
+        setOfflineDrafts(loadOfflineReceiptDrafts(data.profile.id));
+        updateReceiptScanStatus(pendingReceiptId, 'confirmed', res.transactionId);
+        showToast('Receipt transaction saved', 'success');
+        void Promise.resolve().then(() => refreshFromCloud()).catch(() => {
+          // The transaction is already confirmed. A later refresh can retry synchronization.
+        });
         return;
       }
-      updateReceiptScanStatus(pendingReceiptId, 'confirmed', res.transactionId);
+
       addTransaction({
         type: 'expense',
         amount: numAmount,
-        description: merchant.trim() || 'Receipt Expense',
+        description: cleanDescription,
         categoryId: categoryId || undefined,
         walletId,
         occurredAt: `${date}T12:00:00`,
-        memo: memo.trim() || undefined,
+        memo: cleanMemo || undefined,
+        receiptName: fileName,
       });
+      if (pendingReceiptId) {
+        updateReceiptScanStatus(pendingReceiptId, 'confirmed');
+      }
       removeOfflineReceiptDraft(data.profile.id, idempotencyKey);
-      onSaved();
-      return;
+      setOfflineDrafts(loadOfflineReceiptDrafts(data.profile.id));
+      setSavedTxId('local-saved');
+    } finally {
+      submittingRef.current = false;
+      setProcessing(false);
+      setProgressLabel('');
     }
-
-    addTransaction({
-      type: 'expense',
-      amount: numAmount,
-      description: merchant.trim() || 'Receipt Expense',
-      categoryId: categoryId || undefined,
-      walletId,
-      occurredAt: `${date}T12:00:00`,
-      memo: memo.trim() || undefined,
-    });
-    if (pendingReceiptId) {
-      updateReceiptScanStatus(pendingReceiptId, 'confirmed');
-    }
-    setProcessing(false);
-    onSaved();
   };
+
+  const pickerCategories =
+    extracted?.categoryId && !expenseCategories.some((c) => c.id === extracted.categoryId)
+      ? [
+          ...expenseCategories,
+          {
+            id: extracted.categoryId,
+            name: extracted.categoryName ?? extracted.suggestedCategory ?? 'AI Category',
+            type: 'expense' as const,
+            icon: 'sparkles',
+            color: '#A791FF',
+            sortOrder: expenseCategories.length + 1,
+            isAiCreated: Boolean(extracted.categoryCreatedByAi),
+          },
+        ]
+      : expenseCategories;
 
   return (
     <div className="space-y-4">
@@ -321,14 +397,42 @@ export function ReceiptScannerPanel({
               <Upload size={16} /> Upload / Gallery
             </button>
           </div>
+          {error && (
+            <p role="alert" className="text-[12.5px]" style={{ color: 'var(--neg)' }}>
+              {error}
+            </p>
+          )}
+        </div>
+      ) : savedTxId ? (
+        <div
+          className="rounded-2xl p-5 text-center space-y-3"
+          style={{ background: 'var(--pos-soft)', border: '1px solid rgba(68, 217, 170, 0.35)' }}
+        >
+          <CheckCircle2 size={28} className="mx-auto" style={{ color: 'var(--pos)' }} />
+          <div className="text-[15px] font-semibold">Receipt saved successfully</div>
+          <p className="text-[12.5px]" style={{ color: 'var(--muted)' }}>
+            {description.trim() || merchant.trim() || 'Receipt Expense'} · {extracted?.currency ?? data.profile.currency}{' '}
+            {amount}
+          </p>
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <button type="button" onClick={resetReceiptState} className="ledger-btn-secondary text-[13px]">
+              Scan another
+            </button>
+            <button type="button" onClick={onSaved} className="ledger-btn-primary text-[13px]">
+              Done
+            </button>
+          </div>
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="relative rounded-2xl overflow-hidden border" style={{ borderColor: 'var(--edge)', background: '#0b0d15' }}>
+          <div
+            className="relative rounded-2xl overflow-hidden border"
+            style={{ borderColor: 'var(--edge)', background: '#0b0d15' }}
+          >
             <img
               src={previewUrl}
               alt="Receipt preview"
-              className="w-full max-h-[220px] object-contain mx-auto"
+              className="w-full max-h-[200px] object-contain mx-auto"
             />
             <div className="absolute top-2 right-2 flex gap-1.5">
               <button
@@ -341,12 +445,16 @@ export function ReceiptScannerPanel({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setPreviewUrl(null);
-                  setExtracted(null);
-                  setError(null);
-                }}
-                aria-label="Retake photo"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Replace receipt"
+                className="w-9 h-9 min-h-0 rounded-xl bg-black/70 text-white"
+              >
+                <RefreshCw size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={resetReceiptState}
+                aria-label="Remove receipt"
                 className="w-9 h-9 min-h-0 rounded-xl bg-black/70 text-white"
               >
                 <X size={15} />
@@ -371,7 +479,10 @@ export function ReceiptScannerPanel({
               </p>
               <button
                 type="button"
-                onClick={() => void handleImageSelected(previewUrl, mimeType)}
+                disabled={processing}
+                onClick={() =>
+                  void handleImageSelected(previewUrl, mimeType, fileName, idempotencyKey)
+                }
                 className="ledger-btn-secondary text-[12px] min-h-[36px]"
               >
                 Retry analysis
@@ -400,6 +511,45 @@ export function ReceiptScannerPanel({
                 </div>
               )}
 
+              {lowCategoryConfidence && (
+                <div
+                  className="p-2.5 rounded-xl text-[12px]"
+                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  Select a category manually — AI could not confidently match an existing category.
+                </div>
+              )}
+
+              {(extracted.items.length > 0 || extracted.tax !== null || extracted.discount !== null) && (
+                <div
+                  className="rounded-xl p-3 space-y-1.5 text-[12px]"
+                  style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}
+                >
+                  <div className="font-semibold flex items-center justify-between">
+                    <span>Extracted receipt details</span>
+                    {extracted.tax !== null && extracted.tax !== undefined && (
+                      <span style={{ color: 'var(--muted)' }}>
+                        Tax: {extracted.currency} {extracted.tax}
+                      </span>
+                    )}
+                  </div>
+                  {extracted.items.length > 0 && (
+                    <ul className="space-y-0.5 max-h-[84px] overflow-y-auto" style={{ color: 'var(--muted)' }}>
+                      {extracted.items.slice(0, 8).map((item, idx) => (
+                        <li key={`${item.name}-${idx}`} className="flex justify-between gap-2">
+                          <span className="truncate">• {item.name}</span>
+                          {item.price !== undefined && (
+                            <span className="tabular-nums shrink-0">
+                              {extracted.currency} {item.price}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11.5px] mb-1" style={{ color: 'var(--muted)' }}>
@@ -408,7 +558,7 @@ export function ReceiptScannerPanel({
                   <input
                     type="text"
                     value={merchant}
-                    disabled={!editMode}
+                    disabled={processing}
                     onChange={(e) => setMerchant(e.target.value)}
                     className="ledger-field"
                   />
@@ -421,7 +571,7 @@ export function ReceiptScannerPanel({
                     type="number"
                     step="0.01"
                     value={amount}
-                    disabled={!editMode}
+                    disabled={processing}
                     onChange={(e) => setAmount(e.target.value)}
                     className="ledger-field"
                   />
@@ -433,48 +583,50 @@ export function ReceiptScannerPanel({
                   <input
                     type="date"
                     value={date}
-                    disabled={!editMode}
+                    disabled={processing}
                     onChange={(e) => setDate(e.target.value)}
                     className="ledger-field"
                   />
                 </div>
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block text-[11.5px]" style={{ color: 'var(--muted)' }}>
-                      Category
-                    </label>
-                    {(extracted.categoryCreatedByAi ||
-                      expenseCategories.find((c) => c.id === categoryId)?.isAiCreated) && (
-                      <span
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
-                        style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
-                      >
-                        <Sparkles size={10} /> AI Created
-                      </span>
-                    )}
-                  </div>
-                  <select
-                    value={categoryId}
-                    disabled={!editMode}
-                    onChange={(e) => setCategoryId(e.target.value)}
+                  <label className="block text-[11.5px] mb-1" style={{ color: 'var(--muted)' }}>
+                    Description
+                  </label>
+                  <input
+                    type="text"
+                    value={description}
+                    disabled={processing}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Transaction description"
                     className="ledger-field"
-                  >
-                    <option value="">Uncategorized</option>
-                    {expenseCategories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}{c.isAiCreated ? ' (AI Created)' : ''}
-                      </option>
-                    ))}
-                    {extracted.categoryId &&
-                      !expenseCategories.some((c) => c.id === extracted.categoryId) && (
-                        <option value={extracted.categoryId}>
-                          {extracted.categoryName ?? extracted.suggestedCategory ?? 'AI Category'}
-                          {extracted.categoryCreatedByAi ? ' (AI Created)' : ''}
-                        </option>
-                      )}
-                  </select>
+                  />
                 </div>
               </div>
+
+              {extracted.categoryCreatedByAi && (
+                <div className="flex items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--accent)' }}>
+                  <Sparkles size={13} />
+                  <span>New category created by AI and synced to your categories</span>
+                  <span
+                    className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
+                    style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  >
+                    AI Created
+                  </span>
+                </div>
+              )}
+
+              <CategoryPicker
+                categories={pickerCategories}
+                selectedId={categoryId}
+                onSelect={(id) => {
+                  setCategoryId(id);
+                  if (id) setLowCategoryConfidence(false);
+                }}
+                typeLabel="expense"
+                disabled={processing}
+                allowEmpty
+              />
 
               <div>
                 <label className="block text-[11.5px] mb-1" style={{ color: 'var(--muted)' }}>
@@ -483,7 +635,7 @@ export function ReceiptScannerPanel({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <select
                     value={walletId}
-                    disabled={!editMode}
+                    disabled={processing}
                     onChange={(e) => setWalletId(e.target.value)}
                     className="ledger-field"
                   >
@@ -496,7 +648,7 @@ export function ReceiptScannerPanel({
                   <input
                     type="text"
                     value={memo}
-                    disabled={!editMode}
+                    disabled={processing}
                     onChange={(e) => setMemo(e.target.value)}
                     placeholder="Payment method / notes"
                     className="ledger-field"
@@ -504,7 +656,7 @@ export function ReceiptScannerPanel({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 pt-1">
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={() => void handleConfirmSave()}
@@ -515,17 +667,11 @@ export function ReceiptScannerPanel({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEditMode((v) => !v)}
-                  className="ledger-btn-secondary text-[13px]"
-                >
-                  {editMode ? 'Done Editing' : 'Edit Details'}
-                </button>
-                <button
-                  type="button"
                   onClick={() => {
                     if (pendingReceiptId) updateReceiptScanStatus(pendingReceiptId, 'cancelled');
                     onCancel();
                   }}
+                  disabled={processing}
                   className="ledger-btn-secondary text-[13px]"
                 >
                   Cancel
@@ -553,7 +699,15 @@ export function ReceiptScannerPanel({
               {isOnline && (
                 <button
                   type="button"
-                  onClick={() => void handleImageSelected(d.imageDataUrl, d.mimeType)}
+                  disabled={processing}
+                  onClick={() =>
+                    void handleImageSelected(
+                      d.imageDataUrl,
+                      d.mimeType,
+                      'receipt-scan.jpg',
+                      d.idempotencyKey,
+                    )
+                  }
                   className="text-[12px] min-h-0 px-2 py-1 rounded-lg"
                   style={{ color: 'var(--accent)' }}
                 >
