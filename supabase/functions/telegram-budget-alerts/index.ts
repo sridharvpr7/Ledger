@@ -15,18 +15,23 @@ Deno.serve(async (req) => {
     const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
     const monthKey = new Date().toISOString().slice(0, 7);
 
-    const { data: connections } = await supabase
+    const { data: connections, error: connectionsError } = await supabase
       .from('telegram_connections')
       .select('user_id, telegram_user_id')
       .eq('is_active', true);
+    if (connectionsError) throw connectionsError;
 
     let alertsSent = 0;
     for (const conn of connections ?? []) {
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from('profiles')
         .select('currency')
         .eq('id', conn.user_id)
         .maybeSingle();
+      if (profileError) {
+        console.error('Unable to read Telegram alert profile; skipping user:', conn.user_id, profileError.message);
+        continue;
+      }
 
       const alerts = await evaluateBudgetAlertsForUser(
         supabase,

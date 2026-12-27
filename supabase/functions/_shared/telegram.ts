@@ -53,9 +53,12 @@ export async function sendTelegramMessage(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    console.error('Telegram sendMessage failed:', res.status, errText);
+  const responseText = await res.text().catch(() => '');
+  let payload: { ok?: boolean; description?: string } = {};
+  try { payload = JSON.parse(responseText); } catch { /* Telegram should return JSON. */ }
+  if (!res.ok || payload.ok === false) {
+    const reason = payload.description || responseText || `HTTP ${res.status}`;
+    throw new Error(`Telegram sendMessage failed: ${reason}`);
   }
 }
 
