@@ -142,23 +142,45 @@ export function SettingsPage() {
 
   const handleSaveAvatar = async () => {
     if (!avatarPreview || avatarBusy) return;
+    if (sessionMode !== 'supabase' || !supabase) {
+      setAvatarError('Sign in to a cloud account before uploading a profile picture.');
+      return;
+    }
+
     setAvatarBusy(true);
     setAvatarError(null);
+    const { data: authState, error: authError } = await supabase.auth.getUser();
+    const authenticatedUserId = authState.user?.id;
+    if (authError || !authenticatedUserId || authenticatedUserId !== data.profile.id) {
+      setAvatarBusy(false);
+      setAvatarError('Your account is still switching. Please wait for your profile to finish loading, then try again.');
+      return;
+    }
+
     const oldUrl = data.profile.avatarUrl;
     const res = await uploadUserMedia({
-      userId: data.profile.id,
+      userId: authenticatedUserId,
       folder: 'avatars',
-      entityId: data.profile.id,
+      entityId: authenticatedUserId,
       file: avatarPreview.file,
     });
-    setAvatarBusy(false);
     if (res.error || !res.url) {
+      setAvatarBusy(false);
       setAvatarError(res.error || 'Could not upload profile picture.');
       return;
     }
+
+    const { data: confirmedAuthState, error: confirmError } = await supabase.auth.getUser();
+    if (confirmError || confirmedAuthState.user?.id !== authenticatedUserId) {
+      setAvatarBusy(false);
+      setAvatarError('Your account changed during upload. The photo was not attached to the current profile. Please retry after sign-in finishes.');
+      return;
+    }
+
     updateProfile({ avatarUrl: res.url });
     if (oldUrl && oldUrl !== res.url) void deleteUserMedia(oldUrl);
     setAvatarPreview(null);
+    setAvatarBusy(false);
     showToast('Profile picture updated', 'success');
   };
 
