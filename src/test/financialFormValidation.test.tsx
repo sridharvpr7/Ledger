@@ -31,7 +31,7 @@ describe('financial form native validation', () => {
     expect(amount.checkValidity()).toBe(true);
   });
 
-  it('requires bill name, positive amount, due date, and wallet before submit', () => {
+  it('requires bill name, positive amount, due date, and wallet before submit', async () => {
     render(<App skipSplash />);
     fireEvent.click(screen.getByRole('button', { name: /explore demo/i }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Bills & reminders' })[0]);
