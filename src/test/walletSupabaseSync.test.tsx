@@ -6,12 +6,14 @@ const {
   mockUpdateEqCalls,
   mockMaybeSingle,
   mockGetSession,
+  mockGetUser,
   mockOnAuthStateChange,
   mockDatasetFetch,
 } = vi.hoisted(() => ({
   mockUpdateEqCalls: [] as Array<[string, unknown]>,
   mockMaybeSingle: vi.fn(),
   mockGetSession: vi.fn(),
+  mockGetUser: vi.fn(),
   mockOnAuthStateChange: vi.fn(),
   mockDatasetFetch: vi.fn(),
 }));
@@ -32,6 +34,7 @@ vi.mock('../lib/supabase', () => {
     supabase: {
       auth: {
         getSession: mockGetSession,
+        getUser: mockGetUser,
         onAuthStateChange: mockOnAuthStateChange,
       },
       channel: vi.fn(() => ({
@@ -97,6 +100,9 @@ describe('LedgerContext updateWallet Supabase Authorization & Refresh', () => {
     mockDatasetFetch.mockResolvedValue(dataset);
     mockGetSession.mockResolvedValue({
       data: { session: { user: { id: ownerId, email: 'owner@example.com' } } },
+    });
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: ownerId, email: 'owner@example.com' } },
     });
     mockOnAuthStateChange.mockReturnValue({
       data: { subscription: { unsubscribe: vi.fn() } },
