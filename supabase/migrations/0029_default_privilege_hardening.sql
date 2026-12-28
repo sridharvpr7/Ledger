@@ -27,6 +27,3 @@ REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM anon;
 REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN
   ON ALL TABLES IN SCHEMA public FROM authenticated;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;
-
-COMMENT ON SCHEMA public IS
-  'Application schema. Client access is constrained by explicit grants and RLS policies; default privileges are hardened by migration 0029.';
