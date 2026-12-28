@@ -336,6 +336,7 @@ export function BillsPage({
               </label>
               <input
                 type="date"
+                required
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
                 className="ledger-field"
