@@ -9,7 +9,7 @@ Safety: This document records inspection only. No Production schema, data, auth 
 Production is **not ready for a blind migration replay or `db push`**.
 
 - Test: 33 public tables; Production: 31 public tables.
-- Test migration history: 41 entries, including the Phase 1 hardening sequence and a re-baselined set of timestamped versions.
+- Test migration history: 42 entries, including the Phase 1 hardening sequence and a re-baselined set of timestamped versions.
 - Production migration history: only legacy versions `0001`–`0011`.
 - The migration histories are not directly interchangeable. Applying the Test history wholesale to Production risks replaying already-existing DDL under new version identifiers.
 - Test has additional financial, challenge, and payment protections that must be reconciled with Production's existing data and objects before rollout.
@@ -73,7 +73,7 @@ These are data-state checks, not substitutes for authenticated negative-path, co
 ## Release blockers still open
 
 - Authenticated Test Storage upload under the current account, signed URL refresh/expiry, public URL denial, and cross-user isolation E2E.
-- Authenticated payment authorization, direct-write denial, retry/idempotency, concurrency, transaction deletion/reversal, and challenge trigger-bypass E2E.
+- Authenticated payment authorization, direct-write denial, retry/idempotency, concurrency, transaction deletion/reversal, and challenge trigger-bypass E2E. The Test RPC now enforces the post-payment remaining-balance invariant; authenticated adversarial E2E is still required.
 - Recovery/restore validation (currently constrained by Test plan capabilities).
 - Representative production-like dataset and query-plan/performance assessment.
 - Final per-migration Production reconciliation and approved execution/rollback plan.
