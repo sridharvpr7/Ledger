@@ -81,6 +81,22 @@ Latest read-only financial consistency checks returned zero anomalies for:
 
 These are data-state checks, not substitutes for authenticated negative-path, concurrency, or cross-user E2E tests.
 
+## Production data and Storage preflight (read-only)
+
+The current Production dataset is small, but it is not empty:
+
+| Table | Rows | Preflight observation |
+|---|---:|---|
+| `goals` | 2 | No negative current amounts |
+| `loans` | 1 | No negative remaining amount; wallet reference present |
+| `transactions` | 4 | No nonpositive amount; no reversed row missing `reversed_at` |
+| `bills` | 0 | No rows to backfill |
+| `budgets` | 0 | No rows to backfill |
+
+For all 14 existing Production relationships targeted by the owner-scoped FK migration (bills, budgets, subscriptions, transactions, loans, reminder logs, and Telegram-linked records), the read-only preflight found **zero orphan references and zero cross-owner references**. This is a favorable preflight result, not proof that future writes are safe; the composite constraints are still needed.
+
+Storage differs materially: Production currently has **no** `expensa-media` bucket and no related `storage.objects` policies. Test has the bucket private, 5 MiB limit, JPEG/JPG/PNG/WebP allowlist, and four owner-folder policies (SELECT/INSERT/UPDATE/DELETE). The migration sequence must create the bucket and policies in the correct order, then ensure it is private; do not stop after the earlier migration that initially creates it public.
+
 ## Production rollout sequence (planning only; not executed)
 
 1. **Freeze the target baseline.** Export and retain a Production schema snapshot, migration history, relevant object definitions, extension/version inventory, and backup/restore evidence. Confirm the exact deployed application commit and environment variables without exposing secrets.
