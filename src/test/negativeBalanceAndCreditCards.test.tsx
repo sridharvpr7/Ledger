@@ -17,7 +17,7 @@ import {
 import { loadOfflineQueue } from '../lib/syncEngine';
 import webhookSrc from '../../supabase/functions/telegram-webhook/index.ts?raw';
 import receiptConfirmSrc from '../../supabase/functions/telegram-receipt-confirm/index.ts?raw';
-import migration0018Src from '../../supabase/migrations/0018_negative_balance_protection_and_rpc_hardening.sql?raw';
+import migration0018Src from '../../supabase/migrations/20261228083654_negative_balance_protection_and_rpc_hardening.sql?raw';
 import type { Transaction, Wallet } from '../types/ledger';
 
 describe('Negative Balance Policy & Credit Card Billing Model', () => {
