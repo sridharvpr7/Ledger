@@ -8,7 +8,7 @@ Safety: This document records inspection only. No Production schema, data, auth 
 
 Production is **not ready for a blind migration replay or `db push`**.
 
-- Test: 33 public tables; Production: 31 public tables.
+- Test: 33 public tables / 352 columns; Production: 31 public tables / 306 columns.
 - Test migration history: 42 entries, including the Phase 1 hardening sequence and a re-baselined set of timestamped versions.
 - Production migration history: only legacy versions `0001`–`0011`.
 - The migration histories are not directly interchangeable. Applying the Test history wholesale to Production risks replaying already-existing DDL under new version identifiers.
@@ -27,14 +27,15 @@ These are not safe to create in Production until the corresponding migration def
 
 | Table | Test-only columns observed |
 |---|---|
-| `budgets` | `is_overall`, `start_date`, `end_date` |
-| `goals` | `contribution_receipts`, `challenge_data`, `challenge_wallet_id`, `image_url`, `description` |
-| `notifications` | `dedupe_key`, `entity_id` |
-| `subscriptions` | `color` |
-| `transactions` | `financial_record_id`, `financial_record_kind` |
-| `wallets` | `credit_limit`, `statement_day`, `due_day` |
+| `budgets` | `is_overall` (boolean NOT NULL DEFAULT false), `start_date` (date NULL), `end_date` (date NULL) |
+| `loans` | `interest_rate` (numeric), `interest_rate_period` (text), `calculation_method` (text), `duration_months` (integer), `start_date` (date), `description` (text), `next_payment_date` (date) |
+| `goals` | `contribution_receipts` (jsonb NOT NULL DEFAULT `{}`), `challenge_data` (jsonb NULL), `challenge_wallet_id` (uuid NULL), `image_url` (text NULL), `description` (text NULL) |
+| `notifications` | `dedupe_key` (text NULL), `entity_id` (text NULL) |
+| `subscriptions` | `color` (text NOT NULL DEFAULT `'#A791FF'`) |
+| `transactions` | `financial_record_id` (uuid NULL), `financial_record_kind` (text NULL) |
+| `wallets` | `credit_limit` (numeric NULL), `statement_day` (integer NULL), `due_day` (integer NULL) |
 
-The Test definitions, defaults, nullability, constraints, indexes, and backfill semantics must be read from the exact migration files before preparing any Production DDL. The table above is a detected column-name delta, not a ready-to-run migration.
+The Test catalog comparison also found one shared-column nullability difference: `budgets.category_id` is nullable in Test but NOT NULL in Production. No Production-only columns or tables were found in this comparison. The Test definitions, defaults, constraints, indexes, and backfill semantics must be reviewed from exact migration files before preparing any Production DDL. This is a catalog delta, not a ready-to-run migration.
 
 ## Phase 1 security and integrity evidence in Test
 
