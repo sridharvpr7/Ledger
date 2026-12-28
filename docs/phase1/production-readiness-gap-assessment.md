@@ -81,6 +81,26 @@ Latest read-only financial consistency checks returned zero anomalies for:
 
 These are data-state checks, not substitutes for authenticated negative-path, concurrency, or cross-user E2E tests.
 
+## Function and EXECUTE-grant differences
+
+A read-only public-function audit found:
+
+| Metric | Expensa-Test | Production |
+|---|---:|---:|
+| Public functions | 24 | 8 |
+| SECURITY DEFINER functions | 13 | 7 |
+| SECURITY DEFINER without pinned search_path | 0 | 0 |
+| Functions still using deprecated `auth.role()` | 0 | 6 |
+| Functions executable by `anon` | 0 | 2 |
+
+Production's six deprecated-role functions are five Telegram RPCs plus `create_ai_category_safe`. The Test migration that replaces Telegram role checks asserts exactly seven matching functions before changing them; Production currently has only five Telegram functions, so that Test migration must **not** be replayed unchanged there. The Production rollout needs an object-by-object replacement plan based on the functions that actually exist.
+
+Production's two anon-executable functions are:
+- `transfer_between_wallets`: SECURITY DEFINER and currently granted to anon/authenticated. Its body checks `auth.uid()` and raises for anonymous callers, but the anon EXECUTE grant is still unnecessary and must be revoked in a reviewed Production security stage.
+- `handle_updated_at`: a non-definer trigger function with default anon/authenticated EXECUTE. It is intended to run only as a trigger and should not be exposed as an RPC.
+
+Test has no anon-executable public functions; `transfer_between_wallets` remains intentionally callable by authenticated users/service role only. Although Production's SECURITY DEFINER functions all have pinned search_path settings, its Telegram functions still use `search_path=public, pg_temp` in several cases; compare and harden those exact functions rather than assuming Test's final state is already present.
+
 ## Production data and Storage preflight (read-only)
 
 The current Production dataset is small, but it is not empty:
