@@ -33,6 +33,7 @@ import type { AppRoute, CurrencyCode, Profile, ThemeMode } from '../types/ledger
 import { Modal } from '../components/ui/Modal';
 import { supabase } from '../lib/supabase';
 import { clearUserLocalData } from '../lib/syncEngine';
+import { removeAvatarForCurrentUser } from '../lib/avatarRemoval';
 
 export function SettingsPage() {
   const {
@@ -197,17 +198,19 @@ export function SettingsPage() {
     setAvatarBusy(true);
     setAvatarError(null);
     try {
-      const { data: authState, error: authError } = await supabase.auth.getUser();
-      if (authError || !authState.user?.id || authState.user.id !== data.profile.id) {
+      const result = await removeAvatarForCurrentUser({
+        getAuthenticatedUser: () => supabase.auth.getUser(),
+        profileUserId: data.profile.id,
+        avatarUrl: data.profile.avatarUrl,
+        updateProfile,
+        deleteMedia: deleteUserMedia,
+      });
+      if (result === 'account-mismatch') {
         setAvatarError('Your account is still switching. The profile picture was not changed. Please wait for your profile to finish loading, then retry.');
         return;
       }
-
-      const oldUrl = data.profile.avatarUrl;
-      if (!oldUrl) return;
-      updateProfile({ avatarUrl: null });
+      if (result === 'no-avatar') return;
       setAvatarPreview(null);
-      await deleteUserMedia(oldUrl);
       showToast('Profile picture removed', 'info');
     } catch (err) {
       setAvatarError(err instanceof Error ? err.message : 'Could not remove profile picture.');
