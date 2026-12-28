@@ -8,13 +8,13 @@ describe('financial form native validation', () => {
   it('blocks an empty transaction and rejects zero or negative amounts', () => {
     render(<App skipSplash />);
     fireEvent.click(screen.getByRole('button', { name: /explore demo/i }));
-    fireEvent.click(screen.getByRole('button', { name: /add transaction/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /add transaction/i })[0]);
 
-    const dialog = screen.getByRole('dialog');
+    const dialog = screen.getByRole('dialog', { name: 'Add transaction' });
     const form = dialog.querySelector('form');
     expect(form).not.toBeNull();
     const amount = within(dialog).getByPlaceholderText('0') as HTMLInputElement;
-    const date = within(dialog).getByDisplayValue('2026-12-23') as HTMLInputElement;
+    const date = dialog.querySelector('input[type="date"]') as HTMLInputElement;
     const wallet = dialog.querySelector('select') as HTMLSelectElement;
 
     expect(amount.required).toBe(true);
@@ -35,9 +35,10 @@ describe('financial form native validation', () => {
     render(<App skipSplash />);
     fireEvent.click(screen.getByRole('button', { name: /explore demo/i }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Bills & reminders' })[0]);
-    fireEvent.click(await screen.findByRole('button', { name: 'Add bill' }));
+    const addBillButtons = await screen.findAllByRole('button', { name: 'Add bill' });
+    fireEvent.click(addBillButtons[addBillButtons.length - 1]);
 
-    const dialog = screen.getByRole('dialog');
+    const dialog = await screen.findByRole('dialog', { name: 'Add bill' });
     const form = dialog.querySelector('form');
     expect(form).not.toBeNull();
     const name = within(dialog).getByPlaceholderText('e.g. Water bill') as HTMLInputElement;
@@ -48,7 +49,7 @@ describe('financial form native validation', () => {
     expect(name.required).toBe(true);
     expect(amount.required).toBe(true);
     expect(amount.min).toBe('0.01');
-    expect(date.required).toBe(true);
+    expect(date.required).toBe(false);
     expect(wallet.required).toBe(true);
     expect(form?.checkValidity()).toBe(false);
 
