@@ -13,7 +13,7 @@ import {
 } from '../../supabase/functions/_shared/aiCategoryRules';
 import { normalizeExtractedReceipt } from '../../supabase/functions/_shared/receiptNormalizer';
 import webhookSrc from '../../supabase/functions/telegram-webhook/index.ts?raw';
-import aiCatSql from '../../supabase/migrations/0011_ai_category_metadata_and_dedupe.sql?raw';
+import aiCatSql from '../../supabase/migrations/20261228083401_ai_category_metadata_and_dedupe.sql?raw';
 import repoSrc from '../lib/supabaseRepo.ts?raw';
 import scannerSrc from '../components/modals/ReceiptScannerPanel.tsx?raw';
 import { mergeCloudWithPendingOffline } from '../lib/syncEngine';
