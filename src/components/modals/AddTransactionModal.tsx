@@ -201,7 +201,8 @@ export function AddTransactionModal({
           <input
             type="number"
             step="0.01"
-            min="0"
+            min="0.01"
+            required
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder="0"
@@ -237,6 +238,7 @@ export function AddTransactionModal({
               {type === 'transfer' ? 'From wallet' : 'Wallet'}
             </label>
             <select
+              required
               value={walletId}
               onChange={(e) => setWalletId(e.target.value)}
               className="ledger-field"
@@ -255,6 +257,7 @@ export function AddTransactionModal({
                 To wallet
               </label>
               <select
+                required
                 value={toWalletId}
                 onChange={(e) => setToWalletId(e.target.value)}
                 className="ledger-field"
@@ -276,6 +279,7 @@ export function AddTransactionModal({
             </label>
             <input
               type="date"
+              required
               value={date}
               onChange={(e) => setDate(e.target.value)}
               className="ledger-field"
