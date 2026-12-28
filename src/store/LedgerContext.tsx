@@ -1912,7 +1912,14 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
       if (sessionMode === 'supabase' && supabase && !queueFinancialMutation(data.profile.id,
         'financial_payment', 'upsert', { id: payment.id, kind: 'loan', record_id: loanId,
-          transaction: transactionRow(payment, data.profile.id, Boolean(options?.allowNegative)) }, isOnline,
+          transaction: transactionRow(payment, data.profile.id, Boolean(options?.allowNegative)),
+          loan_history: {
+            id: loanTx.id, user_id: data.profile.id, loan_id: loanTx.loanId,
+            wallet_id: loanTx.walletId ?? null, tx_type: loanTx.txType,
+            amount: loanTx.amount, principal_amount: loanTx.principalAmount,
+            interest_amount: loanTx.interestAmount, remaining_balance: loanTx.remainingBalance,
+            description: loanTx.description ?? null, occurred_at: loanTx.occurredAt,
+          } }, isOnline,
         msg => showToast(`Sync error: ${msg}`, 'error'))) return;
 
       const kindLabel = isOwedByMe ? 'loan' : 'debt';

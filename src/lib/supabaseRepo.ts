@@ -661,6 +661,7 @@ async function flushQueueSnapshot(userId: string): Promise<number> {
         const res = await supabase.rpc('apply_financial_payment', {
           p_kind: item.payload.kind, p_record_id: item.payload.record_id,
           p_transaction: item.payload.transaction,
+          p_loan_history: item.payload.loan_history ?? null,
         });
         err = res.error;
       } else if (item.table === 'ledger_transaction') {

@@ -35,7 +35,7 @@ describe('offline flush', () => {
     expect(loadOfflineQueue('user')).toEqual([payment]);
     await flushOfflineQueue('user');
     expect(rpc).toHaveBeenCalledWith('apply_financial_payment', {
-      p_kind: 'loan', p_record_id: 'loan', p_transaction: payment.payload.transaction,
+      p_kind: 'loan', p_record_id: 'loan', p_transaction: payment.payload.transaction, p_loan_history: null,
     });
     expect(loadOfflineQueue('user')).toEqual([]);
   });
