@@ -37,6 +37,28 @@ These are not safe to create in Production until the corresponding migration def
 
 The Test catalog comparison also found one shared-column nullability difference: `budgets.category_id` is nullable in Test but NOT NULL in Production. No Production-only columns or tables were found in this comparison. The Test definitions, defaults, constraints, indexes, and backfill semantics must be reviewed from exact migration files before preparing any Production DDL. This is a catalog delta, not a ready-to-run migration.
 
+## Constraints, indexes, policies, and trigger differences
+
+A read-only live catalog comparison found:
+
+| Object class | Expensa-Test | Production |
+|---|---:|---:|
+| Constraints | 162 | 132 |
+| Indexes | 101 | 65 |
+| RLS policies | 36 | 34 |
+| Non-internal triggers | 20 | 16 |
+| Foreign keys | 48 | 41 |
+
+Important interpretation:
+
+- Test replaces 14 legacy single-column foreign keys with owner-scoped composite foreign keys that include `user_id` (for example, transaction-to-wallet/category and bill-to-wallet/category relationships). Production still has the corresponding single-column references. This is a tenant-isolation hardening delta, not just a constraint rename.
+- Test also has the new goal/loan history relationships and related owner-scoped constraints. Each FK replacement must be checked against existing Production orphan/cross-owner data before rollout.
+- The four Test-only financial guard triggers are `guard_financial_payment_bill_writes`, `reject_paid_bill_insert`, `guard_financial_payment_transaction_writes`, and `keep_financial_payment_intact`. Production does not currently have these protections.
+- The shared RLS policy expressions are semantically the same owner checks, but Test wraps `auth.uid()` in scalar SELECTs to avoid repeated per-row evaluation. Test has two additional owner policies for the new history tables.
+- Index differences include the new history-table indexes, composite-FK coverage, and other Phase 1 indexes. Do not apply an index-only delta without first reconciling its owning constraint and table migration.
+
+These catalog counts are evidence for planning only. They do not authorize applying the Test schema wholesale to Production.
+
 ## Phase 1 security and integrity evidence in Test
 
 Previously verified on Test:
