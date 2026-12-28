@@ -149,39 +149,42 @@ export function SettingsPage() {
 
     setAvatarBusy(true);
     setAvatarError(null);
-    const { data: authState, error: authError } = await supabase.auth.getUser();
-    const authenticatedUserId = authState.user?.id;
-    if (authError || !authenticatedUserId || authenticatedUserId !== data.profile.id) {
-      setAvatarBusy(false);
-      setAvatarError('Your account is still switching. Please wait for your profile to finish loading, then try again.');
-      return;
-    }
+    try {
+      const { data: authState, error: authError } = await supabase.auth.getUser();
+      const authenticatedUserId = authState.user?.id;
+      if (authError || !authenticatedUserId || authenticatedUserId !== data.profile.id) {
+        setAvatarError('Your account is still switching. Please wait for your profile to finish loading, then try again.');
+        return;
+      }
 
-    const oldUrl = data.profile.avatarUrl;
-    const res = await uploadUserMedia({
-      userId: authenticatedUserId,
-      folder: 'avatars',
-      entityId: authenticatedUserId,
-      file: avatarPreview.file,
-    });
-    if (res.error || !res.url) {
-      setAvatarBusy(false);
-      setAvatarError(res.error || 'Could not upload profile picture.');
-      return;
-    }
+      const oldUrl = data.profile.avatarUrl;
+      const res = await uploadUserMedia({
+        userId: authenticatedUserId,
+        folder: 'avatars',
+        entityId: authenticatedUserId,
+        file: avatarPreview.file,
+      });
+      if (res.error || !res.url) {
+        setAvatarError(res.error || 'Could not upload profile picture.');
+        return;
+      }
 
-    const { data: confirmedAuthState, error: confirmError } = await supabase.auth.getUser();
-    if (confirmError || confirmedAuthState.user?.id !== authenticatedUserId) {
-      setAvatarBusy(false);
-      setAvatarError('Your account changed during upload. The photo was not attached to the current profile. Please retry after sign-in finishes.');
-      return;
-    }
+      const { data: confirmedAuthState, error: confirmError } = await supabase.auth.getUser();
+      if (confirmError || confirmedAuthState.user?.id !== authenticatedUserId) {
+        await deleteUserMedia(res.url);
+        setAvatarError('Your account changed during upload. The photo was not attached to the current profile. Please retry after sign-in finishes.');
+        return;
+      }
 
-    updateProfile({ avatarUrl: res.url });
-    if (oldUrl && oldUrl !== res.url) void deleteUserMedia(oldUrl);
-    setAvatarPreview(null);
-    setAvatarBusy(false);
-    showToast('Profile picture updated', 'success');
+      updateProfile({ avatarUrl: res.url });
+      if (oldUrl && oldUrl !== res.url) void deleteUserMedia(oldUrl);
+      setAvatarPreview(null);
+      showToast('Profile picture updated', 'success');
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : 'Could not upload profile picture.');
+    } finally {
+      setAvatarBusy(false);
+    }
   };
 
   const handleRemoveAvatar = async () => {
