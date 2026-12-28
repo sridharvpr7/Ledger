@@ -49,7 +49,7 @@ describe('financial form native validation', () => {
     expect(name.required).toBe(true);
     expect(amount.required).toBe(true);
     expect(amount.min).toBe('0.01');
-    expect(date.required).toBe(false);
+    expect(date.required).toBe(true);
     expect(wallet.required).toBe(true);
     expect(form?.checkValidity()).toBe(false);
 
