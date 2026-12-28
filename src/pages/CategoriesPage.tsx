@@ -2,30 +2,9 @@ import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Search, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
+import { IconColorPicker, IconColorPreview } from '../components/ui/IconColorPicker';
 import { Modal } from '../components/ui/Modal';
 import type { Category, CategoryType } from '../types/ledger';
-
-const CATEGORY_ICONS = [
-  'tag',
-  'utensils',
-  'shopping-bag',
-  'car',
-  'lightbulb',
-  'film',
-  'shirt',
-  'book-open',
-  'dumbbell',
-  'gift',
-  'heart-pulse',
-  'armchair',
-  'plane',
-  'briefcase',
-  'coins',
-  'trending-up',
-  'rotate-ccw',
-];
-
-const CATEGORY_COLORS = ['#A791FF', '#5B9BFF', '#44D9AA', '#F4A261', '#FF7E91', '#EC4899'];
 
 export function CategoriesPage({
   addOpen,
@@ -46,6 +25,7 @@ export function CategoriesPage({
 
   const [name, setName] = useState('');
   const [catType, setCatType] = useState<CategoryType>('expense');
+  const [icon, setIcon] = useState('tag');
   const [color, setColor] = useState('#A791FF');
   const [error, setError] = useState<string | null>(null);
 
@@ -73,10 +53,12 @@ export function CategoriesPage({
     addCategory({
       name: name.trim(),
       type: catType,
-      icon: 'tag',
+      icon,
       color,
     });
     setName('');
+    setIcon('tag');
+    setColor('#A791FF');
     setError(null);
     onCloseAdd();
   };
@@ -296,6 +278,12 @@ export function CategoriesPage({
             }}
             className="space-y-4"
           >
+            <IconColorPreview
+              icon={editingFull.icon}
+              color={editingFull.color}
+              title={editingFull.name.trim() || 'Category'}
+              subtitle={`${editingFull.type} category`}
+            />
             <div>
               <label htmlFor="edit-cat-name" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Category name
@@ -332,49 +320,14 @@ export function CategoriesPage({
                 ))}
               </div>
             </div>
-            <div>
-              <div className="text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-                Icon
-              </div>
-              <div className="grid grid-cols-6 gap-2">
-                {CATEGORY_ICONS.map((ic) => (
-                  <button
-                    key={ic}
-                    type="button"
-                    onClick={() => setEditingFull({ ...editingFull, icon: ic })}
-                    aria-label={`Select icon ${ic}`}
-                    className="flex items-center justify-center p-1.5 rounded-xl min-h-[40px]"
-                    style={{
-                      background: editingFull.icon === ic ? `${editingFull.color}22` : 'var(--field)',
-                      border: editingFull.icon === ic ? `1.5px solid ${editingFull.color}` : '1px solid var(--edge)',
-                    }}
-                  >
-                    <CategoryIcon icon={ic} color={editingFull.color} boxSize={26} size={14} />
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <div className="text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-                Accent color
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {CATEGORY_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setEditingFull({ ...editingFull, color: c })}
-                    aria-label={`Select category color ${c}`}
-                    className="w-8 h-8 min-h-0 rounded-full"
-                    style={{
-                      backgroundColor: c,
-                      outline: editingFull.color === c ? '2px solid #FFFFFF' : 'none',
-                      outlineOffset: 2,
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
+            <IconColorPicker
+              icon={editingFull.icon}
+              onChangeIcon={(ic) => setEditingFull({ ...editingFull, icon: ic })}
+              color={editingFull.color}
+              onChangeColor={(c) => setEditingFull({ ...editingFull, color: c })}
+              iconLabel="Category icon"
+              colorLabel="Accent color"
+            />
             {editFullError && (
               <p role="alert" className="text-[13px]" style={{ color: 'var(--neg)' }}>
                 {editFullError}
@@ -394,6 +347,12 @@ export function CategoriesPage({
 
       <Modal open={addOpen} onClose={onCloseAdd} title="Add category">
         <form onSubmit={handleAdd} className="space-y-4">
+          <IconColorPreview
+            icon={icon}
+            color={color}
+            title={name.trim() || 'New category'}
+            subtitle={`${catType} category`}
+          />
           <div
             className="grid grid-cols-2 p-1 rounded-xl gap-1"
             style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}
@@ -425,27 +384,14 @@ export function CategoriesPage({
               className="ledger-field"
             />
           </div>
-          <div>
-            <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-              Accent color
-            </label>
-            <div className="flex items-center gap-2">
-              {['#A791FF', '#5B9BFF', '#44D9AA', '#F4A261', '#FF7E91', '#EC4899'].map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setColor(c)}
-                  aria-label={`Select color ${c}`}
-                  className="w-8 h-8 min-h-0 rounded-full"
-                  style={{
-                    backgroundColor: c,
-                    outline: color === c ? '2px solid #FFFFFF' : 'none',
-                    outlineOffset: 2,
-                  }}
-                />
-              ))}
-            </div>
-          </div>
+          <IconColorPicker
+            icon={icon}
+            onChangeIcon={setIcon}
+            color={color}
+            onChangeColor={setColor}
+            iconLabel="Category icon"
+            colorLabel="Accent color"
+          />
           {error && (
             <p className="text-[13px]" style={{ color: 'var(--neg)' }}>
               {error}

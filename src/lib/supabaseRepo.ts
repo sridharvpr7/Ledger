@@ -343,6 +343,7 @@ async function fetchOrSeedUserDatasetImpl(
     categoryId: s.category_id ?? undefined,
     walletId: s.wallet_id ?? undefined,
     icon: s.icon,
+    color: s.color ?? '#A791FF',
   }));
 
   const bills: Bill[] = (billsRes.data ?? []).map((b) => ({

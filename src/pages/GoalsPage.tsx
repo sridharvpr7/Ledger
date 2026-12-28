@@ -3,6 +3,7 @@ import { History, ImagePlus, Loader2, Pencil, Plus, Trash2, X } from 'lucide-rea
 import { useLedger } from '../store/LedgerContext';
 import { formatDateShort, formatMoney, formatTimeShort } from '../lib/format';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
+import { IconColorPicker, IconColorPreview } from '../components/ui/IconColorPicker';
 import { Modal } from '../components/ui/Modal';
 import { NegativeBalanceConfirmModal } from '../components/modals/NegativeBalanceConfirmModal';
 import {
@@ -30,6 +31,8 @@ export function GoalsPage({
   const { data, addGoal, updateGoal, addMoneyToGoal, deleteGoal } = useLedger();
 
   const [name, setName] = useState('');
+  const [goalIcon, setGoalIcon] = useState('target');
+  const [goalColor, setGoalColor] = useState('#A791FF');
   const [targetAmount, setTargetAmount] = useState('');
   const [targetDate, setTargetDate] = useState('2027-12-31');
   const [description, setDescription] = useState('');
@@ -127,8 +130,8 @@ export function GoalsPage({
 
     addGoal({
       name: name.trim(),
-      icon: 'target',
-      color: '#A791FF',
+      icon: goalIcon,
+      color: goalColor,
       targetAmount: target,
       currentAmount: 0,
       targetDate: targetDate || undefined,
@@ -136,6 +139,8 @@ export function GoalsPage({
       imageUrl,
     });
     setName('');
+    setGoalIcon('target');
+    setGoalColor('#A791FF');
     setTargetAmount('');
     setDescription('');
     setAddImageFile(null);
@@ -444,6 +449,21 @@ export function GoalsPage({
               className="ledger-field"
             />
           </div>
+          <IconColorPreview
+            icon={goalIcon}
+            color={goalColor}
+            title={name.trim() || 'New savings goal'}
+            subtitle={description.trim() || 'Goal icon & color preview'}
+          />
+          <IconColorPicker
+            icon={goalIcon}
+            onChangeIcon={setGoalIcon}
+            color={goalColor}
+            onChangeColor={setGoalColor}
+            iconLabel="Goal icon"
+            colorLabel="Goal color"
+            disabled={savingAdd}
+          />
           {error && (
             <p className="text-[13px]" style={{ color: 'var(--neg)' }}>
               {error}
@@ -589,6 +609,15 @@ export function GoalsPage({
                 className="ledger-field"
               />
             </div>
+            <IconColorPicker
+              icon={editingGoal.icon}
+              onChangeIcon={(ic) => setEditingGoal({ ...editingGoal, icon: ic })}
+              color={editingGoal.color}
+              onChangeColor={(c) => setEditingGoal({ ...editingGoal, color: c })}
+              iconLabel="Goal icon"
+              colorLabel="Goal color"
+              disabled={savingEdit}
+            />
             {editError && (
               <p role="alert" className="text-[13px]" style={{ color: 'var(--neg)' }}>
                 {editError}

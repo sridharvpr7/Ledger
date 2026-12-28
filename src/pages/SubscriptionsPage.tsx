@@ -4,6 +4,7 @@ import { useLedger } from '../store/LedgerContext';
 import { formatDateShort, formatDayMonth, formatMoney } from '../lib/format';
 import { computeSubscriptionCosts } from '../lib/finance';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
+import { IconColorPicker, IconColorPreview } from '../components/ui/IconColorPicker';
 import { Modal } from '../components/ui/Modal';
 import type { BillingCycle, Subscription } from '../types/ledger';
 
@@ -31,6 +32,8 @@ export function SubscriptionsPage({
   const [amount, setAmount] = useState('');
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
   const [nextDate, setNextDate] = useState('2027-01-15');
+  const [subIcon, setSubIcon] = useState('music');
+  const [subColor, setSubColor] = useState('#A791FF');
   const [error, setError] = useState<string | null>(null);
 
   const currency = data.profile.currency;
@@ -57,10 +60,13 @@ export function SubscriptionsPage({
       billingCycle: cycle,
       nextRenewalDate: nextDate,
       status: 'active',
-      icon: 'music',
+      icon: subIcon,
+      color: subColor,
     });
     setName('');
     setAmount('');
+    setSubIcon('music');
+    setSubColor('#A791FF');
     setError(null);
     onCloseAdd();
   };
@@ -123,7 +129,7 @@ export function SubscriptionsPage({
               {visibleSubs.map((sub) => (
                 <div key={sub.id} className="py-3.5 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <CategoryIcon icon={sub.icon} color="#A791FF" />
+                    <CategoryIcon icon={sub.icon} color={sub.color ?? '#A791FF'} />
                     <div>
                       <div className="text-[14px] font-medium">{sub.name}</div>
                       <div className="text-[12px] capitalize" style={{ color: 'var(--muted)' }}>
@@ -293,6 +299,20 @@ export function SubscriptionsPage({
                 className="ledger-field"
               />
             </div>
+            <IconColorPreview
+              icon={editingSub.icon}
+              color={editingSub.color ?? '#A791FF'}
+              title={editingSub.name.trim() || 'Subscription'}
+              subtitle={editingSub.billingCycle}
+            />
+            <IconColorPicker
+              icon={editingSub.icon}
+              onChangeIcon={(ic) => setEditingSub({ ...editingSub, icon: ic })}
+              color={editingSub.color ?? '#A791FF'}
+              onChangeColor={(c) => setEditingSub({ ...editingSub, color: c })}
+              iconLabel="Subscription icon"
+              colorLabel="Subscription color"
+            />
             {editSubError && (
               <p role="alert" className="text-[13px]" style={{ color: 'var(--neg)' }}>
                 {editSubError}
@@ -363,6 +383,20 @@ export function SubscriptionsPage({
               className="ledger-field"
             />
           </div>
+          <IconColorPreview
+            icon={subIcon}
+            color={subColor}
+            title={name.trim() || 'New subscription'}
+            subtitle={cycle}
+          />
+          <IconColorPicker
+            icon={subIcon}
+            onChangeIcon={setSubIcon}
+            color={subColor}
+            onChangeColor={setSubColor}
+            iconLabel="Subscription icon"
+            colorLabel="Subscription color"
+          />
           {error && (
             <p className="text-[13px]" style={{ color: 'var(--neg)' }}>
               {error}

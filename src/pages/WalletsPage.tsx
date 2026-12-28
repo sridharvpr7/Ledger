@@ -8,8 +8,9 @@ import {
   evaluateNegativeBalanceImpact,
   type NegativeBalanceImpactItem,
 } from '../lib/balancePolicy';
-import { validateWalletInput, walletHasTransactions } from '../lib/walletValidation';
+import { WALLET_COLOR_OPTIONS, WALLET_ICON_OPTIONS, WALLET_TYPE_OPTIONS, validateWalletInput, walletHasTransactions } from '../lib/walletValidation';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
+import { IconColorPicker, IconColorPreview } from '../components/ui/IconColorPicker';
 import { Modal } from '../components/ui/Modal';
 import { EditWalletModal } from '../components/modals/EditWalletModal';
 import { NegativeBalanceConfirmModal } from '../components/modals/NegativeBalanceConfirmModal';
@@ -32,6 +33,8 @@ export function WalletsPage({
   // Add wallet state
   const [name, setName] = useState('');
   const [type, setType] = useState<WalletType>('bank');
+  const [icon, setIcon] = useState('landmark');
+  const [color, setColor] = useState('#A791FF');
   const [balance, setBalance] = useState('');
   const [creditLimit, setCreditLimit] = useState('');
   const [statementDay, setStatementDay] = useState('15');
@@ -64,20 +67,6 @@ export function WalletsPage({
 
   const handleAddWallet = (e: React.FormEvent) => {
     e.preventDefault();
-    const colorMap: Record<WalletType, string> = {
-      bank: '#A791FF',
-      cash: '#44D9AA',
-      credit_card: '#F4A261',
-      savings: '#5B9BFF',
-      other: '#EC4899',
-    };
-    const iconMap: Record<WalletType, string> = {
-      bank: 'landmark',
-      cash: 'banknote',
-      credit_card: 'credit-card',
-      savings: 'shield',
-      other: 'wallet',
-    };
     const effectiveBalance =
       type === 'credit_card' && !balance.trim() && creditLimit.trim()
         ? creditLimit
@@ -85,8 +74,8 @@ export function WalletsPage({
     const validation = validateWalletInput({
       name,
       type,
-      icon: iconMap[type],
-      color: colorMap[type],
+      icon,
+      color,
       balanceInput: effectiveBalance,
       creditLimitInput: type === 'credit_card' ? creditLimit : undefined,
       statementDayInput: type === 'credit_card' ? statementDay : undefined,
@@ -114,6 +103,8 @@ export function WalletsPage({
     setCreditLimit('');
     setStatementDay('15');
     setDueDay('5');
+    setIcon('landmark');
+    setColor('#A791FF');
     setWalletError(null);
     onCloseAddWallet();
   };
@@ -423,6 +414,13 @@ export function WalletsPage({
       {/* Add Wallet Modal */}
       <Modal open={addWalletOpen} onClose={onCloseAddWallet} title="Add wallet">
         <form onSubmit={handleAddWallet} className="space-y-4">
+          <IconColorPreview
+            icon={icon}
+            color={color}
+            title={name.trim() || 'New wallet'}
+            subtitle={`${WALLET_TYPE_OPTIONS.find((opt) => opt.value === type)?.label ?? type} · ${currency}`}
+            rightText={formatMoney(Number.isFinite(Number(balance || 0)) ? Number(balance || 0) : 0, currency, { masked })}
+          />
           <div>
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
               Wallet name
@@ -441,7 +439,26 @@ export function WalletsPage({
             </label>
             <select
               value={type}
-              onChange={(e) => setType(e.target.value as WalletType)}
+              onChange={(e) => {
+                const nextType = e.target.value as WalletType;
+                setType(nextType);
+                const defaultIcons: Record<WalletType, string> = {
+                  bank: 'landmark',
+                  cash: 'banknote',
+                  credit_card: 'credit-card',
+                  savings: 'shield',
+                  other: 'wallet',
+                };
+                const defaultColors: Record<WalletType, string> = {
+                  bank: '#A791FF',
+                  cash: '#44D9AA',
+                  credit_card: '#F4A261',
+                  savings: '#5B9BFF',
+                  other: '#EC4899',
+                };
+                setIcon(defaultIcons[nextType]);
+                setColor(defaultColors[nextType]);
+              }}
               className="ledger-field"
             >
               <option value="bank">Bank account</option>
@@ -510,6 +527,16 @@ export function WalletsPage({
               </div>
             </div>
           )}
+          <IconColorPicker
+            icon={icon}
+            onChangeIcon={setIcon}
+            color={color}
+            onChangeColor={setColor}
+            iconOptions={WALLET_ICON_OPTIONS}
+            colorOptions={WALLET_COLOR_OPTIONS}
+            iconLabel="Wallet icon"
+            colorLabel="Wallet color"
+          />
           {walletError && (
             <p className="text-[13px]" style={{ color: 'var(--neg)' }}>
               {walletError}
