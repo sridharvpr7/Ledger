@@ -48,18 +48,16 @@ begin
     return new;
   elsif tg_table_name = 'bills' then
     if old.status is distinct from new.status or old.paid_at is distinct from new.paid_at then
-      if new.status = 'paid' then
-        select exists (
+      select exists (
           select 1 from expensa_private.financial_payment_authorizations a
           where a.user_id = new.user_id
             and a.record_id = new.id
             and a.record_kind = 'bill'
             and a.backend_pid = pg_backend_pid()
             and a.transaction_xid = txid_current()
-        ) into v_authorized;
-        if not v_authorized then
-          raise exception 'Bill payment state can only be changed by the payment RPC';
-        end if;
+      ) into v_authorized;
+      if not v_authorized then
+        raise exception 'Bill payment state can only be changed by the payment RPC';
       end if;
     end if;
     return new;
