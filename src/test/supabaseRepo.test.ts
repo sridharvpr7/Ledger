@@ -52,4 +52,46 @@ describe('Supabase dataset hydration', () => {
         .rejects.toThrow(`${table} unavailable`);
     },
   );
+
+  it('maps subscription color and falls back to #A791FF for legacy records without color', async () => {
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'subscriptions') {
+        const subQuery: Record<string, unknown> = {};
+        for (const method of ['select', 'eq', 'order', 'limit']) {
+          subQuery[method] = vi.fn(() => subQuery);
+        }
+        const rows = [
+          {
+            id: 'sub-1',
+            name: 'iCloud+',
+            amount: 219,
+            billing_cycle: 'monthly',
+            next_renewal_date: '2027-01-15',
+            status: 'active',
+            icon: 'cloud',
+            color: '#44D9AA',
+          },
+          {
+            id: 'sub-legacy',
+            name: 'Spotify',
+            amount: 119,
+            billing_cycle: 'monthly',
+            next_renewal_date: '2027-01-20',
+            status: 'active',
+            icon: 'music',
+            color: null,
+          },
+        ];
+        subQuery.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+          Promise.resolve({ data: rows, error: null }).then(resolve, reject);
+        return subQuery;
+      }
+      return queryFor(table);
+    });
+
+    const dataset = await fetchOrSeedUserDataset('user-1', 'test@example.com', 'Test User');
+    expect(dataset.subscriptions).toHaveLength(2);
+    expect(dataset.subscriptions[0].color).toBe('#44D9AA');
+    expect(dataset.subscriptions[1].color).toBe('#A791FF');
+  });
 });

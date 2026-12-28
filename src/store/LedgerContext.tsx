@@ -1621,9 +1621,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const addSubscription = useCallback(
     (sub: Omit<Subscription, 'id'>) => {
       const id = makeId('sub');
+      const color = sub.color ?? '#A791FF';
       setData((prev) => ({
         ...prev,
-        subscriptions: [...prev.subscriptions, { ...sub, id }],
+        subscriptions: [...prev.subscriptions, { ...sub, color, id }],
       }));
       showToast(`Subscription "${sub.name}" added`, 'success');
       if (sessionMode === 'supabase' && supabase) {
@@ -1639,6 +1640,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             category_id: sub.categoryId ?? null,
             wallet_id: sub.walletId ?? null,
             icon: sub.icon,
+            color,
           }),
           (msg) => showToast(`Sync error: ${msg}`, 'error'),
         );
@@ -1650,7 +1652,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const updateSubscription = useCallback(
     (sub: Subscription) => {
       if (!sub.name.trim() || !Number.isFinite(sub.amount) || sub.amount <= 0) return;
-      const clean = { ...sub, name: sub.name.trim() };
+      const clean: Subscription = {
+        ...sub,
+        name: sub.name.trim(),
+        color: sub.color ?? '#A791FF',
+      };
       setData((prev) => ({
         ...prev,
         subscriptions: prev.subscriptions.map((s) => (s.id === clean.id ? clean : s)),
@@ -1669,6 +1675,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
               category_id: clean.categoryId ?? null,
               wallet_id: clean.walletId ?? null,
               icon: clean.icon,
+              color: clean.color,
             })
             .eq('id', clean.id)
             .eq('user_id', data.profile.id),

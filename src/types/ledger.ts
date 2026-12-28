@@ -182,6 +182,7 @@ export interface Subscription {
   categoryId?: string;
   walletId?: string;
   icon: string;
+  color?: string;
 }
 
 export interface Bill {
