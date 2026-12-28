@@ -59,4 +59,32 @@ describe('financial form native validation', () => {
     fireEvent.change(amount, { target: { value: '1500.25' } });
     expect(amount.checkValidity()).toBe(true);
   });
+  it('requires a bill name and positive amount when editing a bill', async () => {
+    render(<App skipSplash />);
+    fireEvent.click(screen.getByRole('button', { name: /explore demo/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Bills & reminders' })[0]);
+    const editButtons = await screen.findAllByRole('button', { name: /^Edit /i });
+    fireEvent.click(editButtons[0]);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Edit bill' });
+    const form = dialog.querySelector('form');
+    const name = dialog.querySelector('input[type="text"]') as HTMLInputElement;
+    const amount = dialog.querySelector('input[type="number"]') as HTMLInputElement;
+    const date = dialog.querySelector('input[type="date"]') as HTMLInputElement;
+
+    expect(name.required).toBe(true);
+    expect(amount.required).toBe(true);
+    expect(amount.min).toBe('0.01');
+    expect(date.required).toBe(true);
+    expect(form?.checkValidity()).toBe(true);
+
+    fireEvent.change(name, { target: { value: '' } });
+    expect(name.checkValidity()).toBe(false);
+    fireEvent.change(name, { target: { value: 'Updated bill' } });
+    fireEvent.change(amount, { target: { value: '0' } });
+    expect(amount.checkValidity()).toBe(false);
+    fireEvent.change(amount, { target: { value: '25.50' } });
+    expect(amount.checkValidity()).toBe(true);
+  });
+
 });
