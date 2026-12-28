@@ -308,6 +308,7 @@ export function BillsPage({
             </label>
             <input
               type="text"
+              required
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Water bill"
@@ -322,6 +323,8 @@ export function BillsPage({
               <input
                 type="number"
                 step="0.01"
+                min="0.01"
+                required
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 className="ledger-field"
@@ -344,6 +347,7 @@ export function BillsPage({
               Pay from wallet
             </label>
             <select
+              required
               value={walletId}
               onChange={(e) => setWalletId(e.target.value)}
               className="ledger-field"
