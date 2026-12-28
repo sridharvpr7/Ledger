@@ -464,6 +464,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       setAuthRestoring(false);
       return;
     }
+    const authClient = supabase;
     let active = true;
     let hydrationGeneration = 0;
 
@@ -475,7 +476,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     }) => {
       const generation = ++hydrationGeneration;
       const isCurrentSession = async () => {
-        const { data: authState } = await supabase.auth.getUser();
+        const { data: authState } = await authClient.auth.getUser();
         return active && generation === hydrationGeneration && authState.user?.id === user.id;
       };
       setSessionMode('supabase');
