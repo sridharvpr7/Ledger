@@ -120,4 +120,32 @@ describe('LedgerContext auth hydration race', () => {
       expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
     });
   });
+
+  it('does not restore a stale account after sign-out while hydration is pending', async () => {
+    const oldHydration = deferred<ReturnType<typeof createBlankUserData>>();
+    mockDatasetFetch.mockReturnValue(oldHydration.promise);
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockDatasetFetch).toHaveBeenCalledWith(oldUser.id, oldUser.email, 'User');
+    });
+
+    await act(async () => {
+      mockAuthCallback.current?.('SIGNED_OUT', null);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent('local-user');
+    });
+
+    oldHydration.resolve(createBlankUserData(oldUser));
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent('local-user');
+    });
+  });
+
 });
