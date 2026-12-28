@@ -189,12 +189,31 @@ export function SettingsPage() {
 
   const handleRemoveAvatar = async () => {
     if (avatarBusy) return;
-    const oldUrl = data.profile.avatarUrl;
-    setAvatarPreview(null);
+    if (sessionMode !== 'supabase' || !supabase) {
+      setAvatarError('Sign in to the same cloud account before removing its profile picture.');
+      return;
+    }
+
+    setAvatarBusy(true);
     setAvatarError(null);
-    updateProfile({ avatarUrl: null });
-    if (oldUrl) void deleteUserMedia(oldUrl);
-    showToast('Profile picture removed', 'info');
+    try {
+      const { data: authState, error: authError } = await supabase.auth.getUser();
+      if (authError || !authState.user?.id || authState.user.id !== data.profile.id) {
+        setAvatarError('Your account is still switching. The profile picture was not changed. Please wait for your profile to finish loading, then retry.');
+        return;
+      }
+
+      const oldUrl = data.profile.avatarUrl;
+      if (!oldUrl) return;
+      updateProfile({ avatarUrl: null });
+      setAvatarPreview(null);
+      await deleteUserMedia(oldUrl);
+      showToast('Profile picture removed', 'info');
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : 'Could not remove profile picture.');
+    } finally {
+      setAvatarBusy(false);
+    }
   };
 
   const handleDeleteAccount = async () => {
