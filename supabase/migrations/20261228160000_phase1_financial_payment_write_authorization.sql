@@ -47,6 +47,12 @@ begin
     end if;
     return new;
   elsif tg_table_name = 'bills' then
+    if tg_op = 'INSERT' then
+      if new.status = 'paid' or new.paid_at is not null then
+        raise exception 'Bills cannot be inserted in a paid state';
+      end if;
+      return new;
+    end if;
     if old.status is distinct from new.status or old.paid_at is distinct from new.paid_at then
       select exists (
           select 1 from expensa_private.financial_payment_authorizations a
@@ -75,7 +81,7 @@ for each row execute function public.guard_financial_payment_writes();
 
 drop trigger if exists guard_financial_payment_bill_writes on public.bills;
 create trigger guard_financial_payment_bill_writes
-before update of status, paid_at on public.bills
+before insert or update of status, paid_at on public.bills
 for each row execute function public.guard_financial_payment_writes();
 
 create or replace function public.apply_financial_payment(
