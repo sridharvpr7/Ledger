@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import App from '../App';
 import webhookSrc from '../../supabase/functions/telegram-webhook/index.ts?raw';
-import sqlSrc from '../../supabase/migrations/0010_telegram_selected_wallet.sql?raw';
+import sqlSrc from '../../supabase/migrations/20261228083340_telegram_selected_wallet.sql?raw';
 import {
   buildCategoryKeyboard,
   buildWalletKeyboard,
