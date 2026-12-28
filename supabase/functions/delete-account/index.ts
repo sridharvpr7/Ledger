@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return response({ error: 'Method not allowed' }, 405);
 
   const authorization = req.headers.get('Authorization') ?? '';
-  const token = authorization.match(/^Bearer\\s+(.+)$/i)?.[1]?.trim();
+  const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
   if (!token) return response({ error: 'Unauthorized' }, 401);
 
   try {
