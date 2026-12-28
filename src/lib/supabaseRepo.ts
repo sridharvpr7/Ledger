@@ -636,7 +636,7 @@ async function flushQueueSnapshot(userId: string): Promise<number> {
         const res = await supabase.rpc('apply_goal_contribution', {
           p_id: item.payload.id, p_user: userId, p_goal: item.payload.goal_id,
           p_wallet: item.payload.wallet_id ?? null, p_amount: item.payload.amount,
-          ...(item.payload.allow_negative ? { p_allow_negative: true } : {}),
+          p_allow_negative: Boolean(item.payload.allow_negative),
         });
         err = res.error;
       } else if (item.table === 'goals' && item.operation === 'upsert') {
