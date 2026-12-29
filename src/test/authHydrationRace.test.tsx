@@ -6,6 +6,7 @@ const {
   mockGetUser,
   mockOnAuthStateChange,
   mockDatasetFetch,
+  mockFlushOfflineQueue,
   mockAuthCallback,
   mockCurrentUser,
 } = vi.hoisted(() => ({
@@ -13,6 +14,7 @@ const {
   mockGetUser: vi.fn(),
   mockOnAuthStateChange: vi.fn(),
   mockDatasetFetch: vi.fn(),
+  mockFlushOfflineQueue: vi.fn().mockResolvedValue(0),
   mockAuthCallback: { current: null as null | ((event: string, session: { user: { id: string; email: string } } | null) => void) },
   mockCurrentUser: { current: null as null | { id: string; email: string } },
 }));
@@ -39,7 +41,7 @@ vi.mock('../lib/supabaseRepo', async (importOriginal) => {
   return {
     ...actual,
     fetchOrSeedUserDataset: mockDatasetFetch,
-    flushOfflineQueue: vi.fn().mockResolvedValue(0),
+    flushOfflineQueue: mockFlushOfflineQueue,
   };
 });
 
@@ -54,8 +56,8 @@ function deferred<T>() {
 
 function ProfileHarness() {
   const { data } = useLedger();
-  const { authRestoring } = useLedger();
-  return <><div data-testid="profile-id">{data.profile.id}</div><div data-testid="auth-restoring">{String(authRestoring)}</div></>;
+  const { authRestoring, toast } = useLedger();
+  return <><div data-testid="profile-id">{data.profile.id}</div><div data-testid="auth-restoring">{String(authRestoring)}</div><div data-testid="toast">{toast?.message ?? ''}</div></>;
 }
 
 describe('LedgerContext auth hydration race', () => {
@@ -68,6 +70,8 @@ describe('LedgerContext auth hydration race', () => {
     mockGetUser.mockReset();
     mockOnAuthStateChange.mockReset();
     mockDatasetFetch.mockReset();
+    mockFlushOfflineQueue.mockReset();
+    mockFlushOfflineQueue.mockResolvedValue(0);
     mockAuthCallback.current = null;
     mockCurrentUser.current = oldUser;
 
@@ -79,6 +83,46 @@ describe('LedgerContext auth hydration race', () => {
       mockAuthCallback.current = callback;
       return { data: { subscription: { unsubscribe: vi.fn() } } };
     });
+  });
+
+  it('stops stale hydration after its offline queue flush fails', async () => {
+    const oldFlush = deferred<number>();
+    mockFlushOfflineQueue.mockImplementation((userId: string) =>
+      userId === oldUser.id ? oldFlush.promise : Promise.resolve(0),
+    );
+    mockDatasetFetch.mockImplementation(async (userId: string, email: string) => {
+      if (userId !== currentUser.id) throw new Error(`Unexpected stale hydration: ${userId}`);
+      return createBlankUserData({ ...currentUser, email });
+    });
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockFlushOfflineQueue).toHaveBeenCalledWith(oldUser.id);
+    });
+
+    mockCurrentUser.current = currentUser;
+    await act(async () => {
+      mockAuthCallback.current?.('SIGNED_IN', { user: currentUser });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+    });
+
+    await act(async () => {
+      oldFlush.resolve(Promise.reject(new Error('old session queue failed')) as never);
+      await oldFlush.promise.catch(() => undefined);
+    });
+
+    expect(mockDatasetFetch).toHaveBeenCalledTimes(1);
+    expect(mockDatasetFetch).toHaveBeenCalledWith(currentUser.id, currentUser.email, 'User');
+    expect(screen.getByTestId('toast')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
   });
 
   it('does not let an older account hydration overwrite the newly signed-in account', async () => {
