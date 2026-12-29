@@ -1,6 +1,13 @@
 // EXPENSA Service Worker — Offline Shell & Web Push Notification Handler
 const CACHE_NAME = 'expensa-shell-v2';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/brand/expensa-logo.webp'];
+const APP_BASE_URL = new URL('./', self.registration.scope);
+const APP_BASE_PATH = new URL(APP_BASE_URL).pathname;
+const APP_SHELL = [
+  APP_BASE_URL.href,
+  new URL('index.html', APP_BASE_URL).href,
+  new URL('manifest.webmanifest', APP_BASE_URL).href,
+  new URL('brand/expensa-logo.webp', APP_BASE_URL).href,
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -26,10 +33,10 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/rest/') || url.pathname.startsWith('/auth/')) return;
+  if (!url.pathname.startsWith(APP_BASE_PATH)) return;\n  if (url.pathname.startsWith('/rest/') || url.pathname.startsWith('/auth/')) return;
 
   // Content-hashed build assets can be served immediately from the shell.
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/brand/')) {
+  if (url.pathname.startsWith(`${APP_BASE_PATH}assets/`) || url.pathname.startsWith(`${APP_BASE_PATH}brand/`)) {
     event.respondWith(caches.open(CACHE_NAME).then(async (cache) => {
       const cached = await cache.match(event.request, { ignoreVary: true });
       if (cached) return cached;
@@ -43,13 +50,13 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request)
       .then((res) => {
-        if (res.ok && (url.pathname === '/' || url.pathname.startsWith('/assets/') || url.pathname.startsWith('/brand/'))) {
+        if (res.ok && (url.pathname === APP_BASE_PATH || url.pathname === `${APP_BASE_PATH}index.html` || url.pathname.startsWith(`${APP_BASE_PATH}assets/`) || url.pathname.startsWith(`${APP_BASE_PATH}brand/`))) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => undefined);
         }
         return res;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('/index.html'))),
+      .catch(() => caches.match(event.request).then((cached) => cached || caches.match(new URL('index.html', APP_BASE_URL).href))),
   );
 });
 
@@ -58,8 +65,8 @@ self.addEventListener('push', (event) => {
     title: 'EXPENSA Reminder',
     body: 'You have an upcoming financial reminder.',
     actionRoute: 'reminders',
-    icon: '/brand/expensa-logo.webp',
-    badge: '/brand/expensa-logo.webp',
+    icon: new URL('brand/expensa-logo.webp', APP_BASE_URL).href,
+    badge: new URL('brand/expensa-logo.webp', APP_BASE_URL).href,
   };
 
   if (event.data) {
@@ -89,7 +96,7 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const actionRoute = (event.notification.data && event.notification.data.actionRoute) || 'reminders';
-  const targetUrl = `/?route=${encodeURIComponent(actionRoute)}`;
+  const targetUrl = new URL(`?route=${encodeURIComponent(actionRoute)}`, APP_BASE_URL).href;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
