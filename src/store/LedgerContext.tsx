@@ -467,6 +467,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     const authClient = supabase;
     let active = true;
     let hydrationGeneration = 0;
+    let authEventVersion = 0;
+    const initialAuthEventVersion = authEventVersion;
 
     const hydrateUser = async (user: {
       id: string;
@@ -476,8 +478,14 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     }) => {
       const generation = ++hydrationGeneration;
       const isCurrentSession = async () => {
-        const { data: authState } = await authClient.auth.getUser();
-        return active && generation === hydrationGeneration && authState.user?.id === user.id;
+        try {
+          const { data: authState } = await authClient.auth.getUser();
+          return active && generation === hydrationGeneration && authState.user?.id === user.id;
+        } catch {
+          // A failed identity check must never authorize cached or remote data
+          // to be applied to the active workspace.
+          return false;
+        }
       };
       setSessionMode('supabase');
       setOauthError(null);
@@ -493,8 +501,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         try {
           await flushOfflineQueue(user.id);
         } catch (err) {
-          showToast('Pending changes could not sync: ' + String(err), 'error');
+          if (active && generation === hydrationGeneration) {
+            showToast('Pending changes could not sync: ' + String(err), 'error');
+          }
         }
+        if (!active || generation !== hydrationGeneration) return;
         const remote = await fetchOrSeedUserDataset(
           user.id,
           user.email ?? '',
@@ -519,25 +530,36 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         if ((await isCurrentSession()) && cached) {
           setData(cached);
           showToast('Offline — loaded cached workspace', 'info');
-        } else if (active) {
+        } else if (active && generation === hydrationGeneration) {
           showToast('Offline or sync unavailable', 'error');
         }
       } finally {
-        if (active) setAuthRestoring(false);
+        if (active && generation === hydrationGeneration) setAuthRestoring(false);
       }
     };
 
     supabase.auth.getSession().then(({ data: sessionRes }) => {
-      if (!active) return;
+      if (!active || authEventVersion !== initialAuthEventVersion) return;
       if (sessionRes.session?.user) {
         void hydrateUser(sessionRes.session.user);
       } else {
         setAuthRestoring(false);
       }
+    }).catch(() => {
+      // A newer auth event owns restoration state; never let this stale failure
+      // overwrite the state established by SIGNED_IN or SIGNED_OUT.
+      if (!active || authEventVersion !== initialAuthEventVersion) return;
+      setAuthRestoring(false);
+      showToast('Could not restore your session. Please sign in again.', 'error');
     });
 
     const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
+      // INITIAL_SESSION is the SDK's initial snapshot, not a newer auth transition.
+      // Let getSession() complete for that snapshot; real auth changes invalidate it.
+      const handledAuthTransition = event === 'SIGNED_OUT'
+        || ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && Boolean(session?.user));
+      if (handledAuthTransition) authEventVersion += 1;
       if (event === 'SIGNED_OUT') {
         hydrationGeneration += 1;
         localStorage.removeItem(STORAGE_KEY_SESSION);

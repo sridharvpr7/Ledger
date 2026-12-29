@@ -6,6 +6,7 @@ const {
   mockGetUser,
   mockOnAuthStateChange,
   mockDatasetFetch,
+  mockFlushOfflineQueue,
   mockAuthCallback,
   mockCurrentUser,
 } = vi.hoisted(() => ({
@@ -13,6 +14,7 @@ const {
   mockGetUser: vi.fn(),
   mockOnAuthStateChange: vi.fn(),
   mockDatasetFetch: vi.fn(),
+  mockFlushOfflineQueue: vi.fn().mockResolvedValue(0),
   mockAuthCallback: { current: null as null | ((event: string, session: { user: { id: string; email: string } } | null) => void) },
   mockCurrentUser: { current: null as null | { id: string; email: string } },
 }));
@@ -39,7 +41,7 @@ vi.mock('../lib/supabaseRepo', async (importOriginal) => {
   return {
     ...actual,
     fetchOrSeedUserDataset: mockDatasetFetch,
-    flushOfflineQueue: vi.fn().mockResolvedValue(0),
+    flushOfflineQueue: mockFlushOfflineQueue,
   };
 });
 
@@ -48,13 +50,18 @@ import { createBlankUserData } from '../data/defaultData';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { promise, resolve };
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
 }
 
 function ProfileHarness() {
   const { data } = useLedger();
-  return <div data-testid="profile-id">{data.profile.id}</div>;
+  const { authRestoring, toast } = useLedger();
+  return <><div data-testid="profile-id">{data.profile.id}</div><div data-testid="auth-restoring">{String(authRestoring)}</div><div data-testid="toast">{toast?.message ?? ''}</div></>;
 }
 
 describe('LedgerContext auth hydration race', () => {
@@ -67,6 +74,8 @@ describe('LedgerContext auth hydration race', () => {
     mockGetUser.mockReset();
     mockOnAuthStateChange.mockReset();
     mockDatasetFetch.mockReset();
+    mockFlushOfflineQueue.mockReset();
+    mockFlushOfflineQueue.mockResolvedValue(0);
     mockAuthCallback.current = null;
     mockCurrentUser.current = oldUser;
 
@@ -78,6 +87,115 @@ describe('LedgerContext auth hydration race', () => {
       mockAuthCallback.current = callback;
       return { data: { subscription: { unsubscribe: vi.fn() } } };
     });
+  });
+
+  it('clears auth restoration and reports a recoverable error when initial session lookup rejects', async () => {
+    mockGetSession.mockRejectedValueOnce(new Error('temporary auth lookup failure'));
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
+      expect(screen.getByTestId('toast')).toHaveTextContent(
+        'Could not restore your session. Please sign in again.',
+      );
+    });
+    expect(mockDatasetFetch).not.toHaveBeenCalled();
+  });
+
+  it('does not apply remote or cached data when active-session verification rejects', async () => {
+    mockGetUser.mockRejectedValue(new Error('temporary identity verification failure'));
+    mockDatasetFetch.mockResolvedValue(createBlankUserData(oldUser));
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
+    });
+
+    // Remote hydration may finish, but failed identity verification must prevent
+    // both remote and cached workspace data from being applied.
+    expect(mockDatasetFetch).toHaveBeenCalledWith(oldUser.id, oldUser.email, 'User');
+    expect(screen.getByTestId('toast')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('profile-id')).toHaveTextContent('demo-user');
+  });
+
+  it('ignores a rejected initial session lookup after a newer sign-in event', async () => {
+    const initialSession = deferred<{ data: { session: { user: typeof currentUser } } }>();
+    mockGetSession.mockReturnValueOnce(initialSession.promise);
+    mockDatasetFetch.mockResolvedValue(createBlankUserData(currentUser));
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    mockCurrentUser.current = currentUser;
+    await act(async () => {
+      mockAuthCallback.current?.('SIGNED_IN', { user: currentUser });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+      expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
+    });
+
+    await act(async () => {
+      initialSession.reject(new Error('stale initial lookup failure'));
+      await initialSession.promise.catch(() => undefined);
+    });
+
+    expect(screen.getByTestId('toast')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+  });
+
+  it('stops stale hydration after its offline queue flush fails', async () => {
+    const oldFlush = deferred<number>();
+    mockFlushOfflineQueue.mockImplementation((userId: string) =>
+      userId === oldUser.id ? oldFlush.promise : Promise.resolve(0),
+    );
+    mockDatasetFetch.mockImplementation(async (userId: string, email: string) => {
+      if (userId !== currentUser.id) throw new Error(`Unexpected stale hydration: ${userId}`);
+      return createBlankUserData({ ...currentUser, email });
+    });
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockFlushOfflineQueue).toHaveBeenCalledWith(oldUser.id);
+    });
+
+    mockCurrentUser.current = currentUser;
+    await act(async () => {
+      mockAuthCallback.current?.('SIGNED_IN', { user: currentUser });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+    });
+
+    await act(async () => {
+      oldFlush.resolve(Promise.reject(new Error('old session queue failed')) as never);
+      await oldFlush.promise.catch(() => undefined);
+    });
+
+    expect(mockDatasetFetch).toHaveBeenCalledTimes(1);
+    expect(mockDatasetFetch).toHaveBeenCalledWith(currentUser.id, currentUser.email, 'User');
+    expect(screen.getByTestId('toast')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
   });
 
   it('does not let an older account hydration overwrite the newly signed-in account', async () => {
@@ -120,6 +238,159 @@ describe('LedgerContext auth hydration race', () => {
       await oldHydration.promise;
     });
     expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+  });
+
+  it('keeps auth restoration active until the newest account hydration finishes', async () => {
+    const oldHydration = deferred<ReturnType<typeof createBlankUserData>>();
+    const currentHydration = deferred<ReturnType<typeof createBlankUserData>>();
+    mockDatasetFetch.mockImplementation((userId: string) => {
+      if (userId === oldUser.id) return oldHydration.promise;
+      if (userId === currentUser.id) return currentHydration.promise;
+      throw new Error(`Unexpected user hydration: ${userId}`);
+    });
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockDatasetFetch).toHaveBeenCalledWith(oldUser.id, oldUser.email, 'User');
+    });
+    mockCurrentUser.current = currentUser;
+    await act(async () => {
+      mockAuthCallback.current?.('SIGNED_IN', { user: currentUser });
+    });
+    await waitFor(() => {
+      expect(mockDatasetFetch).toHaveBeenCalledWith(currentUser.id, currentUser.email, 'User');
+    });
+
+    await act(async () => {
+      oldHydration.resolve(createBlankUserData(oldUser));
+      await oldHydration.promise;
+    });
+    expect(screen.getByTestId('auth-restoring')).toHaveTextContent('true');
+
+    await act(async () => {
+      currentHydration.resolve(createBlankUserData(currentUser));
+      await currentHydration.promise;
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+    });
+  });
+
+  it('does not suppress initial hydration for an auth notification it does not handle', async () => {
+    const initialSession = deferred<{ data: { session: { user: typeof oldUser } } }>();
+    mockGetSession.mockReturnValue(initialSession.promise);
+    mockDatasetFetch.mockImplementation(async (userId: string, email: string) => {
+      if (userId !== oldUser.id) throw new Error(`Unexpected user hydration: ${userId}`);
+      return createBlankUserData({ ...oldUser, email });
+    });
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await act(async () => {
+      mockAuthCallback.current?.('USER_UPDATED', { user: oldUser });
+      initialSession.resolve({ data: { session: { user: oldUser } } });
+      await initialSession.promise;
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(oldUser.id);
+      expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
+    });
+    expect(mockDatasetFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows the initial session snapshot event without suppressing initial hydration', async () => {
+    const initialSession = deferred<{ data: { session: { user: typeof oldUser } } }>();
+    mockGetSession.mockReturnValue(initialSession.promise);
+    mockDatasetFetch.mockImplementation(async (userId: string, email: string) => {
+      if (userId !== oldUser.id) throw new Error(`Unexpected user hydration: ${userId}`);
+      return createBlankUserData({ ...oldUser, email });
+    });
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await act(async () => {
+      mockAuthCallback.current?.('INITIAL_SESSION', { user: oldUser });
+      initialSession.resolve({ data: { session: { user: oldUser } } });
+      await initialSession.promise;
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(oldUser.id);
+    });
+    expect(mockDatasetFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores an initial session snapshot that resolves after a newer auth event', async () => {
+    const initialSession = deferred<{ data: { session: { user: typeof oldUser } } }>();
+    mockGetSession.mockReturnValue(initialSession.promise);
+    mockDatasetFetch.mockImplementation(async (userId: string, email: string) => {
+      if (userId !== currentUser.id) throw new Error(`Unexpected stale hydration: ${userId}`);
+      return createBlankUserData({ ...currentUser, email });
+    });
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    mockCurrentUser.current = currentUser;
+    await act(async () => {
+      mockAuthCallback.current?.('SIGNED_IN', { user: currentUser });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+    });
+
+    await act(async () => {
+      initialSession.resolve({ data: { session: { user: oldUser } } });
+      await initialSession.promise;
+    });
+
+    expect(mockDatasetFetch).toHaveBeenCalledTimes(1);
+    expect(mockDatasetFetch).toHaveBeenCalledWith(currentUser.id, currentUser.email, 'User');
+    expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+  });
+
+  it('does not hydrate a stale initial session when sign-out happens before getSession resolves', async () => {
+    const initialSession = deferred<{ data: { session: { user: typeof oldUser } } }>();
+    mockGetSession.mockReturnValue(initialSession.promise);
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await act(async () => {
+      mockAuthCallback.current?.('SIGNED_OUT', null);
+    });
+    expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
+
+    await act(async () => {
+      initialSession.resolve({ data: { session: { user: oldUser } } });
+      await initialSession.promise;
+    });
+
+    expect(mockDatasetFetch).not.toHaveBeenCalled();
+    expect(screen.getByTestId('profile-id')).toHaveTextContent('local-user');
+    expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
   });
 
   it('does not restore a stale account after sign-out while hydration is pending', async () => {
