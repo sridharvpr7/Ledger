@@ -128,3 +128,13 @@ Earlier sections above preserve the original project baseline and should not be 
 - Production unchanged.
 
 **Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
+
+## 2026-12-29 continuation — private authorization tables secured
+
+- Applied Test migration `20261229055754_enable_rls_private_authorization_tables` to enable RLS on the two `expensa_private` authorization tables. No policies were added, FORCE RLS remains off, and anon/authenticated schema/table privileges remain absent.
+- Verified the SECURITY DEFINER function owner is `postgres` with BYPASSRLS and pinned search_path, so the internal privileged function paths retain owner-level access. Both authorization tables were empty before the change.
+- Recorded the migration in GitHub through merged PR #28 (main commit `7b0348964f9d68213b3f822e363e4908136c61e8`). CI run #186 was queued; outcome must be checked separately.
+- Corrected the Test backup/restore runbook to match current Supabase CLI v3 and official `psql` restore instructions. No dump or restore has been performed.
+- Production unchanged.
+
+**Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
