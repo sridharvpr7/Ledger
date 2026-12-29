@@ -144,7 +144,7 @@ export async function uploadUserMedia(params: {
   }
 }
 
-export async function deleteUserMedia(urlOrPath?: string): Promise<boolean> {
+export async function deleteUserMedia(urlOrPath?: string | null): Promise<boolean> {
   if (!urlOrPath) return true;
   const path = extractStoragePath(urlOrPath);
   if (!path) return true;
