@@ -43,3 +43,17 @@ This is a read-only reconciliation record for Expensa-Test (`regakrllhpzmoqcpkil
 3. Resolve the orphan-object provenance and disposable Test identity gate before any destructive Storage/account tests.
 4. Build a versioned Production migration plan from source migrations and live catalog differences. Production DDL remains blocked until a verified backup and isolated restore exist.
 5. Keep current Production compatibility findings open until the exact deployed app version and RPC/table contract are matched.
+
+## Additional read-only catalog and advisor verification
+
+A follow-up read-only query on both projects confirmed:
+
+- Production: 31/31 public tables have RLS enabled; Test: 33/33.
+- Production's current public schema still has none of the 10 required current-app financial/goal/challenge RPC names.
+- Test has the expected private `expensa-media` bucket (5 MiB). The same bucket lookup returns no row in Production.
+- The two Test-only public SECURITY DEFINER RPC advisor findings are `apply_financial_payment` and `delete_saving_challenge`; both are intentional authenticated entry points with ownership validation and pinned search paths, but their grant/body contracts remain part of the security review.
+- The leaked-password-protection warning is present in both projects. This setting is unavailable on the current Free organization plan.
+- Production has 30 `auth_rls_initplan` performance warnings on policies that re-evaluate auth context per row. Test's equivalent warnings are absent after its scalar SELECT policy hardening.
+- No database or Storage writes were performed during these checks.
+
+The missing Production bucket and RPC/table contract are now confirmed blockers for deploying the current app against Production. Keep Production read-only until a backup plus isolated restore is verified and a reviewed migration plan is approved.
