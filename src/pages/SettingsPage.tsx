@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { PrivateMediaImage } from '../components/ui/PrivateMediaImage';
 import {
   Bell,
   Camera,
@@ -284,10 +285,11 @@ export function SettingsPage() {
               style={{ background: 'var(--accent-solid)' }}
             >
               {avatarPreview?.previewUrl || data.profile.avatarUrl ? (
-                <img
+                <PrivateMediaImage
                   src={avatarPreview?.previewUrl ?? data.profile.avatarUrl ?? undefined}
                   alt={data.profile.fullName}
                   className="w-full h-full object-cover"
+                  fallback={<span>{data.profile.fullName.charAt(0).toUpperCase()}</span>}
                 />
               ) : (
                 data.profile.fullName.charAt(0).toUpperCase()
