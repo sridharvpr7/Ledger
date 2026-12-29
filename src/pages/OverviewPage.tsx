@@ -6,7 +6,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   ChevronRight,
-  Clock,
   CreditCard,
   Eye,
   EyeOff,
