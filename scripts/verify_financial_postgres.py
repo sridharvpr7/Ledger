@@ -285,8 +285,13 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="expensa-pg-") as tmp:
         data = Path(tmp) / "data"
         run("initdb", "-D", data, "-U", "expensa_test", "--no-locale", "-E", "UTF8")
-        run("pg_ctl", "-D", data, "-l", Path(tmp) / "postgres.log",
-            "-o", f"-p {port} -h 127.0.0.1", "-w", "start")
+        server_log = Path(tmp) / "postgres.log"
+        try:
+            run("pg_ctl", "-D", data, "-l", server_log,
+                "-o", f"-p {port} -h 127.0.0.1", "-w", "start")
+        except RuntimeError as exc:
+            details = server_log.read_text(encoding="utf-8", errors="replace") if server_log.exists() else "(server log not created)"
+            raise RuntimeError(f"{exc}\\nPostgreSQL server log:\\n{details}") from exc
         try:
             print(query("select version()")[0][0], flush=True)
             tests()
