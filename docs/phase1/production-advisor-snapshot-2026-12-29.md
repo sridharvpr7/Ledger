@@ -1,0 +1,50 @@
+# Expensa Phase 1 — Production Advisor Snapshot (Read-only)
+
+Assessment date: 2026-12-29
+Project: Expensa Production (`mjtibponumrybuddbtph`)
+Safety boundary: read-only inspection only. No Production schema, data, Auth, Storage, grants, policies, or migrations were changed.
+
+## Result
+
+Supabase advisor checks completed. Production is not release-ready. The current advisor response reports:
+
+### Security findings
+
+| Finding | Count | Assessment |
+|---|---:|---|
+| Anonymous-executable SECURITY DEFINER | 1 | Release blocker: `public.transfer_between_wallets(uuid, uuid, numeric, text, timestamptz)` is executable by anon and authenticated. |
+| Leaked password protection disabled | 1 | Auth configuration warning; changing it requires a separate compatibility/UX review. |
+| Authenticated-executable SECURITY DEFINER | 1 | Same transfer RPC is executable by authenticated. Review whether the app still requires this RPC. |
+| Mutable function search_path | 1 | `public.handle_updated_at` has no pinned search_path and is a trigger helper. |
+| RLS enabled without policies | 1 | `public.telegram_processed_updates`; service-only table. Confirm grants continue to deny anon/authenticated access. |
+
+The six deprecated `auth.role()` function definitions and exact grants were separately inventoried in the Phase 1 gap assessment. They are service-role-only and not exposed to anon/authenticated according to effective privilege checks. They still require a carefully reviewed compatibility replacement if the deprecation lint is to be cleared.
+
+### Performance findings
+
+| Finding | Count |
+|---|---:|
+| RLS auth init-plan warnings | 30 |
+| Unindexed foreign keys | 17 |
+| Unused index | 1 |
+
+The RLS init-plan findings recommend wrapping applicable `auth.*()` or `current_setting()` policy expressions in scalar SELECTs. Do not bulk-rewrite without inspecting exact policy expressions and validating semantics.
+
+The unindexed-FK findings include legacy relationships on bills, budgets, loans, subscriptions, transactions, Telegram tables, and investment transaction tables. Reconcile with the existing Test composite-FK/index strategy and production data before adding indexes. The unused index is `idx_user_reminders_next_trigger`; do not remove it solely because it is currently unused on a small dataset.
+
+## Test comparison
+
+- Expensa-Test health advisor completed with no health issues.
+- Test security/performance findings remain separately documented in `docs/EXPENSA_COMPLETION_STATUS.md` and `docs/phase1/production-readiness-gap-assessment.md`.
+- Production schema is materially behind Test; do not replay the 43-migration Test history wholesale.
+
+## Required next actions before any Production change
+
+1. Prepare a Production-specific forward-only migration from exact current definitions and object inventory.
+2. Decide and test whether `transfer_between_wallets` is still needed by the deployed app; if so, retain authenticated EXECUTE only and revoke anon EXECUTE.
+3. Pin `handle_updated_at` search_path and remove unnecessary direct EXECUTE grants only after confirming trigger dependencies and app usage.
+4. Review each RLS policy and FK individually; add indexes only after checking query plans, existing composite coverage, and lock impact.
+5. Resolve leaked-password protection as an Auth configuration change with a user-facing compatibility review.
+6. Require a verified backup/restore path and authenticated two-user negative tests before Production DDL.
+
+**No Production remediation was applied. These findings are a current audit snapshot, not authorization to deploy.**
