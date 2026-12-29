@@ -50,3 +50,26 @@ All security, performance, and health advisor checks completed. The Test project
 ## Decision
 
 No immediate anon/authenticated table access was found for the two private authorization tables, but the advisor finding remains open pending owner decision on enabling RLS as defense in depth and validating the privileged function path. This review does not close authenticated E2E or backup/restore gates. Production was not accessed or changed.
+
+## Resolution applied on Expensa-Test
+
+After confirming both SECURITY DEFINER functions are owned by `postgres` with `BYPASSRLS`, pinned search paths, and no anon EXECUTE grant, the Test-only migration was applied:
+
+```sql
+ALTER TABLE expensa_private.challenge_deletion_authorizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE expensa_private.financial_payment_authorizations ENABLE ROW LEVEL SECURITY;
+```
+
+Post-change catalog verification passed:
+
+- Both tables: `relrowsecurity=true`.
+- Both tables: `relforcerowsecurity=false`.
+- `anon` and `authenticated`: no `expensa_private` schema USAGE and no table CRUD privileges.
+- No policies added; no rows changed.
+- Test migration history now includes version `20261229055754`, name `enable_rls_private_authorization_tables`.
+
+The advisor no longer reports these as RLS-disabled findings. It reports three informational RLS-enabled/no-policy findings: these two private authorization tables and the intentionally service-only `public.telegram_processed_updates`. This is expected for the private tables: no client policies are intended. The two SECURITY DEFINER warnings remain because signed-in users are deliberately allowed to invoke those ownership-checked RPCs.
+
+The matching migration was merged through [PR #28](https://github.com/sridharvpr7/Ledger/pull/28), commit `7b0348964f9d68213b3f822e363e4908136c61e8`. GitHub Actions CI run #186 passed all steps: npm ci, npm test, production build, high-severity npm audit, and secret scan. Run: https://github.com/sridharvpr7/Ledger/actions/runs/52460572168
+
+No Production resources were changed.
