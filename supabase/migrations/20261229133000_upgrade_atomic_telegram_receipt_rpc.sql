@@ -10,7 +10,7 @@ create or replace function public.confirm_telegram_receipt(
   p_amount numeric default null,
   p_date date default null,
   p_memo text default null,
-  p_allow_negative boolean default false
+  p_allow_negative boolean
 )
 returns jsonb
 language plpgsql
