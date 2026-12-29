@@ -133,7 +133,7 @@ export function GoalsPage({
       imageUrl = up.url;
     }
 
-    addGoal({
+    const goalCreated = addGoal({
       name: name.trim(),
       icon: goalIcon,
       color: goalColor,
@@ -143,6 +143,17 @@ export function GoalsPage({
       description: description.trim() || undefined,
       imageUrl,
     });
+    if (!goalCreated) {
+      if (imageUrl) {
+        const cleanupSucceeded = await deleteUserMedia(imageUrl);
+        if (!cleanupSucceeded) {
+          showToast('Goal was not created, and its uploaded image could not be cleaned up.', 'error');
+        }
+      }
+      setSavingAdd(false);
+      setError('Could not create the goal. Please retry.');
+      return;
+    }
     setName('');
     setGoalIcon('target');
     setGoalColor('#A791FF');
