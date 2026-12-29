@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { isAuthorizedCronRequest } from '../_shared/cronAuthorization.ts';
 
 const SOURCE = 'https://portal.amfiindia.com/spages/NAVAll.txt';
 
@@ -105,8 +106,13 @@ Deno.serve(async (request: Request) => {
   }
 
   const cronSecret = Deno.env.get('CRON_SECRET');
-  const authHeader = request.headers.get('Authorization') ?? '';
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}` && authHeader !== `Bearer ${serviceKey}`) {
+  if (!cronSecret) {
+    return new Response(JSON.stringify({ error: 'Cron authentication is not configured' }), {
+      status: 503,
+      headers,
+    });
+  }
+  if (!isAuthorizedCronRequest(request.headers.get('Authorization'), cronSecret)) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers });
   }
 
