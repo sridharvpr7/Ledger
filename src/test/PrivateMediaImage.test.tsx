@@ -10,7 +10,7 @@ vi.mock('../lib/mediaStorage', () => ({
   resolveUserMediaUrl: mockResolve,
 }));
 
-import { PrivateMediaImage } from './PrivateMediaImage';
+import { PrivateMediaImage } from '../components/ui/PrivateMediaImage';
 
 describe('PrivateMediaImage', () => {
   beforeEach(() => {
