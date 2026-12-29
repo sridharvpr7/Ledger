@@ -17,6 +17,13 @@ export function exportLedgerJSON(data: LedgerDataset): string {
   );
 }
 
+function csvTextCell(value: string): string {
+  // Spreadsheet applications may execute cells beginning with formula markers.
+  // Prefix an apostrophe when leading whitespace/control characters precede one.
+  const safe = /^[\u0000-\u0020]*[=+\-@]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function exportTransactionsCSV(data: LedgerDataset): string {
   const walletMap = new Map(data.wallets.map((w) => [w.id, w.name]));
   const catMap = new Map(data.categories.map((c) => [c.id, c.name]));
@@ -25,12 +32,12 @@ export function exportTransactionsCSV(data: LedgerDataset): string {
   const rows = data.transactions.map((tx: Transaction) => [
     tx.occurredAt,
     tx.type,
-    `"${tx.description.replace(/"/g, '""')}"`,
-    `"${(tx.categoryId ? catMap.get(tx.categoryId) ?? '' : '').replace(/"/g, '""')}"`,
-    `"${(walletMap.get(tx.walletId) ?? '').replace(/"/g, '""')}"`,
-    `"${(tx.toWalletId ? walletMap.get(tx.toWalletId) ?? '' : '').replace(/"/g, '""')}"`,
+    csvTextCell(tx.description),
+    csvTextCell(tx.categoryId ? catMap.get(tx.categoryId) ?? '' : ''),
+    csvTextCell(walletMap.get(tx.walletId) ?? ''),
+    csvTextCell(tx.toWalletId ? walletMap.get(tx.toWalletId) ?? '' : ''),
     String(tx.amount),
-    `"${(tx.memo ?? '').replace(/"/g, '""')}"`,
+    csvTextCell(tx.memo ?? ''),
   ]);
 
   return [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
