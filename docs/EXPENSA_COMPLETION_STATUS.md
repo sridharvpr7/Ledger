@@ -170,3 +170,9 @@ Earlier sections above preserve the original project baseline and should not be 
 - Requests were authenticated and shared one distinct subject. A stale/deleted Auth identity is plausible, but the precise lifecycle cause remains unproven.
 - Added `docs/phase1/test-profile-conflict-409-diagnosis-2026-12-29.md`. No user/account/database changes were made.
 - PR #29 adds a same-user hydration deduplication regression test. Its first CI run failed on an incorrect Promise-identity assertion; the test was corrected to assert one read fan-out, and rerun CI is pending.
+
+## 2026-12-29 continuation — hydration deduplication regression merged
+
+- PR #29 merged as `3cb7b8e07848d62c1ed497f870381720d78fe4e3`.
+- PR CI Run #214 and main CI Run #215 both passed tests, build, npm audit (high severity), and secret scan.
+- Regression coverage confirms concurrent same-user hydration starts only one underlying 24-table read fan-out. This is separate from the profile FK 23503 stale/missing Auth parent issue.
