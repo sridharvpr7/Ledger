@@ -478,8 +478,14 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     }) => {
       const generation = ++hydrationGeneration;
       const isCurrentSession = async () => {
-        const { data: authState } = await authClient.auth.getUser();
-        return active && generation === hydrationGeneration && authState.user?.id === user.id;
+        try {
+          const { data: authState } = await authClient.auth.getUser();
+          return active && generation === hydrationGeneration && authState.user?.id === user.id;
+        } catch {
+          // A failed identity check must never authorize cached or remote data
+          // to be applied to the active workspace.
+          return false;
+        }
       };
       setSessionMode('supabase');
       setOauthError(null);
