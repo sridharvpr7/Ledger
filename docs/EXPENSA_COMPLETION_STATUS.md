@@ -110,3 +110,12 @@ Earlier sections above preserve the original project baseline and should not be 
 - No Supabase records, Auth users, Storage objects, policies, secrets, functions, or Production resources were modified in this pass.
 
 **Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.** Outstanding gates: controlled authenticated browser E2E, profile 409 diagnosis, complete Telegram deployment and E2E after safe secret verification, two-user Storage API lifecycle/isolation, financial concurrency/retry E2E, verified database export and isolated restore (plus Storage object backup), Production-specific migration/security plan and separately approved change window, and remaining privacy/retention/accessibility/performance/operational readiness.
+
+## 2026-12-29 continuation — backup/restore procedure prepared
+
+- Added a Windows-specific, Test-only backup/restore runbook at `docs/phase1/test-backup-restore-runbook-2026-12-29.md`.
+- The procedure covers separate roles/schema/data logical dumps, explicit project-ref validation, encrypted off-repository retention, independent Storage object export, and isolated restore acceptance checks.
+- No database credentials were accessed; no database dump, restore, Storage export, or project provisioning was performed. The runbook is not evidence of an actual backup.
+- Production remains read-only.
+
+**Backup/restore is still an open release gate. Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
