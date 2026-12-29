@@ -89,3 +89,13 @@
 - Production remains read-only.
 
 **Verdict remains NOT READY FOR PRODUCTION.**
+
+### Post-migration verification — 2026-12-29
+
+- Test now records 44 migrations; 33/33 public tables have RLS enabled.
+- Private authorization-table RLS is enabled without FORCE RLS; no anon/authenticated schema/table privileges were granted.
+- Health advisor clean; two informational unused-index notices remain; security advisor findings are documented in `docs/RELEASE_STATUS.md`.
+- Test Telegram functions remain undeployed; actual backup and isolated restore remain unverified.
+- CI run #186 for the RLS migration commit was still running at last observation.
+
+**Release verdict remains NOT READY.**
