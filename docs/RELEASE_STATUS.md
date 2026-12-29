@@ -80,3 +80,15 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - Supabase CLI machine-local state cleanup and corrected target interpretation are documented in [Test Edge Function and CLI target audit](phase1/test-edge-function-and-cli-target-audit-2026-12-29.md).
 
 **Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
+
+
+## 2026-12-29 Edge Function authorization hardening
+
+- Fixed repository `amfi-nav-sync` authorization to fail closed if `CRON_SECRET` is absent, require the dedicated cron bearer token, and reject service-role-key fallback. Added focused unit tests.
+- Fixed repository `send-push` so authenticated callers can only target their own push subscriptions; only service-role requests can choose a different target. Added focused unit tests.
+- Read-only Production inventory confirms deployed `amfi-nav-sync` v6 has `verify_jwt=false` and still runs the old permissive source. The repository fix is **not deployed to Production**; no Production functions or secrets were changed.
+- `send-push` is not deployed in either Test or Production at the time of inventory.
+- Evidence and exact follow-up: [Edge Function authorization follow-up](phase1/edge-function-authorization-follow-up-2026-12-29.md).
+- CI is still running for the final code changes; test/build/audit status must be confirmed against the final SHA before marking this work verified.
+
+**Phase 1 remains NOT COMPLETE.**
