@@ -25,24 +25,27 @@ Supabase Edge Function logs were queried for the last 24 hours and grouped by ro
 
 The current deployed-function inventory does not list `telegram-link`. The tracked `supabase/config.toml` names `amfi-nav-sync` and `telegram-webhook`, but this is not evidence that either is currently deployed in Expensa-Test. The 404 route should be traced to its caller before deciding whether a function is missing or the route is obsolete.
 
-## Critical CLI target safety finding
+## CLI target reconciliation and repository hygiene correction
 
-The tracked repository `supabase/config.toml` currently declares:
+The tracked `supabase/config.toml` contains `project_id = "mjtibponumrybuddbtph"`, which resembles the Production ref. However, current Supabase CLI documentation distinguishes the committed `config.toml` (local stack configuration) from the machine-local `.temp/` link state used to identify the linked remote project. The tracked `supabase/.temp/project-ref` and `linked-project.json` at audit time explicitly identified `regakrllhpzmoqcpkild` / `Expensa-Test`. Therefore, the earlier conclusion that the config line alone proved a bare CLI command would target Production was too strong and is corrected here.
 
-```toml
-project_id = "mjtibponumrybuddbtph"
-```
+The real repository hygiene issue was that Supabase CLI machine-local state was tracked in Git, contrary to current Supabase local-development guidance. The following safe repository-only cleanup was completed:
+- Added `supabase/.temp/` and `supabase/.branches/` to `.gitignore`.
+- Removed all nine tracked files under `supabase/.temp/` from GitHub. No remote Supabase project, schema, data, secrets, or local user's files were changed by these GitHub content commits.
+- A fresh checkout is now intentionally unlinked; remote operations must explicitly link/target the intended project. Do not run any remote migration/deploy command until the target is confirmed. For Test, explicitly use project ref `regakrllhpzmoqcpkild`; Production remains read-only.
 
-That ID is Expensa Production, not Expensa-Test (`regakrllhpzmoqcpkild`). Therefore, a bare Supabase CLI command that relies on this linked project configuration could target Production.
+## Telegram function deployment gap
 
-**Safety action:** Do not run bare `supabase db push`, `supabase migration up`, or `supabase functions deploy` from this checkout. Any future approved Test operation must explicitly target `regakrllhpzmoqcpkild` and verify the target immediately beforehand. Production remains read-only. The config file was not changed in this audit because it may be intentionally used for a deployment workflow and changing it without reviewing all deployment automation could create a different failure.
+The frontend source `src/store/LedgerContext.tsx` invokes both `telegram-link` (create link token and test message) and `telegram-disconnect`. Their source files exist in the repository, but the live Expensa-Test Edge Function inventory currently lists only `delete-account` v5. The two logged `telegram-link` HTTP 404 responses are therefore consistent with a missing Test deployment, not an obsolete caller. The repository also contains `telegram-webhook` and other Telegram functions, but their presence in Git is not evidence they are deployed.
+
+Deployment was not attempted because the connected Supabase tools do not expose a safe way to verify the required Telegram secret configuration, and the webhook requires a configured `TELEGRAM_WEBHOOK_SECRET` and `TELEGRAM_BOT_TOKEN`. Deploying only part of this flow would leave linking nonfunctional. No bot tokens or secret values were read or exposed.
 
 ## Required follow-up
 
-1. Trace the source caller of `/functions/v1/telegram-link`; verify whether it is stale or whether a function needs to be implemented/deployed to Test.
+1. Configure and deploy the complete Telegram function set to Test after confirming required secrets through a secure dashboard workflow; then test linking, webhook commands, disconnect, and bot delivery end-to-end.
 2. Run account deletion E2E only with a newly authorized disposable Test identity, verifying database cascade and Storage cleanup, then confirming the deleted user cannot authenticate.
 3. Exercise `delete-account` partial-failure and retry behavior in Test without touching primary accounts.
 4. Add an explicit Test project-ref guard to local operational scripts/CI before any database or Edge Function deployment.
 5. Verify `amfi-nav-sync` and `telegram-webhook` deployment state and expected auth mode against the app's actual invocation paths.
 
-**Result:** deployment-target safety risk documented; authenticated account-deletion and Telegram function E2E remain open. No Production changes were made.
+**Result:** tracked CLI state was removed from Git; CLI target assumptions were corrected; Telegram function deployment gap is confirmed. Authenticated account-deletion and Telegram E2E remain open. No Supabase project was changed.
