@@ -108,11 +108,25 @@ export async function uploadUserMedia(params: {
       .from(MEDIA_BUCKET)
       .createSignedUrl(path, 24 * 60 * 60);
     if (signErr || !signed?.signedUrl) {
-      const { error: cleanupError } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
-      if (cleanupError) {
-        console.error('Private media cleanup failed after signed URL creation failed.', cleanupError.message);
+      const signFailure = signErr?.message ?? 'Could not create a private image link.';
+      try {
+        const { error: cleanupError } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
+        if (cleanupError) {
+          console.error('Private media cleanup failed after signed URL creation failed.', cleanupError.message);
+          return {
+            error: `${signFailure}; uploaded image cleanup failed (${path}): ${cleanupError.message}`,
+            path,
+          };
+        }
+      } catch (cleanupError) {
+        const cleanupMessage = cleanupError instanceof Error ? cleanupError.message : 'unknown Storage error';
+        console.error('Private media cleanup failed after signed URL creation failed.', cleanupMessage);
+        return {
+          error: `${signFailure}; uploaded image cleanup failed (${path}): ${cleanupMessage}`,
+          path,
+        };
       }
-      return { error: signErr?.message ?? 'Could not create a private image link.' };
+      return { error: signFailure };
     }
     return { url: signed.signedUrl, path };
   } catch (err) {
@@ -124,12 +138,18 @@ export async function deleteUserMedia(urlOrPath?: string): Promise<void> {
   if (!supabase || !urlOrPath) return;
   const path = extractStoragePath(urlOrPath);
   if (!path) return;
+
   try {
     const { error } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
     if (error) {
       console.error('Private media cleanup failed.', error.message);
+      throw new Error(`Could not remove private media: ${error.message}`);
     }
   } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Could not remove private media:')) {
+      throw error;
+    }
     console.error('Private media cleanup failed.', error instanceof Error ? error.message : 'unknown error');
+    throw error;
   }
 }

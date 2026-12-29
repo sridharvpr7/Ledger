@@ -189,7 +189,9 @@ export function GoalsPage({
     });
 
     if (oldImageUrl && oldImageUrl !== nextImageUrl) {
-      void deleteUserMedia(oldImageUrl);
+      void deleteUserMedia(oldImageUrl).catch((error) => {
+        console.error('Old goal image cleanup failed.', error);
+      });
     }
 
     setSavingEdit(false);

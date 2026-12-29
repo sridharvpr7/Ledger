@@ -61,7 +61,26 @@ describe('removeAvatarForCurrentUser', () => {
     expect(result).toBe('removed');
     expect(updateProfile).toHaveBeenCalledWith({ avatarUrl: null });
     expect(deleteMedia).toHaveBeenCalledWith('https://storage.example/expensa-media/matching/avatar.jpg');
-    expect(calls).toEqual(['profile', 'media']);
+    expect(calls).toEqual(['media', 'profile']);
+  });
+
+  it('preserves the profile reference when Storage cleanup fails', async () => {
+    const updateProfile = vi.fn();
+    const deleteMedia = vi.fn().mockRejectedValue(new Error('Storage unavailable'));
+
+    await expect(removeAvatarForCurrentUser({
+      getAuthenticatedUser: vi.fn().mockResolvedValue({
+        data: { user: { id: 'matching-account' } },
+        error: null,
+      }),
+      profileUserId: 'matching-account',
+      avatarUrl: 'https://storage.example/expensa-media/matching/avatar.jpg',
+      updateProfile,
+      deleteMedia,
+    })).rejects.toThrow('Storage unavailable');
+
+    expect(deleteMedia).toHaveBeenCalledOnce();
+    expect(updateProfile).not.toHaveBeenCalled();
   });
 
   it('does nothing when the matching profile has no avatar', async () => {
@@ -84,3 +103,4 @@ describe('removeAvatarForCurrentUser', () => {
     expect(deleteMedia).not.toHaveBeenCalled();
   });
 });
+

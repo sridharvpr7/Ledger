@@ -106,11 +106,35 @@ describe('private media storage helpers', () => {
     expect(mockRemove).toHaveBeenCalledWith([expect.stringMatching(/^user-1\/goals\/goal-1-/)]);
   });
 
+  it('surfaces an orphaned upload path when cleanup fails after URL signing fails', async () => {
+    mockCreateSignedUrl.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'signing failed' },
+    });
+    mockRemove.mockResolvedValueOnce({ data: null, error: { message: 'cleanup denied' } });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const file = new File(['image'], 'goal.webp', { type: 'image/webp' });
+
+    const result = await uploadUserMedia({
+      userId: 'user-1',
+      folder: 'goals',
+      entityId: 'goal-1',
+      file,
+    });
+
+    expect(result.error).toContain('signing failed');
+    expect(result.error).toContain('uploaded image cleanup failed');
+    expect(result.error).toContain(result.path);
+    expect(result.path).toContain('user-1/goals/goal-1-');
+    expect(errorSpy).toHaveBeenCalledWith('Private media cleanup failed after signed URL creation failed.', 'cleanup denied');
+    errorSpy.mockRestore();
+  });
+
   it('reports a returned Storage error when deleting private media', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mockRemove.mockResolvedValueOnce({ data: null, error: { message: 'permission denied' } });
 
-    await deleteUserMedia('user-1/avatars/a.png');
+    await expect(deleteUserMedia('user-1/avatars/a.png')).rejects.toThrow('Could not remove private media: permission denied');
 
     expect(errorSpy).toHaveBeenCalledWith('Private media cleanup failed.', 'permission denied');
     errorSpy.mockRestore();
@@ -120,7 +144,7 @@ describe('private media storage helpers', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mockRemove.mockRejectedValueOnce(new Error('network unavailable'));
 
-    await deleteUserMedia('user-1/avatars/a.png');
+    await expect(deleteUserMedia('user-1/avatars/a.png')).rejects.toThrow('network unavailable');
 
     expect(errorSpy).toHaveBeenCalledWith('Private media cleanup failed.', 'network unavailable');
     errorSpy.mockRestore();
