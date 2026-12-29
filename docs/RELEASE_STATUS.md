@@ -144,3 +144,12 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - Production remains read-only; no Production functions, secrets, database, Auth, or Storage resources were changed.
 
 **Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
+
+## 2026-12-29 — Expensa-Test backup/restore preparation
+
+- Reviewed current Supabase backup guidance and CLI v3 `db dump` semantics. Free projects should export logical backups; default dumps exclude Supabase-managed schemas (including Auth and Storage) and do not include data/custom roles unless separately requested. Storage object bytes require a separate export.
+- Added `docs/phase1/test-backup-restore-runbook-2026-12-29.md` with Windows PowerShell secure-prompt handling, explicit Test target identity check, separate roles/schema/data dumps, encrypted off-repository storage, Storage object export, isolated restore procedure, and acceptance criteria.
+- Runbook explicitly stops if target identity is ambiguous or CLI flags differ, and prohibits restore into Production or source Test. No database URL/password was accessed, no dump was run, no restore was attempted, and no project was provisioned.
+- Official guidance: [Database Backups](https://supabase.com/docs/guides/platform/backups), [CLI db dump](https://supabase.com/docs/reference/cli/supabase-config), [Backup and Restore using the CLI](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore).
+
+**Backup/restore remains BLOCKED / NOT VERIFIED. Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
