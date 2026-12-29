@@ -80,3 +80,12 @@
 - This does not close backup/restore, Telegram deployment, Storage API E2E, authenticated browser E2E, or financial concurrency/retry gates.
 
 **Verdict remains NOT READY FOR PRODUCTION.**
+
+## 2026-12-29 continuation — private authorization-table RLS hardening
+
+- Test-only migration `20261229055754_enable_rls_private_authorization_tables` is applied and recorded in merged PR #28 (main commit `7b0348964f9d68213b3f822e363e4908136c61e8`).
+- Both private authorization tables now have RLS enabled, FORCE RLS disabled, and no client schema/table privileges. The privileged SECURITY DEFINER owner is postgres with BYPASSRLS and pinned search_path.
+- Backup/restore runbook updated to the current CLI v3 and documented `psql` restore workflow; actual dump/restore still unverified.
+- Production remains read-only.
+
+**Verdict remains NOT READY FOR PRODUCTION.**
