@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { isValidTelegramWebhookSecret } from './telegramWebhookAuthorization.ts';
 
 export const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -30,9 +31,8 @@ export async function sha256Hex(input: string): Promise<string> {
 
 export function verifyWebhookSecret(req: Request): boolean {
   const expected = Deno.env.get('TELEGRAM_WEBHOOK_SECRET');
-  if (!expected) return false;
   const actual = req.headers.get('x-telegram-bot-api-secret-token');
-  return Boolean(actual && actual === expected);
+  return isValidTelegramWebhookSecret(actual, expected);
 }
 
 export async function sendTelegramMessage(
