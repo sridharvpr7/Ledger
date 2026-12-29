@@ -12,7 +12,7 @@ This is a read-only reconciliation record for Expensa-Test (`regakrllhpzmoqcpkil
 
 ## Test migration-history drift
 
-- Current GitHub `main` contains 44 executable timestamped SQL migration files (two backup/incomplete SQL artifacts are excluded).
+- Current GitHub `main` contains 55 executable SQL migration files (two backup/incomplete SQL artifacts are excluded).
 - Expensa-Test migration history currently contains 45 applied records.
 - The extra Test history record is version `20261229082733`, name `phase1_integrity_nan_linked_delete_storage_session`.
 - No matching SQL file exists in the current GitHub `main` migration directory.
