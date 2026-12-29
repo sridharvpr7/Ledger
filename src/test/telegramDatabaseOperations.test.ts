@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanupTelegramDisconnect,
+  replaceUnusedTelegramLinkToken,
   unwrapTelegramDatabaseResult,
   type TelegramDatabaseResult,
 } from '../../supabase/functions/_shared/telegramDatabaseOperations';
@@ -25,6 +26,36 @@ describe('Telegram database operation handling', () => {
       data: null,
       error: {},
     })).toThrow('Telegram link-token invalidation failed: Unknown database error');
+  });
+
+  it('invalidates old link tokens before creating a replacement', async () => {
+    const order: string[] = [];
+    const operation = (name: string) => async (): Promise<TelegramDatabaseResult> => {
+      order.push(name);
+      return { data: null, error: null };
+    };
+
+    await replaceUnusedTelegramLinkToken({
+      invalidateUnusedTokens: operation('invalidate'),
+      createReplacementToken: operation('create'),
+    });
+    expect(order).toEqual(['invalidate', 'create']);
+  });
+
+  it('does not create a replacement token when invalidation fails', async () => {
+    let createAttempts = 0;
+    await expect(replaceUnusedTelegramLinkToken({
+      invalidateUnusedTokens: async () => ({
+        data: null,
+        error: { message: 'could not invalidate previous token' },
+      }),
+      createReplacementToken: async () => {
+        createAttempts += 1;
+        return { data: null, error: null };
+      },
+    })).rejects.toThrow('Telegram link-token invalidation failed: could not invalidate previous token');
+
+    expect(createAttempts).toBe(0);
   });
 
   it('runs disconnect cleanup sequentially in the required order', async () => {
