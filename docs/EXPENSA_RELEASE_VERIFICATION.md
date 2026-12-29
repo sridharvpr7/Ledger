@@ -64,3 +64,11 @@
 - No Production resources were modified.
 
 **Verdict remains NOT READY FOR PRODUCTION. Phase 1 is not complete.**
+
+## 2026-12-29 continuation — backup/restore readiness
+
+- A Test-only backup/restore procedure is documented, including Supabase CLI v3 target verification and the separate treatment required for Auth/Storage-managed content.
+- No dump or restore has been executed. The backup/restore acceptance checklist is therefore still open.
+- Production was not modified.
+
+**Verdict: NOT READY FOR PRODUCTION. Phase 1 is not complete.**
