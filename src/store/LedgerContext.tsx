@@ -495,8 +495,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         try {
           await flushOfflineQueue(user.id);
         } catch (err) {
-          showToast('Pending changes could not sync: ' + String(err), 'error');
+          if (active && generation === hydrationGeneration) {
+            showToast('Pending changes could not sync: ' + String(err), 'error');
+          }
         }
+        if (!active || generation !== hydrationGeneration) return;
         const remote = await fetchOrSeedUserDataset(
           user.id,
           user.email ?? '',
