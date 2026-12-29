@@ -96,6 +96,6 @@
 - Private authorization-table RLS is enabled without FORCE RLS; no anon/authenticated schema/table privileges were granted.
 - Health advisor clean; two informational unused-index notices remain; security advisor findings are documented in `docs/RELEASE_STATUS.md`.
 - Test Telegram functions remain undeployed; actual backup and isolated restore remain unverified.
-- CI run #186 for the RLS migration commit was still running at last observation.
+- CI run #186 (ID `52460572168`) completed successfully: npm ci, tests, build, high-severity npm audit, and secret scan passed.
 
 **Release verdict remains NOT READY.**
