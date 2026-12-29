@@ -25,6 +25,28 @@ describe('backup import/export security regressions', () => {
     expect(restored.profile.biometricEnabled).toBe(false);
   });
 
+  it('strips imported PIN hashes and disables local unlock factors from untrusted backups', () => {
+    const dataset = createBlankUserData({
+      pinHash: 'attacker-controlled-hash',
+      pinEnabled: true,
+      biometricEnabled: true,
+    });
+    const restored = parseLedgerBackupJSON(JSON.stringify({
+      app: 'LEDGER',
+      version: 1,
+      data: dataset,
+    }));
+
+    expect(restored.profile.pinHash).toBeUndefined();
+    expect(restored.profile.pinEnabled).toBe(false);
+    expect(restored.profile.biometricEnabled).toBe(false);
+  });
+
+  it('rejects null and array roots as malformed backup data', () => {
+    expect(() => parseLedgerBackupJSON('null')).toThrow('Invalid Ledger backup file format.');
+    expect(() => parseLedgerBackupJSON('[]')).toThrow('Invalid Ledger backup file format.');
+  });
+
   it('accepts a legacy bare dataset and supplies defaults for optional collections', () => {
     const { budgets, goals, assetsLiabilities, investments, subscriptions, bills, loans,
       notifications, reminders, pushSubscriptions, reminderDeliveryLogs, receiptScans,
