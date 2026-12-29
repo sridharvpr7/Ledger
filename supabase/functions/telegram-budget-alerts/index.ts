@@ -10,6 +10,37 @@ Deno.serve(async (req) => {
     return new Response('ok', { headers: corsHeaders });
   }
 
+  // The gateway validates the JWT (verify_jwt=true). This endpoint processes
+  // every linked user's budget alerts, so only trusted service-role callers
+  // may trigger it; an ordinary signed-in user must not be able to fan out alerts.
+  const bearer = req.headers.get('Authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!bearer) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  let tokenRole = '';
+  try {
+    const payload = bearer.split('.')[1];
+    if (!payload) throw new Error('Missing JWT payload');
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    tokenRole = String(JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))).role ?? '');
+  } catch {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (tokenRole !== 'service_role') {
+    return new Response(JSON.stringify({ error: 'Forbidden' }), {
+      status: 403,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
   try {
     const supabase = createAdminClient();
     const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
