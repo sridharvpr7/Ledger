@@ -84,7 +84,7 @@ BEGIN
 END
 $$;
 
-REVOKE INSERT, UPDATE, DELETE ON TABLE
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE
   public.amfi_sync_status,
   public.market_symbols,
   public.mutual_fund_nav_history,
