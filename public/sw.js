@@ -33,7 +33,8 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
-  if (!url.pathname.startsWith(APP_BASE_PATH)) return;\n  if (url.pathname.startsWith('/rest/') || url.pathname.startsWith('/auth/')) return;
+  if (!url.pathname.startsWith(APP_BASE_PATH)) return;
+  if (url.pathname.startsWith('/rest/') || url.pathname.startsWith('/auth/')) return;
 
   // Content-hashed build assets can be served immediately from the shell.
   if (url.pathname.startsWith(`${APP_BASE_PATH}assets/`) || url.pathname.startsWith(`${APP_BASE_PATH}brand/`)) {
