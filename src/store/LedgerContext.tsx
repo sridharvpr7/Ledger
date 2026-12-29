@@ -744,17 +744,20 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
       if (authData.user) {
         setSessionMode('supabase');
+        const userId = authData.user.id;
         try {
           const remote = await fetchOrSeedUserDataset(
-            authData.user.id,
+            userId,
             authData.user.email ?? email,
             (authData.user.user_metadata?.full_name as string) || 'User',
           );
-          setData(remote);
+          const { data: authState } = await supabase.auth.getUser();
+          if (authState.user?.id !== userId) return {};
+          setData((prev) => (prev.profile.id === userId ? remote : prev));
           setRoute(remote.profile.startupScreen || 'overview');
           if (remote.profile.pinEnabled) setIsLocked(true);
         } catch {
-          // fallback profile update
+          // The auth-state hydration handler owns recovery for the active session.
         }
         showToast('Welcome back to Ledger', 'success');
       }
@@ -789,20 +792,30 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
       if (authData.user) {
         setSessionMode('supabase');
+        const userId = authData.user.id;
         try {
           const remote = await fetchOrSeedUserDataset(
-            authData.user.id,
+            userId,
             email.trim(),
             fullName.trim(),
           );
-          setData(remote);
+          const { data: authState } = await supabase.auth.getUser();
+          if (authState.user?.id !== userId) return {};
+          setData((prev) => (prev.profile.id === userId ? remote : prev));
         } catch {
-          const blank = createBlankUserData({
-            id: authData.user.id,
-            fullName: fullName.trim(),
-            email: email.trim(),
-          });
-          setData(blank);
+          // Only create a local fallback for the account that is still authenticated.
+          try {
+            const { data: authState } = await supabase.auth.getUser();
+            if (authState.user?.id !== userId) return {};
+            const blank = createBlankUserData({
+              id: userId,
+              fullName: fullName.trim(),
+              email: email.trim(),
+            });
+            setData((prev) => (prev.profile.id === userId ? blank : prev));
+          } catch {
+            // A failed identity check must not authorize a fallback workspace.
+          }
         }
         showToast('Account created! Welcome to Ledger.', 'success');
       }

@@ -4,6 +4,8 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 const {
   mockGetSession,
   mockGetUser,
+  mockSignInWithPassword,
+  mockSignUp,
   mockOnAuthStateChange,
   mockDatasetFetch,
   mockFlushOfflineQueue,
@@ -13,6 +15,8 @@ const {
 } = vi.hoisted(() => ({
   mockGetSession: vi.fn(),
   mockGetUser: vi.fn(),
+  mockSignInWithPassword: vi.fn(),
+  mockSignUp: vi.fn(),
   mockOnAuthStateChange: vi.fn(),
   mockDatasetFetch: vi.fn(),
   mockFlushOfflineQueue: vi.fn().mockResolvedValue(0),
@@ -27,6 +31,8 @@ vi.mock('../lib/supabase', () => ({
     auth: {
       getSession: mockGetSession,
       getUser: mockGetUser,
+      signInWithPassword: mockSignInWithPassword,
+      signUp: mockSignUp,
       onAuthStateChange: mockOnAuthStateChange,
     },
     channel: vi.fn(() => {
@@ -67,13 +73,15 @@ function deferred<T>() {
 }
 
 function ProfileHarness() {
-  const { data, refreshFromCloud } = useLedger();
+  const { data, refreshFromCloud, signIn, signUp } = useLedger();
   const { authRestoring, toast } = useLedger();
   return <>
     <div data-testid="profile-id">{data.profile.id}</div>
     <div data-testid="auth-restoring">{String(authRestoring)}</div>
     <div data-testid="toast">{toast?.message ?? ''}</div>
     <button type="button" onClick={() => void refreshFromCloud()}>Refresh cloud</button>
+    <button type="button" onClick={() => void signIn('old@example.com', 'password123')}>Sign in old</button>
+    <button type="button" onClick={() => void signUp('Old User', 'old@example.com', 'password123')}>Sign up old</button>
   </>;
 }
 
@@ -85,6 +93,8 @@ describe('LedgerContext auth hydration race', () => {
     localStorage.clear();
     mockGetSession.mockReset();
     mockGetUser.mockReset();
+    mockSignInWithPassword.mockReset();
+    mockSignUp.mockReset();
     mockOnAuthStateChange.mockReset();
     mockDatasetFetch.mockReset();
     mockFlushOfflineQueue.mockReset();
@@ -586,4 +596,26 @@ describe('LedgerContext auth hydration race', () => {
     expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
   });
 
+  it('ignores a sign-in dataset fetch after the active account switches', async () => {
+    const staleFetch = deferred<ReturnType<typeof createBlankUserData>>();
+    let oldFetches = 0;
+    mockDatasetFetch.mockImplementation((userId: string, email: string) => {
+      if (userId === oldUser.id) {
+        oldFetches += 1;
+        return oldFetches === 1 ? Promise.resolve(createBlankUserData({ ...oldUser, email })) : staleFetch.promise;
+      }
+      if (userId === currentUser.id) return Promise.resolve(createBlankUserData({ ...currentUser, email }));
+      throw new Error('Unexpected user: ' + userId);
+    });
+    mockSignInWithPassword.mockResolvedValue({ data: { user: oldUser }, error: null });
+    render(<LedgerProvider><ProfileHarness /></LedgerProvider>);
+    await waitFor(() => expect(screen.getByTestId('profile-id')).toHaveTextContent(oldUser.id));
+    await act(async () => { screen.getByRole('button', { name: 'Sign in old' }).click(); });
+    await waitFor(() => expect(mockDatasetFetch).toHaveBeenCalledTimes(2));
+    mockCurrentUser.current = currentUser;
+    await act(async () => { mockAuthCallback.current?.('SIGNED_IN', { user: currentUser }); });
+    await waitFor(() => expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id));
+    await act(async () => { staleFetch.resolve(createBlankUserData(oldUser)); await staleFetch.promise; });
+    expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+  });
 });
