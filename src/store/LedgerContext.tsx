@@ -583,9 +583,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (sessionMode !== 'supabase' || !supabase || !data.profile.id) return;
     const userId = data.profile.id;
+    let active = true;
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
     const scheduleRefresh = () => {
+      if (!active) return;
       if (refreshTimer) clearTimeout(refreshTimer);
       refreshTimer = setTimeout(async () => {
         try {
@@ -594,7 +596,12 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             data.profile.email,
             data.profile.fullName,
           );
+          // The request may outlive this account's channel subscription.
+          if (!active) return;
           setData((prev) => {
+            // Also guard at commit time in case the workspace changed while
+            // React was processing the state update.
+            if (prev.profile.id !== userId) return prev;
             const merged = mergeCloudWithPendingOffline(remote, prev, loadOfflineQueue(userId));
             return {
               ...merged,
@@ -666,6 +673,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       .subscribe();
 
     return () => {
+      active = false;
       if (refreshTimer) clearTimeout(refreshTimer);
       void client.removeChannel(channel);
     };
