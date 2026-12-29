@@ -1,4 +1,4 @@
-export type AvatarRemovalResult = 'removed' | 'account-mismatch' | 'no-avatar';
+export type AvatarRemovalResult = 'removed' | 'account-mismatch' | 'no-avatar' | 'storage-error';
 
 type RemoveAvatarParams = {
   getAuthenticatedUser: () => Promise<{
@@ -8,7 +8,7 @@ type RemoveAvatarParams = {
   profileUserId: string;
   avatarUrl: string | null | undefined;
   updateProfile: (patch: { avatarUrl: null }) => void;
-  deleteMedia: (url: string) => Promise<void>;
+  deleteMedia: (url: string) => Promise<boolean>;
 };
 
 export async function removeAvatarForCurrentUser({
@@ -25,7 +25,9 @@ export async function removeAvatarForCurrentUser({
   }
   if (!avatarUrl) return 'no-avatar';
 
+  const deleted = await deleteMedia(avatarUrl);
+  if (!deleted) return 'storage-error';
+
   updateProfile({ avatarUrl: null });
-  await deleteMedia(avatarUrl);
   return 'removed';
 }
