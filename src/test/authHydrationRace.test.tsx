@@ -119,9 +119,12 @@ describe('LedgerContext auth hydration race', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
-      expect(screen.getByTestId('toast')).toHaveTextContent('Offline or sync unavailable');
     });
 
+    // Remote hydration may finish, but failed identity verification must prevent
+    // both remote and cached workspace data from being applied.
+    expect(mockDatasetFetch).toHaveBeenCalledWith(oldUser.id, oldUser.email, 'User');
+    expect(screen.getByTestId('toast')).toBeEmptyDOMElement();
     expect(screen.getByTestId('profile-id')).toHaveTextContent('local-user');
   });
 
