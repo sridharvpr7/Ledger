@@ -42,6 +42,7 @@ function queryFor(table: string) {
 describe('Supabase dataset hydration', () => {
   beforeEach(() => {
     failedTable.value = '';
+    mockFrom.mockClear();
     mockFrom.mockImplementation((table: string) => queryFor(table));
   });
 
@@ -94,4 +95,17 @@ describe('Supabase dataset hydration', () => {
     expect(dataset.subscriptions[0].color).toBe('#44D9AA');
     expect(dataset.subscriptions[1].color).toBe('#A791FF');
   });
+
+  it('deduplicates concurrent dataset hydration for the same user', async () => {
+    const first = fetchOrSeedUserDataset('user-concurrent', 'test@example.com', 'Test User');
+    const second = fetchOrSeedUserDataset('user-concurrent', 'test@example.com', 'Test User');
+
+    // Async callers may receive distinct wrapper promises, but only one
+    // underlying 24-table read fan-out should start for this user.
+    expect(mockFrom).toHaveBeenCalledTimes(24);
+
+    const [firstDataset, secondDataset] = await Promise.all([first, second]);
+    expect(secondDataset).toBe(firstDataset);
+  });
+
 });
