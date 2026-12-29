@@ -118,3 +118,8 @@
 - Seven Test profile POST HTTP 409 responses correlate with seven PostgreSQL foreign-key violations (`profiles_id_fkey`, SQLSTATE 23503), not duplicate-key errors. Stale/deleted Auth identity is plausible but not conclusively proven.
 - Diagnosis documented in `docs/phase1/test-profile-conflict-409-diagnosis-2026-12-29.md`; no Auth or database data changed.
 - PR #29 test rerun is pending after correcting an invalid Promise-identity assertion.
+
+## 2026-12-29 continuation — PR #29 verification
+
+- PR #29 hydration deduplication regression merged: `3cb7b8e07848d62c1ed497f870381720d78fe4e3`.
+- PR CI Run #214 passed all checks; main CI Run #215 also passed all checks, including secret scan.
