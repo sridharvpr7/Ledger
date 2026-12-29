@@ -39,7 +39,7 @@ The `send-push` function is not present in the current Test or Production deploy
 ## Verification status
 
 - Added `src/test/cronAuthorization.test.ts` and `src/test/pushAuthorization.test.ts`.
-- The GitHub CI workflow is running for the new source/test commits. Do not treat tests/build/audit as passed until the run for the final source SHA completes successfully.
+- GitHub Actions CI run #149 (run ID `52458970680`) for source SHA `146ecc0683e1ff6368bd014694bc5525a423a6dc` completed successfully: npm ci, npm test (including both new authorization test files), production build, high-severity npm audit, secret scan, and Supabase CLI state guard all passed.
 - Authenticated browser E2E, Telegram E2E, real Storage API E2E, financial concurrency/retry E2E, backup/restore, and Production-specific remediation remain release gates.
 
 **Result:** Two Edge Function authorization weaknesses were corrected in repository source with focused unit tests. No remote function deployment occurred. Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.
