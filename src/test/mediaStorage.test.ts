@@ -110,7 +110,7 @@ describe('private media storage helpers', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mockRemove.mockResolvedValueOnce({ data: null, error: { message: 'permission denied' } });
 
-    await deleteUserMedia('user-1/avatars/a.png');
+    await expect(deleteUserMedia('user-1/avatars/a.png')).rejects.toThrow('Could not remove private media: permission denied');
 
     expect(errorSpy).toHaveBeenCalledWith('Private media cleanup failed.', 'permission denied');
     errorSpy.mockRestore();
@@ -120,7 +120,7 @@ describe('private media storage helpers', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mockRemove.mockRejectedValueOnce(new Error('network unavailable'));
 
-    await deleteUserMedia('user-1/avatars/a.png');
+    await expect(deleteUserMedia('user-1/avatars/a.png')).rejects.toThrow('network unavailable');
 
     expect(errorSpy).toHaveBeenCalledWith('Private media cleanup failed.', 'network unavailable');
     errorSpy.mockRestore();
