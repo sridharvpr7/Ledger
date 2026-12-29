@@ -57,3 +57,13 @@ A follow-up read-only query on both projects confirmed:
 - No database or Storage writes were performed during these checks.
 
 The missing Production bucket and RPC/table contract are now confirmed blockers for deploying the current app against Production. Keep Production read-only until a backup plus isolated restore is verified and a reviewed migration plan is approved.
+
+## Authentication and Storage follow-up
+
+- Read-only Test catalog inspection confirms four `storage.objects` policies for `expensa-media`, all restricted to the `authenticated` role. SELECT, INSERT, UPDATE, and DELETE each require the first folder segment to equal `auth.uid()` and require `expensa_private.current_auth_user_exists()`. UPDATE applies the same condition in both USING and WITH CHECK.
+- Test SECURITY DEFINER entry points `apply_financial_payment` and `delete_saving_challenge` are not executable by anon, are executable by authenticated and service_role, and have pinned search_path including `expensa_private`. Their bodies check `auth.uid()` against the requested owner before any mutation. A non-owner negative-path SQL check was run with synthetic JWT claims and returned without error; this is not a substitute for two-real-user PostgREST E2E.
+- Client auth hydration already has generation guards and active-user rechecks to prevent stale account data from overwriting a newer session. The new sign-out fallback attempts local session removal when global revocation returns/throws an error, clears the in-memory workspace, and reports that server-side revocation could not be confirmed.
+- A regression test was added for offline sign-out fallback. An initial assertion incorrectly expected an empty ID, while the app's blank workspace intentionally uses the `local-user` ID; the assertion was corrected. CI must pass on the final head before this auth change is accepted.
+- Signed private media refresh is implemented through `PrivateMediaImage` and wired to Settings avatars, sidebar avatars, and goal image views. The initial image-refresh test suite passed (31 files / 211 tests) on commit `f061117ccfd6ef874a4c1338d8a21442bc47d062`; later auth changes had one test assertion failure, now corrected on the current PR head. Await the rerun before treating the combined PR as validated.
+
+No live database, Storage, Auth, or Production writes were performed during these follow-up checks.
