@@ -35,7 +35,7 @@ import type {
   WatchlistItem,
 } from '../features/investments/types/market';
 import { createBlankUserData, createDemoDataset } from '../data/defaultData';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { clearPersistedSupabaseSession, isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   fetchOrSeedUserDataset,
   flushOfflineQueue,
@@ -841,6 +841,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     let revokeWarning = false;
+    let localCleanupFailed = false;
     if (supabase) {
       try {
         const { error } = await supabase.auth.signOut();
@@ -853,8 +854,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           const { error } = await supabase.auth.signOut({ scope: 'local' });
           if (error) throw error;
         } catch {
-          // Clear the in-memory workspace below even if the SDK reports an
-          // unexpected local cleanup error; never keep showing private data.
+          // If the SDK cannot clear its local session, remove Supabase's
+          // documented default localStorage token as a last-resort fallback.
+          localCleanupFailed = !clearPersistedSupabaseSession();
         }
       }
     }
@@ -864,9 +866,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     setData(createBlankUserData());
     setAuthScreen('welcome');
     showToast(
-      revokeWarning
-        ? 'Signed out on this device. Server session revocation could not be confirmed.'
-        : 'Signed out',
+      localCleanupFailed
+        ? 'Workspace cleared, but the saved sign-in could not be removed. Close this app and clear its site data before sharing this device.'
+        : revokeWarning
+          ? 'Signed out on this device. Server session revocation could not be confirmed.'
+          : 'Signed out',
       revokeWarning ? 'error' : 'info',
     );
   }, [showToast]);
