@@ -54,7 +54,13 @@ The repository's current transaction-write path calls `apply_ledger_transaction`
 
 The catalog comparison found 25 public triggers in Test and 16 in Production. Test-only triggers include financial-payment write guards, paid-bill insert rejection, linked financial-record deletion protection, and linked payment transaction protection. These are integrity controls, not optional cosmetic drift.
 
-### 5. Edge Function deployment inventory differs
+### 5. Numeric integrity and foreign-key index drift
+
+- Production has zero check constraints with the `_not_nan` suffix; Test has 33 validated NaN-rejection checks. Production's existing ordinary range checks do not reliably reject PostgreSQL numeric `NaN`, so this is a financial-data integrity gap.
+- Production has 41 public foreign keys, of which 17 lack a matching leading-column index in the inspected catalog. Test has 48 public foreign keys and zero uncovered foreign keys.
+- These gaps should be addressed only through a reviewed, staged migration plan after backup/restore verification. Do not blindly apply Test-only constraint or index DDL to Production.
+
+### 6. Edge Function deployment inventory differs
 
 Observed active Production Edge Functions:
 - `amfi-nav-sync`, `telegram-budget-alerts`, `telegram-link`, `telegram-webhook`, `telegram-report`, `amfi-nav`, `telegram-receipt-confirm`, `telegram-disconnect`, `telegram-receipt-analyze`.
@@ -64,7 +70,7 @@ Observed active Test Edge Functions:
 
 Repository `main` also contains `delete-account`, `process-reminders`, and `send-push` function directories, among others. The live inventory therefore does not establish a complete, aligned deployment in either environment. Production does not currently list `delete-account`; Test does not list the Production Telegram/AMFI functions. Before any deployment, reconcile each function's source, secrets, schedules/webhooks, JWT setting, and runtime dependencies. Never blindly deploy or disable functions based only on directory names.
 
-### 6. RLS status
+### 7. RLS status
 
 All 31 Production public tables observed have RLS enabled. Test additionally has the two missing transaction-history tables with RLS enabled and owner-scoped policies. Existing Production policy names broadly match the shared-table baseline, but this inventory did not simulate authenticated cross-user access and does not prove policy behavior.
 
@@ -79,4 +85,4 @@ All 31 Production public tables observed have RLS enabled. Test additionally has
 
 ## Conclusion
 
-Production is **not demonstrated to be compatible with the current repository application**. The observed gaps include missing current RPCs, 46 missing public columns, two missing tables, and integrity-trigger drift. No Production changes are recommended until backup/restore and a staged migration/deployment plan are verified.
+Production is **not demonstrated to be compatible with the current repository application**. The observed gaps include missing current RPCs, 46 missing public columns, two missing tables, integrity-trigger drift, 33 absent NaN guards, and 17 uncovered foreign keys. No Production changes are recommended until backup/restore and a staged migration/deployment plan are verified.
