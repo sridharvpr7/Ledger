@@ -3,18 +3,27 @@ import { render, screen } from '@testing-library/react';
 import { TradingViewMarketChart } from '../components/market/TradingViewMarketChart';
 
 describe('TradingViewMarketChart', () => {
-  it.each([
-    ['BSE:SENSEX', 'SENSEX', 'BSE'],
-    ['NSE:NIFTY', 'NIFTY 50', 'NSE'],
-  ] as const)('renders %s in a hosted TradingView iframe', (symbol, title, exchange) => {
-    render(<TradingViewMarketChart symbol={symbol} title={title} exchange={exchange} />);
+  it('does not render an unsupported NSE iframe and links to the NIFTY chart', () => {
+    render(<TradingViewMarketChart symbol="NSE:NIFTY" title="NIFTY 50" exchange="NSE" />);
 
-    const frame = screen.getByTitle(`${title} ${exchange} TradingView market chart`) as HTMLIFrameElement;
+    expect(screen.queryByTitle('NIFTY 50 NSE TradingView market chart')).not.toBeInTheDocument();
+    expect(screen.getByText('TradingView\'s free embedded widgets do not currently list NSE as a supported exchange. Open NIFTY 50 directly on TradingView instead of showing an unavailable embedded chart.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open NIFTY 50 chart' })).toHaveAttribute(
+      'href',
+      'https://www.tradingview.com/chart/?symbol=NSE%3ANIFTY',
+    );
+    expect(screen.getByText('TradingView link')).toBeInTheDocument();
+  });
+
+  it('continues to render the supported BSE symbol in a hosted TradingView iframe', () => {
+    render(<TradingViewMarketChart symbol="BSE:SENSEX" title="SENSEX" exchange="BSE" />);
+
+    const frame = screen.getByTitle('SENSEX BSE TradingView market chart') as HTMLIFrameElement;
     const url = new URL(frame.src);
 
     expect(url.origin).toBe('https://www.tradingview.com');
     expect(url.pathname).toBe('/widgetembed/');
-    expect(url.searchParams.get('symbol')).toBe(symbol);
+    expect(url.searchParams.get('symbol')).toBe('BSE:SENSEX');
     expect(url.searchParams.get('interval')).toBe('D');
     expect(url.searchParams.get('timezone')).toBe('Asia/Kolkata');
     expect(url.searchParams.get('theme')).toBe('dark');
@@ -23,7 +32,7 @@ describe('TradingViewMarketChart', () => {
     expect(screen.getByText('Embedded chart')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open full chart on TradingView' })).toHaveAttribute(
       'href',
-      `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`,
+      'https://www.tradingview.com/chart/?symbol=BSE%3ASENSEX',
     );
   });
 });
