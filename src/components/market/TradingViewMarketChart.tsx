@@ -5,12 +5,11 @@ interface TradingViewMarketChartProps {
 }
 
 /**
- * TradingView's public widget market list currently includes BSE (EOD), but
- * does not list NSE. Only embed symbols from supported widget markets; never
- * leave a known-unavailable iframe in the dashboard.
+ * Embed the selected TradingView symbol in an isolated hosted chart iframe.
+ * TradingView controls instrument availability and whether quotes are real-time
+ * or delayed; this embed does not provide an independent market-data feed.
  */
 export function TradingViewMarketChart({ symbol, title, exchange }: TradingViewMarketChartProps) {
-  const isWidgetMarketSupported = exchange === 'BSE';
   const params = new URLSearchParams({
     symbol,
     interval: 'D',
@@ -41,33 +40,19 @@ export function TradingViewMarketChart({ symbol, title, exchange }: TradingViewM
         </div>
         <span className="text-[10px] rounded-md px-2 py-1"
           style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-          {isWidgetMarketSupported ? 'Embedded chart' : 'TradingView link'}
+          Embedded chart
         </span>
       </div>
-      {isWidgetMarketSupported ? (
-        <iframe
-          title={`${title} ${exchange} TradingView market chart`}
-          src={embedUrl}
-          className="block w-full rounded-lg"
-          style={{ height: 360, minHeight: 320, border: 0, background: 'var(--field)' }}
-          loading="lazy"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allow="clipboard-write; fullscreen"
-          allowFullScreen
-        />
-      ) : (
-        <div
-          className="flex flex-col items-start justify-center gap-2 rounded-lg px-4 py-8"
-          style={{ minHeight: 320, background: 'var(--field)' }}
-          role="status"
-        >
-          <p className="text-sm font-semibold">NSE chart embedding is not supported by TradingView widgets</p>
-          <p className="text-xs" style={{ color: 'var(--muted)' }}>
-            TradingView's published widget market list currently includes BSE, but not NSE.
-            Open the NIFTY 50 chart directly on TradingView instead.
-          </p>
-        </div>
-      )}
+      <iframe
+        title={`${title} ${exchange} TradingView market chart`}
+        src={embedUrl}
+        className="block w-full rounded-lg"
+        style={{ height: 360, minHeight: 320, border: 0, background: 'var(--field)' }}
+        loading="lazy"
+        referrerPolicy="strict-origin-when-cross-origin"
+        allow="clipboard-write; fullscreen"
+        allowFullScreen
+      />
       <div className="flex justify-end pt-2">
         <a
           href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`}
