@@ -42,22 +42,12 @@ begin
     v_clauses := '';
 
     if v_policy.qual is not null then
-      v_using := regexp_replace(
-        v_policy.qual,
-        'auth\.uid\(\)',
-        '(select auth.uid())',
-        'g'
-      );
+      v_using := replace(v_policy.qual, 'auth.uid()', '(select auth.uid())');
       v_clauses := v_clauses || format(' USING (%s)', v_using);
     end if;
 
     if v_policy.with_check is not null then
-      v_check := regexp_replace(
-        v_policy.with_check,
-        'auth\.uid\(\)',
-        '(select auth.uid())',
-        'g'
-      );
+      v_check := replace(v_policy.with_check, 'auth.uid()', '(select auth.uid())');
       v_clauses := v_clauses || format(' WITH CHECK (%s)', v_check);
     end if;
 
