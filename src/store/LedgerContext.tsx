@@ -840,15 +840,33 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    let revokeWarning = false;
     if (supabase) {
-      await supabase.auth.signOut();
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // A global sign-out can fail when offline. Still revoke this device's
+        // persisted session so a reload cannot silently restore the workspace.
+        revokeWarning = true;
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch {
+          // Clear the in-memory workspace below even if the SDK reports an
+          // unexpected local cleanup error; never keep showing private data.
+        }
+      }
     }
     localStorage.removeItem(STORAGE_KEY_SESSION);
     setIsLocked(false);
     setSessionMode('unauthenticated');
     setData(createBlankUserData());
     setAuthScreen('welcome');
-    showToast('Signed out', 'info');
+    showToast(
+      revokeWarning
+        ? 'Signed out on this device. Server session revocation could not be confirmed.'
+        : 'Signed out',
+      revokeWarning ? 'warning' : 'info',
+    );
   }, [showToast]);
 
   const unlockWithPin = useCallback(async (pin: string) => {
