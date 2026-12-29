@@ -19,7 +19,7 @@ function offlineShell() {
       const worker = await readFile(workerPath, 'utf8');
       await writeFile(workerPath, worker
         .replace('expensa-shell-v2', `expensa-shell-${version}`)
-        .replace("'/brand/expensa-logo.webp']", `'/brand/expensa-logo.webp', ...${JSON.stringify(assets.map(name => './' + name))}]`));
+        .replace("new URL('brand/expensa-logo.webp', APP_BASE_URL).href,", `new URL('brand/expensa-logo.webp', APP_BASE_URL).href, ...${JSON.stringify(assets.map(name => './' + name))},`));
     },
   };
 }
