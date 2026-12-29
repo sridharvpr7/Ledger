@@ -154,7 +154,7 @@ This addendum supersedes the earlier 42-entry Test migration count above. The ea
 - Compared the 14-digit source filename versions against Test's recorded migration versions: 43/43 exact matches, zero missing versions, zero extra versions, and zero duplicate versions on either side.
 - Two backup/incomplete files have non-`.sql` suffixes and are excluded from the executable migration set.
 - Migration execution order is determined by the timestamp version, not the human-readable numeric prefix. In particular, the `0026` Telegram restriction file has a later timestamp than `0031`; this is not a duplicate version.
-- The complete migration branch is still PR #19, open and draft. It has not been merged. GitHub Actions run #77 for its current head completed successfully. This does not authorize a merge or Production deployment.
+- The complete migration branch is still PR #19, open and draft. It has not been merged. GitHub Actions run #77 passed for the migration-code head before this documentation-only addendum; the addendum commit itself has not yet been validated by a new CI run. This does not authorize a merge or Production deployment.
 
 ### Additional Expensa-Test access-control verification
 
