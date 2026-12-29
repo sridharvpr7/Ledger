@@ -99,3 +99,9 @@
 - CI run #186 (ID `52460572168`) completed successfully: npm ci, tests, build, high-severity npm audit, and secret scan passed.
 
 **Release verdict remains NOT READY.**
+
+### Migration parity recheck — 2026-12-29
+
+- GitHub main contains 44 executable migration SQL files; Expensa-Test contains 44 applied migration versions.
+- Exact version comparison passed 44/44 with zero missing, extra, or duplicate versions.
+- No migration history repair was performed.
