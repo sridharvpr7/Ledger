@@ -180,7 +180,11 @@ export function SettingsPage() {
       }
 
       updateProfile({ avatarUrl: res.url });
-      if (oldUrl && oldUrl !== res.url) void deleteUserMedia(oldUrl);
+      if (oldUrl && oldUrl !== res.url) {
+        void deleteUserMedia(oldUrl).catch((error) => {
+          console.error('Old avatar cleanup failed.', error);
+        });
+      }
       setAvatarPreview(null);
       showToast('Profile picture updated', 'success');
     } catch (err) {
