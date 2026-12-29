@@ -80,7 +80,7 @@ No step above has been run against Production. The current Production schema mus
 
 ## PR #59 integration and CI status — latest head
 
-The current PR head is `a1dc23d66f7e636f009e75942c018920551abe80`. GitHub comparison against `main` reports the branch is **diverged: 69 commits ahead and 13 behind**, with merge base `6e0ec0e481f3beb355b0297cc42c729e8c2d0aaa`. The PR remains draft and GitHub reports it is not mergeable.
+At the time of this update, the current PR head is `396fb3e6324d75deca8452939d735685052be906`. GitHub comparison against `main` reports the branch is **diverged: 70 commits ahead and 13 behind**, with merge base `6e0ec0e481f3beb355b0297cc42c729e8c2d0aaa`. The PR remains draft and GitHub reports it is not mergeable.
 
 The merged changes after that merge base overlap the PR's files. In particular:
 - PR #47 overlaps `src/lib/supabaseRepo.ts`, `src/pages/SettingsPage.tsx`, and `src/store/LedgerContext.tsx`.
