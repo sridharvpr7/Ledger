@@ -1605,13 +1605,14 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (sessionMode === 'supabase') {
-        if (!supabase) {
+        const client = supabase;
+        if (!client) {
           showToast('Could not delete goal: cloud connection is unavailable.', 'error');
           return false;
         }
         const result = await deleteGoalAndCleanupMedia({
           deleteGoal: async () => {
-            const { data: deleted, error } = await supabase
+            const { data: deleted, error } = await client
               .from('goals')
               .delete()
               .eq('id', id)
@@ -1622,7 +1623,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             return Boolean(deleted?.id);
           },
           imageUrl: goal.imageUrl,
-          deleteMedia: deleteUserMedia,
+          deleteMedia: async (urlOrPath) =>
+            urlOrPath ? deleteUserMedia(urlOrPath) : true,
         });
         if (!result.deleted) {
           showToast('Could not delete goal. Your goal and image were kept; please retry.', 'error');
