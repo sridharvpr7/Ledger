@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { extractStoragePath, resolveUserMediaUrl } from '../../lib/mediaStorage';
 
 interface PrivateMediaImageProps {
@@ -17,8 +17,10 @@ export function PrivateMediaImage({ src, alt, className, style, fallback = null 
   const [currentSrc, setCurrentSrc] = useState(src);
   const [retried, setRetried] = useState(false);
   const [failed, setFailed] = useState(false);
+  const sourceRef = useRef(src);
 
   useEffect(() => {
+    sourceRef.current = src;
     setCurrentSrc(src);
     setRetried(false);
     setFailed(false);
@@ -39,10 +41,13 @@ export function PrivateMediaImage({ src, alt, className, style, fallback = null 
     setRetried(true);
     void resolveUserMediaUrl(path)
       .then((freshUrl) => {
+        if (sourceRef.current !== src) return;
         if (freshUrl && freshUrl !== currentSrc) setCurrentSrc(freshUrl);
         else setFailed(true);
       })
-      .catch(() => setFailed(true));
+      .catch(() => {
+        if (sourceRef.current === src) setFailed(true);
+      });
   };
 
   if (!src || failed || !currentSrc) return <>{fallback}</>;
