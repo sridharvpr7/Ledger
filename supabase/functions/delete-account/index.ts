@@ -7,6 +7,21 @@ function response(body: Record<string, unknown>, status: number) {
   return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
 }
 
+function getVerifiedSubject(token: string): string | null {
+  // verify_jwt=true makes the Supabase gateway verify the signature before this handler runs.
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '=')));
+    if (claims.iss !== `${Deno.env.get('SUPABASE_URL')}/auth/v1` || claims.role !== 'authenticated') return null;
+    if (typeof claims.sub !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claims.sub)) return null;
+    return claims.sub;
+  } catch {
+    return null;
+  }
+}
+
 async function collectUserFiles(
   admin: ReturnType<typeof createAdminClient>,
   prefix: string,
@@ -38,30 +53,38 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return response({ error: 'Method not allowed' }, 405);
 
   const authorization = req.headers.get('Authorization') ?? '';
-  const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
+  const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
   if (!token) return response({ error: 'Unauthorized' }, 401);
 
   try {
+    const userId = getVerifiedSubject(token);
+    if (!userId) return response({ error: 'Unauthorized' }, 401);
+
     const admin = createAdminClient();
-    const { data: userData, error: authError } = await admin.auth.getUser(token);
-    const user = userData.user;
-    if (authError || !user) return response({ error: 'Unauthorized' }, 401);
+    const { data: userData, error: userError } = await admin.auth.admin.getUserById(userId);
+    if (userError || !userData.user) {
+      console.warn('Account deletion rejected: verified user record not found', userError?.status ?? 'no-user');
+      return response({ error: 'Unauthorized' }, 401);
+    }
 
     const { data: bucket, error: bucketError } = await admin.storage.getBucket(MEDIA_BUCKET);
     if (bucketError && bucketError.statusCode !== '404') throw bucketError;
     if (bucket) {
-      const userFiles = await collectUserFiles(admin, user.id);
-      for (let start = 0; start < userFiles.length; start += 100) {
-        const { error } = await admin.storage.from(MEDIA_BUCKET).remove(userFiles.slice(start, start + 100));
+      const files = await collectUserFiles(admin, userId);
+      for (let start = 0; start < files.length; start += 100) {
+        const { error } = await admin.storage.from(MEDIA_BUCKET).remove(files.slice(start, start + 100));
         if (error) throw error;
       }
     }
 
-    const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
-    if (deleteError) throw deleteError;
+    const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
+    if (deleteError) {
+      console.error('Account deletion failed during Auth user removal', deleteError.message);
+      throw deleteError;
+    }
     return response({ deleted: true }, 200);
   } catch (error) {
-    console.error('Account deletion failed');
+    console.error('Account deletion failed', error instanceof Error ? error.message : 'unknown error');
     return response({ error: 'Account deletion failed. Please try again or contact support.' }, 500);
   }
 });

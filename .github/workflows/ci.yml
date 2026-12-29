@@ -18,6 +18,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Ensure the PR base commit is available to Gitleaks when scanning the PR range.
+      - name: Fetch base branch history for secret scan
+        run: git fetch origin main --no-tags
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
