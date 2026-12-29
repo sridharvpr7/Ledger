@@ -128,7 +128,7 @@ interface LedgerContextValue {
   deleteBudget: (id: string) => void;
 
   addGoal: (goal: Omit<Goal, 'id'>) => void;
-  updateGoal: (goal: Goal) => void;
+  updateGoal: (goal: Goal) => Promise<boolean>;
   addMoneyToGoal: (goalId: string, amount: number, walletId?: string, options?: { allowNegative?: boolean; note?: string }) => void;
   deleteGoal: (id: string) => void;
 
@@ -1447,21 +1447,21 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateGoal = useCallback(
-    (goal: Goal) => {
-      if (!goal.name.trim() || !Number.isFinite(goal.targetAmount) || goal.targetAmount <= 0) return;
+    async (goal: Goal): Promise<boolean> => {
+      if (!goal.name.trim() || !Number.isFinite(goal.targetAmount) || goal.targetAmount <= 0) return false;
       const clean: Goal = {
         ...goal,
         name: goal.name.trim(),
         description: goal.description?.trim() || undefined,
       };
-      setData((prev) => ({
-        ...prev,
-        goals: prev.goals.map((g) => (g.id === clean.id ? clean : g)),
-      }));
-      showToast('Goal updated', 'success');
-      if (sessionMode === 'supabase' && supabase) {
-        void runSupabaseSync(
-          supabase
+
+      if (sessionMode === 'supabase') {
+        if (!supabase) {
+          showToast('Could not save goal: cloud connection is unavailable.', 'error');
+          return false;
+        }
+        try {
+          const { data: saved, error } = await supabase
             .from('goals')
             .update({
               name: clean.name,
@@ -1473,10 +1473,25 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
               image_url: storageValueForMedia(clean.imageUrl) ?? null,
             })
             .eq('id', clean.id)
-            .eq('user_id', data.profile.id),
-          (msg) => showToast(`Sync error: ${msg}`, 'error'),
-        );
+            .eq('user_id', data.profile.id)
+            .select('id')
+            .maybeSingle();
+          if (error || !saved?.id) {
+            showToast(`Could not save goal: ${error?.message ?? 'goal was not found or could not be updated'}`, 'error');
+            return false;
+          }
+        } catch (err) {
+          showToast(`Could not save goal: ${err instanceof Error ? err.message : 'network error'}`, 'error');
+          return false;
+        }
       }
+
+      setData((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) => (g.id === clean.id ? clean : g)),
+      }));
+      showToast('Goal updated', 'success');
+      return true;
     },
     [data.profile.id, sessionMode, showToast],
   );
