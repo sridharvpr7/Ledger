@@ -537,4 +537,53 @@ describe('LedgerContext auth hydration race', () => {
     expect(screen.getByTestId('profile-id')).toHaveTextContent('local-user');
   });
 
+  it('ignores a reconnect refresh that resolves after an account switch', async () => {
+    const staleRefresh = deferred<ReturnType<typeof createBlankUserData>>();
+    let oldUserFetches = 0;
+    mockDatasetFetch.mockImplementation((userId: string, email: string) => {
+      if (userId === oldUser.id) {
+        oldUserFetches += 1;
+        return oldUserFetches === 1
+          ? Promise.resolve(createBlankUserData({ ...oldUser, email }))
+          : staleRefresh.promise;
+      }
+      if (userId === currentUser.id) {
+        return Promise.resolve(createBlankUserData({ ...currentUser, email }));
+      }
+      throw new Error(`Unexpected user refresh: ${userId}`);
+    });
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(oldUser.id);
+    });
+
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => {
+      expect(mockDatasetFetch).toHaveBeenCalledTimes(2);
+    });
+
+    mockCurrentUser.current = currentUser;
+    await act(async () => {
+      mockAuthCallback.current?.('SIGNED_IN', { user: currentUser });
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+    });
+
+    await act(async () => {
+      staleRefresh.resolve(createBlankUserData(oldUser));
+      await staleRefresh.promise;
+    });
+
+    expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+  });
+
 });
