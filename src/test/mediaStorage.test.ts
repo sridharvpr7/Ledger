@@ -106,6 +106,49 @@ describe('private media storage helpers', () => {
     expect(mockRemove).toHaveBeenCalledWith([expect.stringMatching(/^user-1\/goals\/goal-1-/)]);
   });
 
+  it('reports when an uploaded object cannot be cleaned up after signing fails', async () => {
+    mockCreateSignedUrl.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'signing failed' },
+    });
+    mockRemove.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'cleanup denied' },
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const result = await uploadUserMedia({
+      userId: 'user-1',
+      folder: 'goals',
+      entityId: 'goal-1',
+      file: new File(['image'], 'goal.webp', { type: 'image/webp' }),
+    });
+
+    expect(result.error).toBe('signing failed');
+    expect(result.cleanupError).toBe('cleanup denied');
+    expect(result.path).toMatch(/^user-1\\/goals\\/goal-1-/);
+    expect(errorSpy).toHaveBeenCalledWith(
+      'Private media cleanup failed after upload could not be finalized.',
+      'cleanup denied',
+    );
+    errorSpy.mockRestore();
+  });
+
+  it('attempts cleanup when signed URL creation throws after upload', async () => {
+    mockCreateSignedUrl.mockRejectedValueOnce(new Error('network unavailable'));
+
+    const result = await uploadUserMedia({
+      userId: 'user-1',
+      folder: 'avatars',
+      entityId: 'profile',
+      file: new File(['image'], 'avatar.png', { type: 'image/png' }),
+    });
+
+    expect(result.error).toBe('network unavailable');
+    expect(result.cleanupError).toBeUndefined();
+    expect(mockRemove).toHaveBeenCalledWith([expect.stringMatching(/^user-1\\/avatars\\/profile-/)]);
+  });
+
   it('reports a returned Storage error when deleting private media', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mockRemove.mockResolvedValueOnce({ data: null, error: { message: 'permission denied' } });
