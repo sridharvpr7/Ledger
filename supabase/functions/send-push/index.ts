@@ -9,6 +9,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import webpush from 'npm:web-push@3.6.7';
+import { resolvePushTargetUserId } from '../_shared/pushAuthorization.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -59,9 +60,11 @@ Deno.serve(async (req) => {
       if (!userError) authenticatedUserId = userRes.user?.id ?? null;
     }
 
-    const targetUserId = isServiceRoleRequest
-      ? payload.userId?.trim() || null
-      : authenticatedUserId;
+    const targetUserId = resolvePushTargetUserId({
+      isServiceRoleRequest,
+      authenticatedUserId,
+      requestedUserId: payload.userId,
+    });
 
     if (!targetUserId) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), {
