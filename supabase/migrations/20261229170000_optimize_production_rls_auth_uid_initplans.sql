@@ -1,7 +1,8 @@
 -- Production-specific RLS initplan optimization.
 -- Captured Production currently has 30 public policies using auth.uid().
--- This migration is deliberately guarded: it must fail closed if the target
--- schema has drifted, rather than silently applying to a different policy set.
+-- The ordered feature catch-up also introduces exactly two history-table policies
+-- (goal_transactions and loan_transactions), so 30 or that known 32-policy state
+-- is accepted. Any other inventory fails closed.
 -- It preserves each policy's table, name, command, roles, and ownership logic.
 
 begin;
@@ -23,10 +24,29 @@ begin
        or coalesce(with_check, '') like '%auth.uid()%'
      );
 
-  if v_count <> 30 then
+  if v_count not in (30, 32) then
     raise exception
-      'Expected exactly 30 Production auth.uid() policies; found %. Refusing schema-drifted RLS optimization.',
+      'Expected 30 Production auth.uid() policies, or 32 after goal/loan history catch-up; found %. Refusing schema-drifted RLS optimization.',
       v_count;
+  end if;
+
+  if v_count = 32 and (
+    (select count(*)
+       from pg_policies
+      where schemaname = 'public'
+        and (
+          (tablename = 'goal_transactions' and policyname = 'Users manage own goal_transactions')
+          or
+          (tablename = 'loan_transactions' and policyname = 'Users manage own loan_transactions')
+        )
+        and (
+          coalesce(qual, '') like '%auth.uid()%'
+          or coalesce(with_check, '') like '%auth.uid()%'
+        )
+    ) <> 2
+  ) then
+    raise exception
+      'The two expected goal/loan history policies are not present; refusing schema-drifted RLS optimization';
   end if;
 
   for v_policy in
