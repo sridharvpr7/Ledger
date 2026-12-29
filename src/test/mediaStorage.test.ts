@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockUpload, mockCreateSignedUrl, mockRemove, mockFrom } = vi.hoisted(() => ({
+const { mockUpload, mockCreateSignedUrl, mockRemove, mockFrom, mockGetUser } = vi.hoisted(() => ({
   mockUpload: vi.fn(),
   mockCreateSignedUrl: vi.fn(),
   mockRemove: vi.fn(),
   mockFrom: vi.fn(),
+  mockGetUser: vi.fn(),
 }));
 
 vi.mock('../lib/supabase', () => ({
   supabase: {
+    auth: { getUser: mockGetUser },
     storage: { from: mockFrom },
   },
 }));
@@ -28,6 +30,7 @@ import {
 describe('private media storage helpers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
     mockFrom.mockReturnValue({
       upload: mockUpload,
       createSignedUrl: mockCreateSignedUrl,
@@ -68,6 +71,36 @@ describe('private media storage helpers', () => {
     expect(mockFrom).toHaveBeenCalledWith(MEDIA_BUCKET);
     expect(mockCreateSignedUrl).toHaveBeenCalledWith('user-1/avatars/a.png', 24 * 60 * 60);
     expect(url).toContain('/object/sign/expensa-media/');
+  });
+
+  it('rejects an upload when the active authenticated user does not own the requested folder', async () => {
+    mockGetUser.mockResolvedValueOnce({
+      data: { user: { id: 'different-user' } },
+      error: null,
+    });
+    const result = await uploadUserMedia({
+      userId: 'user-1',
+      folder: 'goals',
+      entityId: 'goal-1',
+      file: new File(['image'], 'goal.png', { type: 'image/png' }),
+    });
+
+    expect(result.error).toMatch(/account is still switching/i);
+    expect(mockUpload).not.toHaveBeenCalled();
+    expect(mockCreateSignedUrl).not.toHaveBeenCalled();
+  });
+
+  it('rejects an upload when active-user verification fails', async () => {
+    mockGetUser.mockRejectedValueOnce(new Error('network unavailable'));
+    const result = await uploadUserMedia({
+      userId: 'user-1',
+      folder: 'avatars',
+      entityId: 'profile',
+      file: new File(['image'], 'avatar.png', { type: 'image/png' }),
+    });
+
+    expect(result.error).toMatch(/could not verify your signed-in account/i);
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 
   it('uploads to the user-owned folder and signs the uploaded object', async () => {
