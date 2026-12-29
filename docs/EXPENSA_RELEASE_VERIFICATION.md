@@ -41,3 +41,15 @@
   backup restoration and desktop/mobile end-to-end checks remain unverified.
 - Independent security assessment and release approval remain outstanding.
 - No deployment or live data changes were made.
+
+## 2026-12-29 Phase 1 continuation update
+
+- PR #27 (transaction and bill form native validation) merged successfully. Main commit: `4b06b575272d94f3c28af5e6be42fe9fa936ed35`.
+- Main GitHub Actions run #126 (`52457630042`) completed successfully. Dependency install, automated tests, production build, high-severity dependency audit, and repository secret scan all passed.
+- Expensa-Test is ACTIVE_HEALTHY and reports 43 applied migration records. The audited source inventory contains 43 executable SQL migrations.
+- Test database checks continue to show 33/33 public tables with RLS enabled. Existing financial constraint, ownership, and negative-path checks remain documented in the Phase 1 gap assessment.
+- Latest Test advisor findings remain: leaked-password protection disabled; two authenticated SECURITY DEFINER RPC warnings; one service-only RLS table with no policies; and two informational unused-index notices. No remediation that could alter Auth behavior or drop indexes was performed here.
+- Still open: live authenticated Storage API lifecycle/cross-user tests; financial concurrency, retry/idempotency and adversarial E2E; a real database dump and isolated restore drill; representative performance testing; and a Production-specific forward-only schema/security reconciliation plan.
+- Production remains read-only. No Production schema, data, Auth, Storage, or migration changes were performed.
+
+**Current verdict remains NOT READY FOR PRODUCTION. Phase 1 is not complete until the remaining evidence-based gates are closed.**
