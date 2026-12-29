@@ -1,4 +1,5 @@
 import { corsHeaders, createAdminClient } from '../_shared/telegram.ts';
+import { deleteAccountAndCleanupMedia } from '../_shared/accountDeletion.ts';
 
 const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
 const MEDIA_BUCKET = 'expensa-media';
@@ -70,36 +71,26 @@ Deno.serve(async (req) => {
     const { data: bucket, error: bucketError } = await admin.storage.getBucket(MEDIA_BUCKET);
     if (bucketError && bucketError.statusCode !== '404') throw bucketError;
 
-    // Enumerate first, but do not destroy media until Auth confirms deletion.
-    // Otherwise an Auth API failure could leave a live account with broken images.
-    const files = bucket ? await collectUserFiles(admin, userId) : [];
-
-    const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
-    if (deleteError) {
-      console.error('Account deletion failed during Auth user removal', deleteError.message);
-      throw deleteError;
-    }
-
-    // Auth deletion is now committed. Attempt every cleanup batch so a single
-    // failed batch does not prevent later objects from being removed.
-    let storageCleanupPending = false;
-    for (let start = 0; start < files.length; start += 100) {
-      try {
-        const { error } = await admin.storage.from(MEDIA_BUCKET).remove(files.slice(start, start + 100));
+    const result = await deleteAccountAndCleanupMedia({
+      listUserFiles: () => bucket ? collectUserFiles(admin, userId) : Promise.resolve([]),
+      deleteAuthUser: async () => {
+        const { error } = await admin.auth.admin.deleteUser(userId);
         if (error) {
-          storageCleanupPending = true;
-          console.error('Storage cleanup remains pending after account deletion', error.message);
+          console.error('Account deletion failed during Auth user removal', error.message);
+          throw error;
         }
-      } catch (cleanupError) {
-        storageCleanupPending = true;
-        console.error(
-          'Storage cleanup remains pending after account deletion',
-          cleanupError instanceof Error ? cleanupError.message : 'unknown error',
-        );
-      }
-    }
+      },
+      removeFiles: async (paths) => {
+        const { error } = await admin.storage.from(MEDIA_BUCKET).remove(paths);
+        if (error) {
+          console.error('Storage cleanup remains pending after account deletion', error.message);
+          throw error;
+        }
+      },
+      batchSize: 100,
+    });
 
-    return response({ deleted: true, storageCleanupPending }, 200);
+    return response(result, 200);
   } catch (error) {
     console.error('Account deletion failed', error instanceof Error ? error.message : 'unknown error');
     return response({ error: 'Account deletion failed. Please try again or contact support.' }, 500);
