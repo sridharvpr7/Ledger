@@ -109,11 +109,13 @@ describe('TrueData & Provider Architecture', () => {
 });
 
 describe('Settings Independence & Multi-User Isolation', () => {
-  it('defaults Mutual Funds ON and NSE/BSE OFF independently', () => {
+  it('defaults TradingView charts ON and market API OFF independently', () => {
     expect(DEFAULT_INVESTMENT_TRACKING_SETTINGS).toEqual({
       mutualFundsEnabled: true,
       nseEnabled: false,
       bseEnabled: false,
+      tradingViewEnabled: true,
+      marketApiEnabled: false,
     });
   });
 

@@ -58,6 +58,8 @@ export function SettingsPage() {
     mutualFundsEnabled: true,
     nseEnabled: false,
     bseEnabled: false,
+    tradingViewEnabled: true,
+    marketApiEnabled: false,
   };
   const marketMode = getConfiguredMarketDataMode();
   const marketProvider = getMarketDataProvider();
@@ -790,93 +792,61 @@ export function SettingsPage() {
         <section className="ledger-card p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2>Investments · Market tracking</h2>
+              <h2>Indian market charts</h2>
               <p className="text-[12px]" style={{ color: 'var(--muted)' }}>
-                Independent ON/OFF controls for AMFI mutual funds and NSE/BSE equities.
+                Choose how NSE and BSE market information is displayed on your dashboard.
               </p>
             </div>
-            <span
-              className="text-[11px] font-medium px-2.5 py-1 rounded-full shrink-0"
-              style={{
-                background: marketProvider.isConfigured ? 'var(--pos-soft)' : 'var(--field)',
-                color: marketProvider.isConfigured ? 'var(--pos)' : 'var(--muted)',
-              }}
-            >
-              {marketMode === 'delayed'
-                ? '15-minute delayed'
-                : marketMode === 'live'
-                  ? 'Live'
-                  : marketMode === 'eod'
-                    ? 'End of day'
-                    : 'Not configured'}
+            <span className="text-[11px] font-medium px-2.5 py-1 rounded-full shrink-0"
+              style={{ background: marketProvider.isConfigured ? 'var(--pos-soft)' : 'var(--field)', color: marketProvider.isConfigured ? 'var(--pos)' : 'var(--muted)' }}>
+              {marketMode === 'live' ? 'API live' : marketMode === 'delayed' ? 'API delayed' : marketMode === 'eod' ? 'API EOD' : 'API not configured'}
             </span>
           </div>
-
-          <label className="flex items-start justify-between gap-3 cursor-pointer">
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
             <div>
               <div className="text-[14px] font-medium">Mutual Fund Tracking</div>
               <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
-                Data source: Official AMFI NAV (works independently of stock exchanges)
+                Use official AMFI NAV data independently of NSE/BSE charts.
               </div>
             </div>
-            <input
-              type="checkbox"
-              aria-label="Mutual Fund Tracking"
+            <input type="checkbox" aria-label="Mutual Fund Tracking"
               checked={invTracking.mutualFundsEnabled}
-              onChange={(e) =>
-                updateInvestmentTrackingSettings({ mutualFundsEnabled: e.target.checked })
-              }
-              className="w-4 h-4 mt-1 accent-[#6447dc]"
-            />
+              onChange={(e) => updateInvestmentTrackingSettings({ mutualFundsEnabled: e.target.checked })}
+              className="w-4 h-4 accent-[#6447dc] shrink-0" />
           </label>
-
-          <label className="flex items-start justify-between gap-3 cursor-pointer">
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
             <div>
-              <div className="text-[14px] font-medium">NSE Stock Tracking</div>
+              <div className="text-[14px] font-medium">TradingView charts</div>
               <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
-                Data source: TrueData (only when authorized and configured)
+                Embed NIFTY 50 (NSE) and SENSEX (BSE) charts on the dashboard.
               </div>
             </div>
-            <input
-              type="checkbox"
-              aria-label="NSE Stock Tracking"
-              checked={invTracking.nseEnabled}
-              onChange={(e) =>
-                updateInvestmentTrackingSettings({ nseEnabled: e.target.checked })
-              }
-              className="w-4 h-4 mt-1 accent-[#6447dc]"
-            />
+            <input type="checkbox" role="switch" aria-label="TradingView charts"
+              checked={invTracking.tradingViewEnabled !== false}
+              onChange={(e) => updateInvestmentTrackingSettings({ tradingViewEnabled: e.target.checked })}
+              className="appearance-none w-11 h-6 rounded-full bg-[var(--field)] border border-[var(--edge)] cursor-pointer transition-colors checked:bg-[#6447dc] checked:border-[#6447dc] relative after:content-[''] after:absolute after:top-1 after:left-1 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform checked:after:translate-x-5 shrink-0" />
           </label>
-
-          <label className="flex items-start justify-between gap-3 cursor-pointer">
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
             <div>
-              <div className="text-[14px] font-medium">BSE Stock Tracking</div>
+              <div className="text-[14px] font-medium">Market data API</div>
               <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
-                Data source: TrueData (only when authorized and configured)
+                Use an authorized NSE/BSE API provider when credentials and redistribution rights are configured.
               </div>
             </div>
-            <input
-              type="checkbox"
-              aria-label="BSE Stock Tracking"
-              checked={invTracking.bseEnabled}
-              onChange={(e) =>
-                updateInvestmentTrackingSettings({ bseEnabled: e.target.checked })
-              }
-              className="w-4 h-4 mt-1 accent-[#6447dc]"
-            />
+            <input type="checkbox" role="switch" aria-label="Market data API"
+              checked={invTracking.marketApiEnabled === true}
+              onChange={(e) => updateInvestmentTrackingSettings({ marketApiEnabled: e.target.checked })}
+              className="appearance-none w-11 h-6 rounded-full bg-[var(--field)] border border-[var(--edge)] cursor-pointer transition-colors checked:bg-[#6447dc] checked:border-[#6447dc] relative after:content-[''] after:absolute after:top-1 after:left-1 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform checked:after:translate-x-5 shrink-0" />
           </label>
-
-          {(invTracking.nseEnabled || invTracking.bseEnabled) && !marketProvider.isConfigured && (
-            <div
-              className="rounded-xl p-3 text-[12px]"
-              style={{
-                background: 'var(--warn-soft)',
-                color: 'var(--warn)',
-              }}
-            >
-              Market data provider is not configured or licensed. Live/delayed NSE/BSE quotes will remain unavailable until TrueData API access and licensing are enabled on the backend.
+          {invTracking.marketApiEnabled && !marketProvider.isConfigured && (
+            <div className="rounded-xl p-3 text-[12px]"
+              style={{ background: 'var(--warn-soft)', color: 'var(--warn)' }}>
+              API preference is enabled, but no authorized provider is configured. No live prices will be requested or displayed until backend credentials and licensing approval are in place.
             </div>
           )}
+          <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
+            TradingView controls chart visibility only. Its embedded data availability and delay are determined by TradingView; this does not enable Expensa API access or guarantee real-time exchange prices.
+          </p>
         </section>
 
         <section className="ledger-card p-5 space-y-3">

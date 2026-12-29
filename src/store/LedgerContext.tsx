@@ -2842,32 +2842,38 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
   const updateInvestmentTrackingSettings = useCallback(
     (patch: Partial<InvestmentTrackingSettings>) => {
-      setData((prev) => {
-        const current: InvestmentTrackingSettings = prev.investmentTracking ?? {
-          mutualFundsEnabled: true,
-          nseEnabled: false,
-          bseEnabled: false,
-        };
-        const next = { ...current, ...patch };
-        if (sessionMode === 'supabase' && supabase) {
-          runSupabaseSync(
-            supabase.from('investment_tracking_settings').upsert(
-              {
-                user_id: data.profile.id,
-                mutual_funds_enabled: next.mutualFundsEnabled,
-                nse_enabled: next.nseEnabled,
-                bse_enabled: next.bseEnabled,
-                updated_at: new Date().toISOString(),
-              },
-              { onConflict: 'user_id' },
-            ),
-            (msg) => showToast(`Sync error: ${msg}`, 'error'),
-          );
-        }
-        return { ...prev, investmentTracking: next };
-      });
+      const current: InvestmentTrackingSettings = {
+        mutualFundsEnabled: data.investmentTracking?.mutualFundsEnabled ?? true,
+        nseEnabled: data.investmentTracking?.nseEnabled ?? false,
+        bseEnabled: data.investmentTracking?.bseEnabled ?? false,
+        tradingViewEnabled: data.investmentTracking?.tradingViewEnabled ?? true,
+        marketApiEnabled: data.investmentTracking?.marketApiEnabled ?? false,
+      };
+      const next = { ...current, ...patch };
+
+      // Keep persistence outside the state updater: React may invoke updater
+      // functions more than once in StrictMode, which must not duplicate writes.
+      setData((prev) => ({ ...prev, investmentTracking: next }));
+
+      if (sessionMode === 'supabase' && supabase) {
+        void runSupabaseSync(
+          supabase.from('investment_tracking_settings').upsert(
+            {
+              user_id: data.profile.id,
+              mutual_funds_enabled: next.mutualFundsEnabled,
+              nse_enabled: next.nseEnabled,
+              bse_enabled: next.bseEnabled,
+              tradingview_enabled: next.tradingViewEnabled ?? true,
+              market_api_enabled: next.marketApiEnabled ?? false,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'user_id' },
+          ),
+          (msg) => showToast(`Sync error: ${msg}`, 'error'),
+        );
+      }
     },
-    [data.profile.id, isOnline, sessionMode, showToast],
+    [data.investmentTracking, data.profile.id, sessionMode, showToast],
   );
 
   const addInvestmentTransaction = useCallback(
