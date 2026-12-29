@@ -812,7 +812,7 @@ export function SettingsPage() {
             <input type="checkbox" role="switch" aria-label="TradingView charts"
               checked={invTracking.tradingViewEnabled !== false}
               onChange={(e) => updateInvestmentTrackingSettings({ tradingViewEnabled: e.target.checked })}
-              className="w-4 h-4 accent-[#6447dc]" />
+              className="appearance-none w-11 h-6 rounded-full bg-[var(--field)] border border-[var(--edge)] cursor-pointer transition-colors checked:bg-[#6447dc] checked:border-[#6447dc] relative after:content-[''] after:absolute after:top-1 after:left-1 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform checked:after:translate-x-5 shrink-0" />
           </label>
           <label className="flex items-center justify-between gap-4 cursor-pointer">
             <div>
@@ -824,7 +824,7 @@ export function SettingsPage() {
             <input type="checkbox" role="switch" aria-label="Market data API"
               checked={invTracking.marketApiEnabled === true}
               onChange={(e) => updateInvestmentTrackingSettings({ marketApiEnabled: e.target.checked })}
-              className="w-4 h-4 accent-[#6447dc]" />
+              className="appearance-none w-11 h-6 rounded-full bg-[var(--field)] border border-[var(--edge)] cursor-pointer transition-colors checked:bg-[#6447dc] checked:border-[#6447dc] relative after:content-[''] after:absolute after:top-1 after:left-1 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform checked:after:translate-x-5 shrink-0" />
           </label>
           {invTracking.marketApiEnabled && !marketProvider.isConfigured && (
             <div className="rounded-xl p-3 text-[12px]"
