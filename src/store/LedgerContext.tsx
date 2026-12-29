@@ -521,11 +521,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         if ((await isCurrentSession()) && cached) {
           setData(cached);
           showToast('Offline — loaded cached workspace', 'info');
-        } else if (active) {
+        } else if (active && generation === hydrationGeneration) {
           showToast('Offline or sync unavailable', 'error');
         }
       } finally {
-        if (active) setAuthRestoring(false);
+        if (active && generation === hydrationGeneration) setAuthRestoring(false);
       }
     };
 
