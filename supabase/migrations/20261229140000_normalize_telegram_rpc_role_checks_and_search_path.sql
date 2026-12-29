@@ -35,12 +35,9 @@ BEGIN
      AND p.proname = ANY(v_expected_names)
      AND pg_get_functiondef(p.oid) LIKE '%auth.role()%';
 
-  IF v_legacy_count NOT IN (0, 6) THEN
-    RAISE EXCEPTION 'Expected either zero or six legacy auth.role() checks, found %; aborting', v_legacy_count;
-  END IF;
-
-  -- A zero count is the expected already-hardened Test state.
-  IF v_legacy_count = 6 THEN
+  -- Overloaded RPCs produce multiple pg_proc rows, and deployments may be
+  -- partially hardened. Rewrite every remaining legacy definition safely.
+  IF v_legacy_count > 0 THEN
     FOR r IN
       SELECT p.oid, p.oid::regprocedure AS signature
         FROM pg_proc p
