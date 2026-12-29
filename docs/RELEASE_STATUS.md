@@ -153,3 +153,11 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - Official guidance: [Database Backups](https://supabase.com/docs/guides/platform/backups), [CLI db dump](https://supabase.com/docs/reference/cli/supabase-config), [Backup and Restore using the CLI](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore).
 
 **Backup/restore remains BLOCKED / NOT VERIFIED. Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
+
+## 2026-12-29 — Test private authorization-table RLS review
+
+- Re-ran the full Test advisor set and an all-schema inventory. The inventory surfaces RLS disabled on `expensa_private.challenge_deletion_authorizations` and `expensa_private.financial_payment_authorizations`; Supabase emits a critical generic RLS-disabled advisory.
+- Follow-up read-only ACL checks confirmed neither `anon` nor `authenticated` has USAGE on `expensa_private`, nor SELECT/INSERT/UPDATE/DELETE on either table. ACL expansion showed only the `postgres` owner grants; both tables currently contain zero rows. The generic advisor's assumption of anon/authenticated access is not supported by the live ACL state.
+- Recorded evidence and the optional defense-in-depth SQL in `docs/phase1/test-private-authorization-table-rls-review-2026-12-29.md`. No SQL was executed. Do not FORCE RLS or add client policies without reviewing the SECURITY DEFINER function owner/execution path and testing the two privileged flows.
+- Other Test findings remain: leaked-password protection disabled; two intentional authenticated SECURITY DEFINER RPC notices; service-only `telegram_processed_updates` with RLS/no policies; two unused-index notices. No setting, policy, ACL, index, or data was changed.
+- Test still deploys only `delete-account` v5. Telegram functions are not deployed. Production was not accessed or changed.
