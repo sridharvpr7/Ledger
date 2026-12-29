@@ -122,6 +122,32 @@ describe('LedgerContext auth hydration race', () => {
     expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
   });
 
+  it('allows the initial session snapshot event without suppressing initial hydration', async () => {
+    const initialSession = deferred<{ data: { session: { user: typeof oldUser } } }>();
+    mockGetSession.mockReturnValue(initialSession.promise);
+    mockDatasetFetch.mockImplementation(async (userId: string, email: string) => {
+      if (userId !== oldUser.id) throw new Error(`Unexpected user hydration: ${userId}`);
+      return createBlankUserData({ ...oldUser, email });
+    });
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await act(async () => {
+      mockAuthCallback.current?.('INITIAL_SESSION', { user: oldUser });
+      initialSession.resolve({ data: { session: { user: oldUser } } });
+      await initialSession.promise;
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(oldUser.id);
+    });
+    expect(mockDatasetFetch).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores an initial session snapshot that resolves after a newer auth event', async () => {
     const initialSession = deferred<{ data: { session: { user: typeof oldUser } } }>();
     mockGetSession.mockReturnValue(initialSession.promise);
