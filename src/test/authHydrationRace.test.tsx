@@ -139,7 +139,7 @@ describe('LedgerContext auth hydration race', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('profile-id')).toHaveTextContent('');
+      expect(screen.getByTestId('profile-id')).toHaveTextContent('local-user');
       expect(screen.getByTestId('toast')).toHaveTextContent(
         'Signed out on this device. Server session revocation could not be confirmed.',
       );
