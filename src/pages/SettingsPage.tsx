@@ -258,11 +258,13 @@ export function SettingsPage() {
         <SyncRecoveryPanel />
         <section className="ledger-card p-5 space-y-4">
           <input
+            id="avatar-upload-input"
             ref={avatarInputRef}
             type="file"
             accept="image/jpeg,image/jpg,image/png,image/webp"
-            className="hidden"
+            className="sr-only"
             aria-label="Upload profile picture"
+            tabIndex={-1}
             onChange={(e) => void handleSelectAvatar(e)}
           />
           <div className="flex items-center gap-3.5 pb-3 border-b" style={{ borderColor: 'var(--edge)' }}>
@@ -307,6 +309,7 @@ export function SettingsPage() {
                 </span>
                 <button
                   type="button"
+                  aria-controls="avatar-upload-input"
                   disabled={avatarBusy}
                   onClick={() => avatarInputRef.current?.click()}
                   className="ledger-btn-secondary min-h-[30px] text-[11.5px] px-2.5 gap-1"
