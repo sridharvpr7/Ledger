@@ -120,16 +120,23 @@ export async function uploadUserMedia(params: {
   }
 }
 
-export async function deleteUserMedia(urlOrPath?: string): Promise<void> {
-  if (!supabase || !urlOrPath) return;
+export async function deleteUserMedia(urlOrPath?: string): Promise<boolean> {
+  if (!urlOrPath) return true;
   const path = extractStoragePath(urlOrPath);
-  if (!path) return;
+  if (!path) return true;
+  if (!supabase) {
+    console.error('Private media cleanup failed.', 'Supabase is not configured.');
+    return false;
+  }
   try {
     const { error } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
     if (error) {
       console.error('Private media cleanup failed.', error.message);
+      return false;
     }
+    return true;
   } catch (error) {
     console.error('Private media cleanup failed.', error instanceof Error ? error.message : 'unknown error');
+    return false;
   }
 }
