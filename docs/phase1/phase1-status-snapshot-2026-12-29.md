@@ -12,14 +12,16 @@ This is a point-in-time status snapshot for repository `sridharvpr7/Ledger`, Exp
 ## Repository and CI
 
 - PR #32, Telegram database error handling and disconnect retry safety, is merged.
-- Main commit: `c6608bdb72193982f50c0cc0f0dc9c6f2e452594`.
-- Main CI run #230 (ID `52462613485`) completed successfully:
+- PRs #33–#40 are also merged; PR #40 adds PostgreSQL financial concurrency/retry checks to CI and fixes the migration-path, libpq discovery, and temporary socket-directory issues in the harness.
+- Main commit at this snapshot: `a393b008cc2172a5f5a4d20036be7784bcf149aa`.
+- Main CI run #249 (ID `52473360418`) completed successfully on that exact commit:
   - `npm ci`
   - `npm test`
   - `npm run build`
   - `npm audit --audit-level=high`
   - Repository secret scan
   - Supabase CLI machine-state guard
+  - Financial PostgreSQL concurrency/retry checks
 - GitHub open pull request search returned zero.
 - GitHub open issue search returned zero.
 
