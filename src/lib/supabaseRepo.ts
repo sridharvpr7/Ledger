@@ -722,8 +722,12 @@ export function syncWalletBalance(userId: string, walletId: string, balance: num
   );
 }
 
-export function syncProfilePatch(userId: string, patch: Partial<Profile>, onError: (msg: string) => void) {
-  if (!supabase) return;
+export async function syncProfilePatch(
+  userId: string,
+  patch: Partial<Profile>,
+  onError: (msg: string) => void,
+): Promise<boolean> {
+  if (!supabase) return false;
   const row: Record<string, unknown> = {};
   if (patch.fullName !== undefined) row.full_name = patch.fullName;
   if (patch.accountLabel !== undefined) row.account_label = patch.accountLabel;
@@ -745,7 +749,17 @@ export function syncProfilePatch(userId: string, patch: Partial<Profile>, onErro
   if (patch.pinEnabled !== undefined) row.pin_enabled = patch.pinEnabled;
   if (patch.pinHash !== undefined) row.pin_hash = patch.pinHash ?? null;
   if (patch.biometricEnabled !== undefined) row.biometric_enabled = patch.biometricEnabled;
-  if (Object.keys(row).length === 0) return;
+  if (Object.keys(row).length === 0) return true;
 
-  void runSupabaseSync(supabase.from('profiles').update(row).eq('id', userId), onError);
+  try {
+    const { error } = await supabase.from('profiles').update(row).eq('id', userId);
+    if (error) {
+      onError(error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    onError(err instanceof Error ? err.message : 'Network error');
+    return false;
+  }
 }
