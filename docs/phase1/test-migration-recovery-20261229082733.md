@@ -101,3 +101,27 @@ attempt to restore those files. Do not use a real account for destructive E2E.
    explicitly established.
 3. Preserve Production as read-only until a verified backup and isolated
    restore drill are available.
+
+
+## Follow-up code hardening — 2026-12-29
+
+A separate review found that avatar upload checked the active Supabase user in
+the Settings UI, but goal-image upload relied only on the profile ID passed by
+the caller. RLS would reject a cross-user object path, but the shared upload
+helper itself did not enforce that the requested owner matched the current
+authenticated identity.
+
+The PR branch now checks `supabase.auth.getUser()` inside
+`uploadUserMedia()` before attempting any Storage write. It rejects a
+missing/mismatched identity and auth lookup failures without calling Storage.
+This centralizes the ownership precondition for both avatar and goal uploads.
+
+Regression tests now cover:
+- active user differs from the requested folder owner: no upload/sign request;
+- active-user lookup throws: no upload;
+- matching active user: existing upload and signed-URL flow continues.
+
+This is a client-side safety/UX guard in addition to the authoritative
+Storage RLS policies; it does not replace server-side ownership enforcement.
+GitHub Actions for the updated head is still running, so the new code is not
+yet CI-verified. No Test or Production Storage object was changed by this fix.
