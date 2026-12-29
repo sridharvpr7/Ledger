@@ -76,3 +76,17 @@ Production remains untouched. The current inventory establishes material differe
 6. **Post-deploy verification:** re-run schema/RPC/grant/RLS/Storage/advisor inventories and confirm existing Production records remain unchanged except for explicitly intended writes.
 
 No step above has been run against Production. The current Production schema must not be changed until the recovery and isolated-restore gates pass.
+
+
+## PR #59 integration and CI status — latest head
+
+The current PR head is `a1dc23d66f7e636f009e75942c018920551abe80`. GitHub comparison against `main` reports the branch is **diverged: 69 commits ahead and 13 behind**, with merge base `6e0ec0e481f3beb355b0297cc42c729e8c2d0aaa`. The PR remains draft and GitHub reports it is not mergeable.
+
+The merged changes after that merge base overlap the PR's files. In particular:
+- PR #47 overlaps `src/lib/supabaseRepo.ts`, `src/pages/SettingsPage.tsx`, and `src/store/LedgerContext.tsx`.
+- PR #50 overlaps `src/test/authHydrationRace.test.tsx`.
+- PR #56 overlaps `src/lib/avatarRemoval.ts`, `src/lib/mediaStorage.ts`, `src/pages/GoalsPage.tsx`, `src/pages/SettingsPage.tsx`, `src/test/avatarRemoval.test.ts`, and `src/test/mediaStorage.test.ts`.
+
+These are functional overlaps, not safe candidates for force-push or blind file replacement. A proper three-way integration must preserve the already-merged PR #47/#50/#56 fixes while retaining the new PR #59 behavior. No force update or merge was attempted.
+
+The CI workflow is configured for all pull-request events. However, GitHub returned no workflow runs for the latest head for either the `pull_request` or `push` event, and the commit's combined status has no checks. CI is therefore **not verified**. Do not merge or deploy until a run is visible and all required jobs pass.
