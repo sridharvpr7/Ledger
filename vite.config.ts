@@ -19,12 +19,15 @@ function offlineShell() {
       const worker = await readFile(workerPath, 'utf8');
       await writeFile(workerPath, worker
         .replace('expensa-shell-v2', `expensa-shell-${version}`)
-        .replace("'/brand/expensa-logo.webp']", `'/brand/expensa-logo.webp', ...${JSON.stringify(assets.map(name => '/' + name))}]`));
+        .replace("'/brand/expensa-logo.webp']", `'/brand/expensa-logo.webp', ...${JSON.stringify(assets.map(name => './' + name))}]`));
     },
   };
 }
 
 export default defineConfig({
+  // GitHub Pages serves this project below /Ledger/; Render and local builds stay at /.
+  base: process.env.VITE_BASE_PATH || '/',
+
   plugins: [react(), tailwindcss(), offlineShell()],
 
   // Keep frequently changing application code separate from shared libraries.
