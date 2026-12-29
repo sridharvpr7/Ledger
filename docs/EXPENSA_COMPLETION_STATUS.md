@@ -155,3 +155,11 @@ Earlier sections above preserve the original project baseline and should not be 
 - Confirmed 44 executable SQL migration files on GitHub main and 44 applied migration records on Expensa-Test.
 - Exact timestamp-version comparison: 44/44 match; zero missing, extra, or duplicate versions. The two backup/incomplete non-SQL files are excluded from the executable set.
 - No migration history repair was needed.
+
+## 2026-12-29 continuation — Production security remediation prepared, not applied
+
+- Read-only review confirmed the Production transfer RPC is SECURITY DEFINER with mutable search_path and EXECUTE granted to PUBLIC/anon/authenticated/service_role; its body does enforce `auth.uid()` and caller-owned wallet scope.
+- Production `handle_updated_at()` has no pinned search_path and is used by 16 triggers.
+- Six Telegram SECURITY DEFINER functions remain pinned and service_role-only.
+- Prepared a minimal, precondition-checked Production-only SQL draft outside the normal migration directory. It revokes PUBLIC/anon transfer access while preserving authenticated/service_role, and pins both affected search_paths.
+- **No Production changes were applied.** The SQL draft is not deployment evidence and still requires explicit Production-change approval plus post-change functional verification.
