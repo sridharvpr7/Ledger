@@ -161,3 +161,15 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - Recorded evidence and the optional defense-in-depth SQL in `docs/phase1/test-private-authorization-table-rls-review-2026-12-29.md`. No SQL was executed. Do not FORCE RLS or add client policies without reviewing the SECURITY DEFINER function owner/execution path and testing the two privileged flows.
 - Other Test findings remain: leaked-password protection disabled; two intentional authenticated SECURITY DEFINER RPC notices; service-only `telegram_processed_updates` with RLS/no policies; two unused-index notices. No setting, policy, ACL, index, or data was changed.
 - Test still deploys only `delete-account` v5. Telegram functions are not deployed. Production was not accessed or changed.
+
+## 2026-12-29 — Test private authorization-table RLS hardening applied
+
+- Applied Test-only migration `20261229055754_enable_rls_private_authorization_tables` to Expensa-Test (`regakrllhpzmoqcpkild`) for `expensa_private.challenge_deletion_authorizations` and `expensa_private.financial_payment_authorizations`.
+- Verified both now have RLS enabled and FORCE RLS disabled. Neither anon nor authenticated has schema USAGE or table CRUD privileges. No client policies were added. Both tables were empty before the change.
+- Verified the two SECURITY DEFINER functions are owned by `postgres` with BYPASSRLS and pinned search_path; anon EXECUTE remains false. This preserves the privileged function execution model without exposing these internal tables to client roles.
+- Migration source merged through [PR #28](https://github.com/sridharvpr7/Ledger/pull/28), main commit `7b0348964f9d68213b3f822e363e4908136c61e8`. CI run #186 was queued at the time of this update; do not claim it passed until completion is checked.
+- Updated the backup runbook against Supabase CLI v3 and the current official manual restore procedure: explicit `--remote=<URL>`, separate roles/schema/data plus migration-history dumps, and `psql` restore (there is no `supabase db restore` command). Actual backup/restore remains unperformed.
+- Test security advisor now has informational RLS-enabled/no-policy findings for the two private authorization tables and the intentionally private Telegram processed-updates table. Remaining warnings include leaked-password protection disabled and two authenticated SECURITY DEFINER RPC notices.
+- Production remains read-only. No Production changes.
+
+**Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
