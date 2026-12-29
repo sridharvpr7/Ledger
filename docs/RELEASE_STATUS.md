@@ -182,5 +182,5 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - Test performance advisor reports two informational unused-index notices; no indexes removed. Health advisor returned no findings.
 - Security advisor now reports three RLS-enabled/no-policy informational notices (the two private internal tables plus service-only `telegram_processed_updates`), two authenticated SECURITY DEFINER warnings, and leaked-password protection disabled.
 - Test Edge Functions remain limited to `delete-account` v5; Telegram functions are still not deployed.
-- GitHub CI run #186 for the RLS migration commit was still in progress at last check. No pass is claimed here.
+- GitHub Actions CI run #186 (ID `52460572168`) for the RLS migration commit completed successfully: npm ci, npm test, npm run build, high-severity npm audit, and secret scan all passed. Run: https://github.com/sridharvpr7/Ledger/actions/runs/52460572168.
 - Production remains read-only.
