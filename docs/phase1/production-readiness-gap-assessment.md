@@ -200,3 +200,12 @@ The Test migration that replaces Telegram `auth.role()` checks has a hard precon
 - Representative production-like data and query-plan/performance verification.
 - Production-specific, forward-only migration reconciliation and reviewed rollback/restore plan. No Production changes are authorized.
 - Final PR review and explicit user merge approval. PR #19 remains draft and unmerged.
+
+
+### 2026-12-29 Test Storage policy inspection
+
+- Confirmed the Test `expensa-media` bucket is private, has a 5,242,880-byte (5 MiB) upload limit, and allows only JPEG/JPG/PNG/WebP.
+- Confirmed four `authenticated` Storage policies: SELECT, INSERT, UPDATE, and DELETE are scoped to the first folder matching `auth.uid()`; INSERT uses the same owner-folder check.
+- A read-only inventory found one object in the bucket whose `owner_id` no longer matches any current `auth.users` row. Its object path is under that absent UUID's `avatars` folder. This is an orphaned Storage object candidate, not evidence of a cross-user policy leak. It was not deleted or modified.
+- Authenticated-role SQL visibility probes for two current Test identities each returned zero visible objects. Because the only existing object belongs to a deleted/nonexistent auth identity, these probes do not prove positive owner-read or owner-write behavior, nor do they replace Storage API tests.
+- Follow-up required: establish the intended retention/cleanup behavior for Storage objects after account deletion; safely remove the orphan only through the Storage API after confirming it is the disposable account's object; then create controlled media under two active Test accounts and verify owner access and cross-user denial through the real Storage API.
