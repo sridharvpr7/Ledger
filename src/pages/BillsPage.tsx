@@ -290,9 +290,9 @@ export function BillsPage({
           if (updateBill(editing)) setEditing(null);
           else setEditError('Enter a valid name and amount.');
         }}>
-          <label className="block text-[12px]">Bill name<input className="ledger-field" value={editing.name}
+          <label className="block text-[12px]">Bill name<input className="ledger-field" type="text" required value={editing.name}
             onChange={e => setEditing({ ...editing, name: e.target.value })} /></label>
-          <label className="block text-[12px]">Amount<input className="ledger-field" type="number" step="0.01" min="0.01"
+          <label className="block text-[12px]">Amount<input className="ledger-field" type="number" step="0.01" min="0.01" required
             value={editing.amount} onChange={e => setEditing({ ...editing, amount: Number(e.target.value) })} /></label>
           <label className="block text-[12px]">Due date<input className="ledger-field" type="date" required
             value={editing.dueDate} onChange={e => setEditing({ ...editing, dueDate: e.target.value })} /></label>
@@ -308,6 +308,7 @@ export function BillsPage({
             </label>
             <input
               type="text"
+              required
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Water bill"
@@ -322,6 +323,8 @@ export function BillsPage({
               <input
                 type="number"
                 step="0.01"
+                min="0.01"
+                required
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 className="ledger-field"
@@ -333,6 +336,7 @@ export function BillsPage({
               </label>
               <input
                 type="date"
+                required
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
                 className="ledger-field"
@@ -344,6 +348,7 @@ export function BillsPage({
               Pay from wallet
             </label>
             <select
+              required
               value={walletId}
               onChange={(e) => setWalletId(e.target.value)}
               className="ledger-field"
