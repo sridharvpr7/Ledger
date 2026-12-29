@@ -127,7 +127,7 @@ interface LedgerContextValue {
   updateBudget: (budget: Budget) => void;
   deleteBudget: (id: string) => void;
 
-  addGoal: (goal: Omit<Goal, 'id'>) => void;
+  addGoal: (goal: Omit<Goal, 'id'>) => boolean;
   updateGoal: (goal: Goal) => Promise<boolean>;
   addMoneyToGoal: (goalId: string, amount: number, walletId?: string, options?: { allowNegative?: boolean; note?: string }) => void;
   deleteGoal: (id: string) => void;
@@ -1433,15 +1433,16 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
   // Goals
   const addGoal = useCallback(
-    (goal: Omit<Goal, 'id'>) => {
+    (goal: Omit<Goal, 'id'>): boolean => {
       const id = makeId('goal');
       if (sessionMode === 'supabase' && supabase && !queueFinancialMutation(data.profile.id, 'goals', 'upsert', {
         id, user_id: data.profile.id, name: goal.name, icon: goal.icon, color: goal.color,
         target_amount: goal.targetAmount, current_amount: goal.currentAmount, target_date: goal.targetDate ?? null,
         image_url: storageValueForMedia(goal.imageUrl) ?? null, description: goal.description ?? null,
-      }, isOnline, msg => showToast(`Sync error: ${msg}`, 'error'))) return;
+      }, isOnline, msg => showToast(`Sync error: ${msg}`, 'error'))) return false;
       setData((prev) => ({ ...prev, goals: [...prev.goals, { ...goal, id }] }));
       showToast(`Goal "${goal.name}" created`, 'success');
+      return true;
     },
     [data.profile.id, isOnline, sessionMode, showToast],
   );
