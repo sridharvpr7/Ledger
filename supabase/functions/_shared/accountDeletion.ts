@@ -24,10 +24,20 @@ export async function deleteAccountAndCleanupMedia({
     throw new Error('Storage cleanup batch size must be a positive integer.');
   }
 
-  const files = await listUserFiles();
+  // Preflight enumeration prevents deleting Auth if Storage cannot be listed.
+  const initialFiles = await listUserFiles();
   await deleteAuthUser();
 
+  // Re-list after Auth deletion to catch uploads that were already in flight
+  // during the preflight enumeration. Admin listing remains available post-delete.
+  let files = initialFiles;
   let storageCleanupPending = false;
+  try {
+    files = [...new Set([...initialFiles, ...await listUserFiles()])];
+  } catch {
+    storageCleanupPending = true;
+  }
+
   for (let start = 0; start < files.length; start += batchSize) {
     try {
       await removeFiles(files.slice(start, start + batchSize));
