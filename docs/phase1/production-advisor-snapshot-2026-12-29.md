@@ -48,3 +48,8 @@ The unindexed-FK findings include legacy relationships on bills, budgets, loans,
 6. Require a verified backup/restore path and authenticated two-user negative tests before Production DDL.
 
 **No Production remediation was applied. These findings are a current audit snapshot, not authorization to deploy.**
+
+
+## Edge Function authorization follow-up — 2026-12-29
+
+Read-only inspection of deployed Production Edge Functions found `amfi-nav-sync` ACTIVE v6 with gateway JWT verification disabled. Its deployed source only rejects a request when `CRON_SECRET` is truthy and the bearer does not match; if the secret is absent, the check is skipped. The endpoint then uses service-role credentials to upsert NAV data. Production function logs query for the inspected window returned no matching rows; this does not establish endpoint safety. No secret values were inspected and no Production function was changed. Repository source was hardened to fail closed when the dedicated cron secret is absent and to reject service-role-key bearer use as a cron credential. Production remediation remains a separately approved deployment gate.
