@@ -2843,10 +2843,12 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const updateInvestmentTrackingSettings = useCallback(
     (patch: Partial<InvestmentTrackingSettings>) => {
       setData((prev) => {
-        const current: InvestmentTrackingSettings = prev.investmentTracking ?? {
-          mutualFundsEnabled: true,
-          nseEnabled: false,
-          bseEnabled: false,
+        const current: InvestmentTrackingSettings = {
+          mutualFundsEnabled: prev.investmentTracking?.mutualFundsEnabled ?? true,
+          nseEnabled: prev.investmentTracking?.nseEnabled ?? true,
+          bseEnabled: prev.investmentTracking?.bseEnabled ?? true,
+          tradingViewEnabled: prev.investmentTracking?.tradingViewEnabled ?? true,
+          marketApiEnabled: prev.investmentTracking?.marketApiEnabled ?? false,
         };
         const next = { ...current, ...patch };
         if (sessionMode === 'supabase' && supabase) {
@@ -2857,6 +2859,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
                 mutual_funds_enabled: next.mutualFundsEnabled,
                 nse_enabled: next.nseEnabled,
                 bse_enabled: next.bseEnabled,
+                tradingview_enabled: next.tradingViewEnabled ?? true,
+                market_api_enabled: next.marketApiEnabled ?? false,
                 updated_at: new Date().toISOString(),
               },
               { onConflict: 'user_id' },
