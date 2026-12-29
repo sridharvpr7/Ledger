@@ -34,6 +34,7 @@ import type { AppRoute, CurrencyCode, Profile, ThemeMode } from '../types/ledger
 import { Modal } from '../components/ui/Modal';
 import { supabase } from '../lib/supabase';
 import { clearUserLocalData } from '../lib/syncEngine';
+import { syncProfilePatch } from '../lib/supabaseRepo';
 import { removeAvatarForCurrentUser } from '../lib/avatarRemoval';
 
 export function SettingsPage() {
@@ -182,7 +183,22 @@ export function SettingsPage() {
         return;
       }
 
-      updateProfile({ avatarUrl: res.url });
+      const profileSaved = await syncProfilePatch(
+        authenticatedUserId,
+        { avatarUrl: res.url },
+        (message) => setAvatarError(`Could not save profile picture: ${message}`),
+      );
+      if (!profileSaved) {
+        const cleanupSucceeded = await deleteUserMedia(res.url);
+        setAvatarError(
+          cleanupSucceeded
+            ? 'Could not save the profile picture. The new upload was cleaned up; your previous picture is unchanged.'
+            : 'Could not save the profile picture, and the new upload could not be cleaned up. Please contact support.',
+        );
+        return;
+      }
+
+      updateProfile({ avatarUrl: res.url }, { persist: false });
       if (oldUrl && oldUrl !== res.url) {
         const oldMediaDeleted = await deleteUserMedia(oldUrl);
         if (!oldMediaDeleted) {
@@ -215,7 +231,12 @@ export function SettingsPage() {
         getAuthenticatedUser: () => supabaseClient.auth.getUser(),
         profileUserId: data.profile.id,
         avatarUrl: data.profile.avatarUrl,
-        updateProfile,
+        persistProfile: (patch) => syncProfilePatch(
+          data.profile.id,
+          patch,
+          (message) => setAvatarError(`Could not update profile picture: ${message}`),
+        ),
+        updateProfile: (patch) => updateProfile(patch, { persist: false }),
         deleteMedia: deleteUserMedia,
       });
       if (result === 'account-mismatch') {
@@ -223,8 +244,13 @@ export function SettingsPage() {
         return;
       }
       if (result === 'no-avatar') return;
+      if (result === 'profile-error') {
+        setAvatarError('Could not save the profile change. Your existing profile picture was kept; please retry.');
+        return;
+      }
       if (result === 'storage-error') {
-        setAvatarError('Could not delete the stored profile picture. Your profile was kept unchanged; please retry.');
+        setAvatarPreview(null);
+        showToast('Profile picture removed, but its old Storage object could not be cleaned up.', 'error');
         return;
       }
       setAvatarPreview(null);
