@@ -167,7 +167,11 @@ export function SettingsPage() {
         file: avatarPreview.file,
       });
       if (res.error || !res.url) {
-        setAvatarError(res.error || 'Could not upload profile picture.');
+        setAvatarError(
+          res.cleanupError
+            ? `${res.error || 'Could not upload profile picture.'} The uploaded file may remain in private Storage and needs cleanup.`
+            : res.error || 'Could not upload profile picture.',
+        );
         return;
       }
 
