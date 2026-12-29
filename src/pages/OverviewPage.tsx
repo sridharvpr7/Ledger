@@ -36,6 +36,7 @@ import { availableChallengeBalance, savedCents } from '../lib/savingChallenges';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { CashFlowAreaChart, DonutChart } from '../components/ui/Charts';
 import { DEFAULT_INVESTMENT_TRACKING_SETTINGS } from '../features/investments/types/market';
+import { TradingViewMarketChart } from '../components/market/TradingViewMarketChart';
 import type { TransactionType } from '../types/ledger';
 
 export function OverviewPage({
@@ -392,111 +393,32 @@ export function OverviewPage({
         </button>
       </div>
 
-      {/* Row 3: Indian Markets */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <h2>Indian markets</h2>
-            <span
-              className="text-[11px] font-medium rounded-md px-2 py-0.5"
-              style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
-            >
-              Not connected
-            </span>
-            <span
-              className="hidden sm:inline-flex items-center gap-1 text-[11.5px]"
-              style={{ color: 'var(--muted)' }}
-            >
-              <Clock size={12} /> Market feed offline
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setRoute('investments')}
-            className="min-h-0 text-[13px] font-medium"
-            style={{ color: 'var(--accent)' }}
-          >
-            Investments <ArrowRight size={14} />
-          </button>
-        </div>
-
-        {!invTracking.nseEnabled && !invTracking.bseEnabled ? (
-          <div
-            className="ledger-card p-4 flex flex-wrap items-center justify-between gap-3"
-          >
-            <p className="text-[12.5px]" style={{ color: 'var(--muted)' }}>
-              NSE and BSE stock tracking are currently disabled. Enable them in Settings once an authorized provider is configured.
-            </p>
-            <button
-              type="button"
-              onClick={() => setRoute('settings')}
-              className="ledger-btn-secondary min-h-[34px] text-[12px] px-3"
-            >
-              Market settings
+      {/* Row 3: Indian Markets — charts only */}
+      {invTracking.tradingViewEnabled !== false && (
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <h2>Indian markets</h2>
+              <span className="text-[11px] font-medium rounded-md px-2 py-0.5"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+                TradingView charts
+              </span>
+            </div>
+            <button type="button" onClick={() => setRoute('settings')}
+              className="min-h-0 text-[13px] font-medium" style={{ color: 'var(--accent)' }}>
+              Market settings <ArrowRight size={14} />
             </button>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {[
-              ...(invTracking.nseEnabled ? [{ name: 'NIFTY 50', exchange: 'NSE' }] : []),
-              ...(invTracking.bseEnabled ? [{ name: 'SENSEX', exchange: 'BSE' }] : []),
-            ].map((idx) => (
-              <button
-                key={idx.name}
-                type="button"
-                onClick={() => setRoute('investments')}
-                className="ledger-card p-5 text-left flex flex-col items-stretch justify-between gap-3"
-              >
-                <div className="flex items-center justify-between gap-2 w-full">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[14px] font-semibold">{idx.name}</span>
-                    <span
-                      className="text-[10.5px] font-medium rounded px-1.5 py-0.5"
-                      style={{ background: 'var(--field)', color: 'var(--muted)', border: '1px solid var(--edge)' }}
-                    >
-                      {idx.exchange}
-                    </span>
-                  </div>
-                  <span className="inline-flex items-center gap-1 text-[11.5px]" style={{ color: 'var(--muted)' }}>
-                    <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--muted)' }} />
-                    Provider unavailable <ChevronRight size={13} />
-                  </span>
-                </div>
-
-                <div className="flex items-end justify-between gap-4 w-full">
-                  <div>
-                    <div className="text-[24px] font-bold tabular-nums leading-tight">—</div>
-                    <p className="text-[12px] mt-1" style={{ color: 'var(--muted)' }}>
-                      Verified index data unavailable
-                    </p>
-                  </div>
-                  <div
-                    className="h-10 w-28 rounded-lg flex items-center justify-center text-[11px]"
-                    style={{ background: 'var(--field)', color: 'var(--muted)', border: '1px dashed var(--edge)' }}
-                  >
-                    Not configured
-                  </div>
-                </div>
-
-                <div
-                  className="grid grid-cols-4 gap-2 pt-3 border-t text-[11.5px] w-full"
-                  style={{ borderColor: 'var(--edge)', color: 'var(--muted)' }}
-                >
-                  {['Prev. close', 'Open', 'High', 'Low'].map((label) => (
-                    <div key={label}>
-                      <div>{label}</div>
-                      <strong className="block mt-0.5 tabular-nums" style={{ color: 'var(--text)' }}>
-                        —
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-              </button>
-            ))}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <TradingViewMarketChart symbol="NSE:NIFTY" title="NIFTY 50" exchange="NSE" />
+            <TradingViewMarketChart symbol="BSE:SENSEX" title="SENSEX" exchange="BSE" />
           </div>
-        )}
-      </section>
-
+          <p className="text-[10.5px]" style={{ color: 'var(--muted)' }}>
+            Charts are hosted by TradingView. Exchange data availability and any delay are determined by TradingView; charts are not an Expensa-verified real-time API feed.
+          </p>
+        </section>
+      )}
+ 
       {/* Row 4: Portfolio Snapshot */}
       <section className="ledger-card p-5 md:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
