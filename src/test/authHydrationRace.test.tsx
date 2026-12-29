@@ -251,6 +251,31 @@ describe('LedgerContext auth hydration race', () => {
     expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
   });
 
+  it('does not hydrate a stale initial session when sign-out happens before getSession resolves', async () => {
+    const initialSession = deferred<{ data: { session: { user: typeof oldUser } } }>();
+    mockGetSession.mockReturnValue(initialSession.promise);
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await act(async () => {
+      mockAuthCallback.current?.('SIGNED_OUT', null);
+    });
+    expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
+
+    await act(async () => {
+      initialSession.resolve({ data: { session: { user: oldUser } } });
+      await initialSession.promise;
+    });
+
+    expect(mockDatasetFetch).not.toHaveBeenCalled();
+    expect(screen.getByTestId('profile-id')).toHaveTextContent('local-user');
+    expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
+  });
+
   it('does not restore a stale account after sign-out while hydration is pending', async () => {
     const oldHydration = deferred<ReturnType<typeof createBlankUserData>>();
     mockDatasetFetch.mockReturnValue(oldHydration.promise);
