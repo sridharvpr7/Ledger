@@ -13,6 +13,7 @@ describe('removeAvatarForCurrentUser', () => {
       }),
       profileUserId: 'stale-profile-account',
       avatarUrl: 'https://storage.example/expensa-media/stale/avatar.jpg',
+      persistProfile: vi.fn().mockResolvedValue(true),
       updateProfile,
       deleteMedia,
     });
@@ -33,6 +34,7 @@ describe('removeAvatarForCurrentUser', () => {
       }),
       profileUserId: 'profile-account',
       avatarUrl: 'https://storage.example/expensa-media/profile/avatar.jpg',
+      persistProfile: vi.fn().mockResolvedValue(true),
       updateProfile,
       deleteMedia,
     });
@@ -54,6 +56,7 @@ describe('removeAvatarForCurrentUser', () => {
       }),
       profileUserId: 'matching-account',
       avatarUrl: 'https://storage.example/expensa-media/matching/avatar.jpg',
+      persistProfile: vi.fn().mockResolvedValue(true),
       updateProfile,
       deleteMedia,
     });
@@ -62,6 +65,49 @@ describe('removeAvatarForCurrentUser', () => {
     expect(updateProfile).toHaveBeenCalledWith({ avatarUrl: null });
     expect(deleteMedia).toHaveBeenCalledWith('https://storage.example/expensa-media/matching/avatar.jpg');
     expect(calls).toEqual(['media', 'profile']);
+  });
+
+  it('does not delete the object when clearing the profile reference fails', async () => {
+    const updateProfile = vi.fn();
+    const deleteMedia = vi.fn().mockResolvedValue(true);
+
+    const result = await removeAvatarForCurrentUser({
+      getAuthenticatedUser: vi.fn().mockResolvedValue({
+        data: { user: { id: 'matching-account' } },
+        error: null,
+      }),
+      profileUserId: 'matching-account',
+      avatarUrl: 'https://storage.example/expensa-media/matching/avatar.jpg',
+      persistProfile: vi.fn().mockResolvedValue(false),
+      updateProfile,
+      deleteMedia,
+    });
+
+    expect(result).toBe('profile-error');
+    expect(deleteMedia).not.toHaveBeenCalled();
+    expect(updateProfile).not.toHaveBeenCalled();
+  });
+
+  it('clears the profile reference before reporting a Storage cleanup failure', async () => {
+    const calls: string[] = [];
+    const updateProfile = vi.fn(() => calls.push('local-profile'));
+    const persistProfile = vi.fn(async () => { calls.push('persist-profile'); return true; });
+    const deleteMedia = vi.fn(async () => { calls.push('delete-media'); return false; });
+
+    const result = await removeAvatarForCurrentUser({
+      getAuthenticatedUser: vi.fn().mockResolvedValue({
+        data: { user: { id: 'matching-account' } },
+        error: null,
+      }),
+      profileUserId: 'matching-account',
+      avatarUrl: 'https://storage.example/expensa-media/matching/avatar.jpg',
+      persistProfile,
+      updateProfile,
+      deleteMedia,
+    });
+
+    expect(result).toBe('storage-error');
+    expect(calls).toEqual(['persist-profile', 'local-profile', 'delete-media']);
   });
 
   it('preserves the profile avatar when Storage deletion fails', async () => {
@@ -95,6 +141,7 @@ describe('removeAvatarForCurrentUser', () => {
       }),
       profileUserId: 'matching-account',
       avatarUrl: null,
+      persistProfile: vi.fn().mockResolvedValue(true),
       updateProfile,
       deleteMedia,
     });
