@@ -60,3 +60,14 @@ Updated: 2026-12-29
 
 **Phase 1 status: IN PROGRESS — NOT COMPLETE.**
 **v1.0.0 release status: NOT READY.**
+
+
+## Latest 2026-12-29 operational safety addendum
+
+- Rechecked Expensa-Test advisors: leaked-password protection disabled; two authenticated SECURITY DEFINER RPCs remain intentional and ownership-checked; the service-only `telegram_processed_updates` table has no policies; two unused-index notices remain informational. All advisor categories completed.
+- Rechecked Production read-only: anonymous-executable SECURITY DEFINER `transfer_between_wallets`, leaked-password protection disabled, 30 RLS init-plan warnings, 17 unindexed-FK notices, and mutable search_path on `handle_updated_at` remain. No Production changes were made.
+- Test currently lists only the active `delete-account` Edge Function (v5, JWT verification enabled). Aggregate last-24-hour logs show 2 HTTP 200 and 5 HTTP 401 responses for that route, plus 2 HTTP 404 responses for `/functions/v1/telegram-link`. These are request-level observations, not proof of complete account-deletion or Telegram E2E.
+- **Deployment safety:** tracked `supabase/config.toml` points to Production project ref `mjtibponumrybuddbtph`, not Test. Do not run bare Supabase CLI migration/deployment commands from this checkout. Future Test operations must explicitly use and verify `regakrllhpzmoqcpkild`. Config was left unchanged pending deployment-automation review.
+- Detailed evidence: [Test Edge Function and CLI target audit](phase1/test-edge-function-and-cli-target-audit-2026-12-29.md).
+
+This addendum does not close any live E2E, backup/restore, or Production reconciliation gate. **Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
