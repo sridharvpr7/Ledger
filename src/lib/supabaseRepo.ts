@@ -492,11 +492,15 @@ async function fetchOrSeedUserDatasetImpl(
         mutualFundsEnabled: Boolean(invSettingsRes.data.mutual_funds_enabled),
         nseEnabled: Boolean(invSettingsRes.data.nse_enabled),
         bseEnabled: Boolean(invSettingsRes.data.bse_enabled),
+        tradingViewEnabled: invSettingsRes.data.tradingview_enabled !== false,
+        marketApiEnabled: Boolean(invSettingsRes.data.market_api_enabled),
       }
     : {
         mutualFundsEnabled: true,
-        nseEnabled: false,
-        bseEnabled: false,
+        nseEnabled: true,
+        bseEnabled: true,
+        tradingViewEnabled: true,
+        marketApiEnabled: false,
       };
 
   const investmentTransactions: InvestmentTxRecord[] = [
