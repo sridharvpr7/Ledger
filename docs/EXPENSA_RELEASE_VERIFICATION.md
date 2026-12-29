@@ -72,3 +72,11 @@
 - Production was not modified.
 
 **Verdict: NOT READY FOR PRODUCTION. Phase 1 is not complete.**
+
+## 2026-12-29 continuation — Test private-table privilege check
+
+- Test all-schema inventory reported two RLS-disabled private authorization tables. Follow-up catalog checks verified no anon/authenticated schema USAGE or table CRUD grants; only postgres owner privileges exist. No SQL changes were applied.
+- Optional defense-in-depth RLS statements are documented for owner review in `docs/phase1/test-private-authorization-table-rls-review-2026-12-29.md`.
+- This does not close backup/restore, Telegram deployment, Storage API E2E, authenticated browser E2E, or financial concurrency/retry gates.
+
+**Verdict remains NOT READY FOR PRODUCTION.**
