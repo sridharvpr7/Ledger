@@ -112,3 +112,9 @@
 - Confirmed six legacy Telegram SECURITY DEFINER functions are service_role-only with pinned search_paths.
 - Prepared `docs/phase1/production-security-remediation-review-2026-12-29.sql` as a guarded Production-only draft outside `supabase/migrations`. Not executed.
 - Production remains unchanged; the security findings remain open until separately approved and post-change verified.
+
+## 2026-12-29 continuation — profile conflict diagnosis
+
+- Seven Test profile POST HTTP 409 responses correlate with seven PostgreSQL foreign-key violations (`profiles_id_fkey`, SQLSTATE 23503), not duplicate-key errors. Stale/deleted Auth identity is plausible but not conclusively proven.
+- Diagnosis documented in `docs/phase1/test-profile-conflict-409-diagnosis-2026-12-29.md`; no Auth or database data changed.
+- PR #29 test rerun is pending after correcting an invalid Promise-identity assertion.
