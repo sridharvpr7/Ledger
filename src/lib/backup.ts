@@ -44,8 +44,14 @@ export function exportTransactionsCSV(data: LedgerDataset): string {
 }
 
 export function parseLedgerBackupJSON(raw: string): LedgerDataset {
-  const parsed = JSON.parse(raw) as { app?: string; data?: LedgerDataset } | LedgerDataset;
-  const candidate = 'data' in parsed && parsed.data ? parsed.data : (parsed as LedgerDataset);
+  const parsed: unknown = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Invalid Ledger backup file format.');
+  }
+  const parsedRecord = parsed as { data?: LedgerDataset } & Partial<LedgerDataset>;
+  const candidate = parsedRecord.data && typeof parsedRecord.data === 'object'
+    ? parsedRecord.data
+    : parsed as LedgerDataset;
 
   if (
     !candidate ||
@@ -61,6 +67,14 @@ export function parseLedgerBackupJSON(raw: string): LedgerDataset {
 
   return {
     ...candidate,
+    // Device-local authentication factors must never be imported from a backup.
+    // A backup may be edited or supplied by an untrusted source.
+    profile: {
+      ...candidate.profile,
+      pinHash: undefined,
+      pinEnabled: false,
+      biometricEnabled: false,
+    },
     budgets: Array.isArray(candidate.budgets) ? candidate.budgets : [],
     goals: Array.isArray(candidate.goals) ? candidate.goals : [],
     assetsLiabilities: Array.isArray(candidate.assetsLiabilities) ? candidate.assetsLiabilities : [],
