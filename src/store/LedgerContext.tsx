@@ -2245,19 +2245,25 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
   const refreshFromCloud = useCallback(async () => {
     if (sessionMode !== 'supabase' || !supabase || !data.profile.id) return;
+    const userId = data.profile.id;
     try {
       const remote = await fetchOrSeedUserDataset(
-        data.profile.id,
+        userId,
         data.profile.email,
         data.profile.fullName,
       );
-      setData((prev) => ({
-        ...mergeCloudWithPendingOffline(remote, prev, loadOfflineQueue(data.profile.id)),
-        categories: mergeCloudWithPendingOffline(remote, prev, loadOfflineQueue(data.profile.id)).categories.filter(
-          (c) => !pendingDeletedCategoryIdsRef.current.has(c.id),
-        ),
-        profile: { ...remote.profile, authProvider: prev.profile.authProvider },
-      }));
+      setData((prev) => {
+        // A manual refresh can finish after sign-out or an account switch.
+        if (prev.profile.id !== userId) return prev;
+        const merged = mergeCloudWithPendingOffline(remote, prev, loadOfflineQueue(userId));
+        return {
+          ...merged,
+          categories: merged.categories.filter(
+            (c) => !pendingDeletedCategoryIdsRef.current.has(c.id),
+          ),
+          profile: { ...remote.profile, authProvider: prev.profile.authProvider },
+        };
+      });
     } catch {
       // ignore transient refresh failure
     }
