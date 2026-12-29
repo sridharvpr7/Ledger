@@ -173,3 +173,14 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - Production remains read-only. No Production changes.
 
 **Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
+
+### Post-migration verification — 2026-12-29
+
+- Expensa-Test migration inventory is now **44**; the new RLS migration is present as version `20261229055754`.
+- All **33/33 public tables** still report RLS enabled.
+- Both internal `expensa_private` authorization tables report RLS enabled, FORCE RLS disabled, and no anon/authenticated schema usage or table CRUD privileges.
+- Test performance advisor reports two informational unused-index notices; no indexes removed. Health advisor returned no findings.
+- Security advisor now reports three RLS-enabled/no-policy informational notices (the two private internal tables plus service-only `telegram_processed_updates`), two authenticated SECURITY DEFINER warnings, and leaked-password protection disabled.
+- Test Edge Functions remain limited to `delete-account` v5; Telegram functions are still not deployed.
+- GitHub CI run #186 for the RLS migration commit was still in progress at last check. No pass is claimed here.
+- Production remains read-only.
