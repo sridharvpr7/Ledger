@@ -50,8 +50,20 @@ export function TradingViewMarketChart({ symbol, title, exchange }: TradingViewM
         style={{ height: 360, minHeight: 320, border: 0, background: 'var(--field)' }}
         loading="lazy"
         referrerPolicy="strict-origin-when-cross-origin"
+        allow="clipboard-write; fullscreen"
         allowFullScreen
       />
+      <div className="flex justify-end pt-2">
+        <a
+          href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[11px] font-medium hover:underline"
+          style={{ color: 'var(--accent)' }}
+        >
+          Open full chart on TradingView
+        </a>
+      </div>
     </section>
   );
 }
