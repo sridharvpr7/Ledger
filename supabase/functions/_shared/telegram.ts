@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { isValidTelegramWebhookSecret } from './telegramWebhookAuthorization';
+import { isValidTelegramWebhookSecret } from './telegramWebhookAuthorization.ts';
 
 export const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
