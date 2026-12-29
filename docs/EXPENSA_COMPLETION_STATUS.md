@@ -146,6 +146,6 @@ Earlier sections above preserve the original project baseline and should not be 
 - Both private authorization tables have RLS enabled (not forced), and client roles still have no schema/table access.
 - Test health advisor returned no findings; performance advisor has two informational unused-index notices. Security advisor has three informational RLS-enabled/no-policy notices, two authenticated SECURITY DEFINER warnings, and leaked-password protection disabled.
 - Only `delete-account` v5 is deployed in Test; Telegram deployment remains blocked on secure secret verification.
-- GitHub CI run #186 remained in progress at last observation.
+- GitHub Actions CI run #186 (ID `52460572168`) completed successfully: npm ci, tests, build, high-severity npm audit, and secret scan passed.
 
 **Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
