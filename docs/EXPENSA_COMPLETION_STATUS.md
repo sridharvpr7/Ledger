@@ -163,3 +163,10 @@ Earlier sections above preserve the original project baseline and should not be 
 - Six Telegram SECURITY DEFINER functions remain pinned and service_role-only.
 - Prepared a minimal, precondition-checked Production-only SQL draft outside the normal migration directory. It revokes PUBLIC/anon transfer access while preserving authenticated/service_role, and pins both affected search_paths.
 - **No Production changes were applied.** The SQL draft is not deployment evidence and still requires explicit Production-change approval plus post-change functional verification.
+
+## 2026-12-29 continuation — profile 409 diagnosis
+
+- Correlated seven Test profile POST HTTP 409 responses with seven matching PostgreSQL SQLSTATE 23503 violations of `profiles_id_fkey`; no duplicate-key SQLSTATE 23505 was found.
+- Requests were authenticated and shared one distinct subject. A stale/deleted Auth identity is plausible, but the precise lifecycle cause remains unproven.
+- Added `docs/phase1/test-profile-conflict-409-diagnosis-2026-12-29.md`. No user/account/database changes were made.
+- PR #29 adds a same-user hydration deduplication regression test. Its first CI run failed on an incorrect Promise-identity assertion; the test was corrected to assert one read fan-out, and rerun CI is pending.
