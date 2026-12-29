@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { TradingViewMarketChart } from '../components/market/TradingViewMarketChart';
 
 describe('TradingViewMarketChart', () => {
-  it('renders the supported BSE SENSEX chart in a hosted iframe', () => {
+  it('renders the BSE SENSEX chart in a TradingView iframe', () => {
     render(<TradingViewMarketChart symbol="BSE:SENSEX" title="SENSEX" exchange="BSE" />);
 
     const frame = screen.getByTitle('SENSEX BSE TradingView market chart') as HTMLIFrameElement;
@@ -17,19 +17,21 @@ describe('TradingViewMarketChart', () => {
     expect(frame).toHaveAttribute('loading', 'lazy');
     expect(frame).toHaveAttribute('allowfullscreen');
     expect(screen.getByText('Embedded chart')).toBeInTheDocument();
+    expect(screen.getByText('BSE · TradingView')).toBeInTheDocument();
   });
 
-  it('does not render a broken NSE iframe and provides a direct TradingView link', () => {
+  it('embeds the NSE NIFTY technical chart through Quantsapp', () => {
     render(<TradingViewMarketChart symbol="NSE:NIFTY" title="NIFTY 50" exchange="NSE" />);
 
-    expect(screen.queryByTitle('NIFTY 50 NSE TradingView market chart')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'NSE chart embedding is not supported by TradingView widgets',
-    );
-    expect(screen.getByText('TradingView link')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open full chart on TradingView' })).toHaveAttribute(
+    const frame = screen.getByTitle('NIFTY 50 NSE Quantsapp market chart') as HTMLIFrameElement;
+    expect(frame.src).toBe('https://iframe.quantsapp.com/technical-chart/NIFTY');
+    expect(frame).toHaveAttribute('loading', 'lazy');
+    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
+    expect(screen.getByText('Embedded chart')).toBeInTheDocument();
+    expect(screen.getByText('NSE · Quantsapp')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open full chart on Quantsapp' })).toHaveAttribute(
       'href',
-      'https://www.tradingview.com/chart/?symbol=NSE%3ANIFTY',
+      'https://www.quantsapp.com/',
     );
   });
 });
