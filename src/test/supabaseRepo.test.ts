@@ -94,4 +94,17 @@ describe('Supabase dataset hydration', () => {
     expect(dataset.subscriptions[0].color).toBe('#44D9AA');
     expect(dataset.subscriptions[1].color).toBe('#A791FF');
   });
+
+  it('deduplicates concurrent dataset hydration for the same user', async () => {
+    const first = fetchOrSeedUserDataset('user-concurrent', 'test@example.com', 'Test User');
+    const second = fetchOrSeedUserDataset('user-concurrent', 'test@example.com', 'Test User');
+
+    // Both callers share one in-flight promise and one 24-table read fan-out.
+    expect(second).toBe(first);
+    expect(mockFrom).toHaveBeenCalledTimes(24);
+
+    const [firstDataset, secondDataset] = await Promise.all([first, second]);
+    expect(secondDataset).toBe(firstDataset);
+  });
+
 });
