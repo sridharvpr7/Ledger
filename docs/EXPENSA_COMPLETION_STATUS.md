@@ -99,3 +99,14 @@ Earlier sections above preserve the original project baseline and should not be 
 - Product privacy/retention, account deletion/export cascade, device/accessibility/performance, operational readiness, and release authorization.
 
 **Current authoritative classification: Phase 1 NOT COMPLETE. v1.0.0 NOT READY.** No Production change, account deletion, orphan-object cleanup, or backup/restore operation was performed in this pass.
+
+## 2026-12-29 continuation — public smoke test and Test API telemetry
+
+- Confirmed the public Render URL `https://ledger-c88p.onrender.com` is connected to Expensa-Test project `regakrllhpzmoqcpkild` using Test project logs, then completed a read-only desktop public browser smoke test. Landing, sign-in/sign-up panel, tab switching, and visible HTML validation attributes passed. No credentials or forms were submitted; no test records were created. Google OAuth was visible but not activated.
+- Reviewed the latest 24-hour Test API telemetry. Successful reads across 24 application resources, profile/wallet/category inserts, profile updates, and financial RPC calls were observed. This is supporting activity evidence, not a controlled E2E test or proof of tenant isolation.
+- Historical non-2xx observations include profile POST 409, Auth 400/401/403, and admin collation-check 404. Current sample of latest profile events contains GET 200 responses; no duplicate-key PostgreSQL event was found. These responses remain unclassified until reproduced with safe test fixtures and contextual response details.
+- Rechecked GitHub: zero open issues and zero open pull requests.
+- Test Edge Function inventory remains only `delete-account` v5 with `verify_jwt=true`; Telegram functions are not deployed.
+- No Supabase records, Auth users, Storage objects, policies, secrets, functions, or Production resources were modified in this pass.
+
+**Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.** Outstanding gates: controlled authenticated browser E2E, profile 409 diagnosis, complete Telegram deployment and E2E after safe secret verification, two-user Storage API lifecycle/isolation, financial concurrency/retry E2E, verified database export and isolated restore (plus Storage object backup), Production-specific migration/security plan and separately approved change window, and remaining privacy/retention/accessibility/performance/operational readiness.
