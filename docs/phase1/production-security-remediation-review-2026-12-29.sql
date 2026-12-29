@@ -37,6 +37,16 @@ BEGIN
     RAISE EXCEPTION 'Preflight failed: transfer EXECUTE grants differ from reviewed Production state';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p
+    JOIN pg_roles r ON r.oid = p.proowner
+    WHERE p.oid = v_transfer
+      AND r.rolname = 'postgres'
+      AND p.proconfig @> ARRAY['search_path=public']
+  ) THEN
+    RAISE EXCEPTION 'Preflight failed: transfer owner/search_path differ from reviewed Production state';
+  END IF;
+
   SELECT p.oid INTO v_trigger
   FROM pg_proc p
   JOIN pg_namespace n ON n.oid = p.pronamespace
