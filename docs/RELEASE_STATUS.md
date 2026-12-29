@@ -123,3 +123,13 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - No database rows, Auth users, Storage objects, policies, functions, or secrets were changed during this review. Production was not accessed or modified.
 
 **Assessment:** Test has evidence of real authenticated API activity and successful financial RPC calls, but controlled authenticated browser E2E, multi-user isolation, and failure-path diagnosis remain open. Phase 1 remains IN PROGRESS / NOT COMPLETE; v1.0.0 remains NOT READY.
+
+## 2026-12-29 — Phase 1 continuation reconciliation
+
+- Reconciled `docs/EXPENSA_COMPLETION_STATUS.md` and `docs/EXPENSA_RELEASE_VERIFICATION.md` with the public browser smoke-test evidence and latest Test API telemetry.
+- Rechecked GitHub open issues and pull requests: none currently open.
+- Current Test Edge Function inventory: `delete-account` v5 only. Telegram functions remain undeployed; do not deploy until required secrets are confirmed securely in the Test project.
+- The previously observed profile POST 409 responses and Auth/admin 4xx responses remain unclassified. Latest sampled profile events were successful GET 200; no duplicate-key PostgreSQL log was found. No speculative application change was made.
+- No Production or Supabase resources were changed. Documentation-only commits are not represented as passing application CI.
+
+**Phase 1 remains IN PROGRESS / NOT COMPLETE. v1.0.0 remains NOT READY.** Remaining gates are controlled authenticated E2E, Telegram, Storage API two-user lifecycle, financial concurrency/retry, backup and isolated restore, Production-specific review/approval, and outstanding operational/privacy/accessibility/performance checks.
