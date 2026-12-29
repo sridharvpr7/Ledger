@@ -122,6 +122,39 @@ describe('LedgerContext auth hydration race', () => {
     expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
   });
 
+  it('ignores an initial session snapshot that resolves after a newer auth event', async () => {
+    const initialSession = deferred<{ data: { session: { user: typeof oldUser } } }>();
+    mockGetSession.mockReturnValue(initialSession.promise);
+    mockDatasetFetch.mockImplementation(async (userId: string, email: string) => {
+      if (userId !== currentUser.id) throw new Error(`Unexpected stale hydration: ${userId}`);
+      return createBlankUserData({ ...currentUser, email });
+    });
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    mockCurrentUser.current = currentUser;
+    await act(async () => {
+      mockAuthCallback.current?.('SIGNED_IN', { user: currentUser });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+    });
+
+    await act(async () => {
+      initialSession.resolve({ data: { session: { user: oldUser } } });
+      await initialSession.promise;
+    });
+
+    expect(mockDatasetFetch).toHaveBeenCalledTimes(1);
+    expect(mockDatasetFetch).toHaveBeenCalledWith(currentUser.id, currentUser.email, 'User');
+    expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+  });
+
   it('does not restore a stale account after sign-out while hydration is pending', async () => {
     const oldHydration = deferred<ReturnType<typeof createBlankUserData>>();
     mockDatasetFetch.mockReturnValue(oldHydration.promise);
