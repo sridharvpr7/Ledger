@@ -190,12 +190,23 @@ export function GoalsPage({
       nextImageUrl = up.url;
     }
 
-    updateGoal({
+    const goalSaved = await updateGoal({
       ...editingGoal,
       name: editingGoal.name.trim(),
       description: editingGoal.description?.trim() || undefined,
       imageUrl: nextImageUrl,
     });
+    if (!goalSaved) {
+      if (editImageDraft && nextImageUrl) {
+        const cleanupSucceeded = await deleteUserMedia(nextImageUrl);
+        if (!cleanupSucceeded) {
+          showToast('Goal was not saved, and its new image could not be cleaned up.', 'error');
+        }
+      }
+      setSavingEdit(false);
+      setEditError('Could not save the goal. Your previous goal details and image were kept; please retry.');
+      return;
+    }
 
     if (oldImageUrl && oldImageUrl !== nextImageUrl) {
       const oldMediaDeleted = await deleteUserMedia(oldImageUrl);
