@@ -4,8 +4,18 @@ import { isAuthorizedCronRequest } from '../_shared/cronAuthorization.ts';
 const SOURCE = 'https://portal.amfiindia.com/spages/NAVAll.txt';
 
 const MONTHS: Record<string, string> = {
-  jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
-  jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12',
+  jan: '01',
+  feb: '02',
+  mar: '03',
+  apr: '04',
+  may: '05',
+  jun: '06',
+  jul: '07',
+  aug: '08',
+  sep: '09',
+  oct: '10',
+  nov: '11',
+  dec: '12',
 };
 
 function toIsoDate(amfiDate: string): string | null {
@@ -33,34 +43,50 @@ function parseNavAll(text: string): ParsedScheme[] {
   const map = new Map<string, ParsedScheme>();
   let currentCategory = 'Other';
   let currentAmc = 'Unknown AMC';
+
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
+
     if (!line.includes(';')) {
       if (line.startsWith('Open Ended Schemes') || line.startsWith('Close Ended Schemes')) {
         const match = line.match(/\(([^)]+)\)/);
         currentCategory = match ? match[1].trim() : line;
-      } else if (!line.startsWith('Scheme Code')) currentAmc = line;
+      } else if (!line.startsWith('Scheme Code')) {
+        currentAmc = line;
+      }
       continue;
     }
+
     const fields = line.split(';');
     if (fields.length < 6 || !/^\d+$/.test(fields[0].trim())) continue;
+
     const schemeCode = fields[0].trim();
     const isinGrowth = fields[1].trim();
     const isinReinv = fields[2].trim();
     const schemeName = fields[3].trim();
     const nav = Number(fields[4].trim());
     const isoDate = toIsoDate(fields[5].trim());
+
     if (!Number.isFinite(nav) || nav <= 0 || !isoDate) continue;
+
     const existing = map.get(schemeCode);
-    if (existing && existing.latest_nav_date > isoDate) continue;
+    if (existing && existing.latest_nav_date > isoDate) {
+      continue; // Never overwrite newer NAV with older date
+    }
+
     map.set(schemeCode, {
-      scheme_code: schemeCode, scheme_name: schemeName, amc: currentAmc, category: currentCategory,
+      scheme_code: schemeCode,
+      scheme_name: schemeName,
+      amc: currentAmc,
+      category: currentCategory,
       isin_growth: isinGrowth && isinGrowth !== '-' ? isinGrowth : null,
       isin_reinvestment: isinReinv && isinReinv !== '-' ? isinReinv : null,
-      latest_nav: nav, latest_nav_date: isoDate,
+      latest_nav: nav,
+      latest_nav_date: isoDate,
     });
   }
+
   return Array.from(map.values());
 }
 
@@ -69,19 +95,29 @@ Deno.serve(async (request: Request) => {
   if (request.method !== 'POST' && request.method !== 'GET') {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers });
   }
+
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!supabaseUrl || !serviceKey) {
-    return new Response(JSON.stringify({ error: 'Supabase service configuration missing' }), { status: 500, headers });
+    return new Response(JSON.stringify({ error: 'Supabase service configuration missing' }), {
+      status: 500,
+      headers,
+    });
   }
+
   const cronSecret = Deno.env.get('CRON_SECRET');
   if (!cronSecret) {
-    return new Response(JSON.stringify({ error: 'Cron authentication is not configured' }), { status: 503, headers });
+    return new Response(JSON.stringify({ error: 'Cron authentication is not configured' }), {
+      status: 503,
+      headers,
+    });
   }
   if (!isAuthorizedCronRequest(request.headers.get('Authorization'), cronSecret)) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers });
   }
+
   const admin = createClient(supabaseUrl, serviceKey);
+
   try {
     const response = await fetch(SOURCE, { signal: AbortSignal.timeout(25000) });
     if (!response.ok) throw new Error(`AMFI fetch failed with HTTP ${response.status}`);
@@ -89,7 +125,7 @@ Deno.serve(async (request: Request) => {
     const parsed = parseNavAll(rawText);
     if (parsed.length === 0) throw new Error('No valid AMFI NAV rows parsed');
 
-    // Never write NAV data unless the existing-date comparison completed successfully.
+    // Fetch existing latest_nav_date map to ensure we never overwrite newer NAVs with older data
     const { data: existingRows, error: existingRowsError } = await admin
       .from('mutual_fund_schemes')
       .select('scheme_code, latest_nav_date');
@@ -101,41 +137,70 @@ Deno.serve(async (request: Request) => {
         .filter((r) => r.latest_nav_date)
         .map((r) => [r.scheme_code, r.latest_nav_date]),
     );
+
     const toUpsert = parsed.filter((s) => {
       const prevDate = existingDates.get(s.scheme_code);
       return !prevDate || s.latest_nav_date >= prevDate;
     });
+
     const BATCH = 500;
     const nowIso = new Date().toISOString();
     for (let i = 0; i < toUpsert.length; i += BATCH) {
       const slice = toUpsert.slice(i, i + BATCH).map((s) => ({ ...s, updated_at: nowIso }));
-      const { error } = await admin.from('mutual_fund_schemes').upsert(slice, { onConflict: 'scheme_code' });
+      const { error } = await admin
+        .from('mutual_fund_schemes')
+        .upsert(slice, { onConflict: 'scheme_code' });
       if (error) throw error;
     }
+
     for (let i = 0; i < toUpsert.length; i += BATCH) {
       const histSlice = toUpsert.slice(i, i + BATCH).map((s) => ({
-        scheme_code: s.scheme_code, nav: s.latest_nav, nav_date: s.latest_nav_date,
+        scheme_code: s.scheme_code,
+        nav: s.latest_nav,
+        nav_date: s.latest_nav_date,
       }));
-      const { error } = await admin.from('mutual_fund_nav_history')
+      const { error } = await admin
+        .from('mutual_fund_nav_history')
         .upsert(histSlice, { onConflict: 'scheme_code,nav_date', ignoreDuplicates: true });
       if (error) throw error;
     }
+
     const latestNavDate = toUpsert.reduce(
       (max, s) => (s.latest_nav_date > max ? s.latest_nav_date : max),
       toUpsert[0]?.latest_nav_date ?? '',
     );
-    await admin.from('amfi_sync_status').upsert({
-      id: 'default', last_success_at: nowIso, latest_nav_date: latestNavDate || null,
-      schemes_processed: toUpsert.length, last_error: null, updated_at: nowIso,
-    }, { onConflict: 'id' });
-    return new Response(JSON.stringify({
-      ok: true, schemesProcessed: toUpsert.length, latestNavDate, syncedAt: nowIso,
-    }), { headers });
+
+    await admin.from('amfi_sync_status').upsert(
+      {
+        id: 'default',
+        last_success_at: nowIso,
+        latest_nav_date: latestNavDate || null,
+        schemes_processed: toUpsert.length,
+        last_error: null,
+        updated_at: nowIso,
+      },
+      { onConflict: 'id' },
+    );
+
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        schemesProcessed: toUpsert.length,
+        latestNavDate,
+        syncedAt: nowIso,
+      }),
+      { headers },
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : 'AMFI sync failed';
-    await admin.from('amfi_sync_status').upsert({
-      id: 'default', last_error: message, updated_at: new Date().toISOString(),
-    }, { onConflict: 'id' });
+    await admin.from('amfi_sync_status').upsert(
+      {
+        id: 'default',
+        last_error: message,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'id' },
+    );
     return new Response(JSON.stringify({ ok: false, error: message }), { status: 502, headers });
   }
 });
