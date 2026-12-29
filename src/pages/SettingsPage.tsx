@@ -266,23 +266,37 @@ export function SettingsPage() {
     if (deleteAccountBusy || deleteAccountText !== 'DELETE' || sessionMode !== 'supabase' || !supabase) return;
     setDeleteAccountBusy(true);
     setDeleteAccountError(null);
-    const { data: result, error } = await supabase.functions.invoke('delete-account', { body: {} });
-    if (error || result?.deleted !== true) {
-      setDeleteAccountError(error?.message ?? result?.error ?? 'Account deletion could not be confirmed.');
-      setDeleteAccountBusy(false);
-      return;
-    }
-
-    let localCleanupFailed = false;
     try {
-      clearUserLocalData(data.profile.id);
-    } catch {
-      localCleanupFailed = true;
+      const { data: result, error } = await supabase.functions.invoke('delete-account', { body: {} });
+      if (error || result?.deleted !== true) {
+        setDeleteAccountError(error?.message ?? result?.error ?? 'Account deletion could not be confirmed.');
+        return;
+      }
+
+      let localCleanupFailed = false;
+      try {
+        clearUserLocalData(data.profile.id);
+      } catch {
+        localCleanupFailed = true;
+      }
+      setDeleteAccountOpen(false);
+      await signOut();
+
+      if (result.storageCleanupPending) {
+        showToast(
+          'Account deleted. Some private image files could not be removed yet and require administrator cleanup.',
+          'error',
+        );
+      } else if (localCleanupFailed) {
+        showToast('Account deleted. Clear this browser’s site data to remove its remaining local cache.', 'error');
+      } else {
+        showToast('Account and cloud data deleted.', 'success');
+      }
+    } catch (err) {
+      setDeleteAccountError(err instanceof Error ? err.message : 'Account deletion could not be completed. Please retry.');
+    } finally {
+      setDeleteAccountBusy(false);
     }
-    setDeleteAccountOpen(false);
-    setDeleteAccountBusy(false);
-    await signOut();
-    if (localCleanupFailed) showToast('Account deleted. Clear this browser’s site data to remove its remaining local cache.', 'error');
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
