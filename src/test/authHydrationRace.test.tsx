@@ -7,6 +7,7 @@ const {
   mockSignInWithPassword,
   mockSignUp,
   mockSignOut,
+  mockClearPersistedSession,
   mockOnAuthStateChange,
   mockDatasetFetch,
   mockFlushOfflineQueue,
@@ -19,6 +20,7 @@ const {
   mockSignInWithPassword: vi.fn(),
   mockSignUp: vi.fn(),
   mockSignOut: vi.fn(),
+  mockClearPersistedSession: vi.fn().mockReturnValue(true),
   mockOnAuthStateChange: vi.fn(),
   mockDatasetFetch: vi.fn(),
   mockFlushOfflineQueue: vi.fn().mockResolvedValue(0),
@@ -29,6 +31,7 @@ const {
 
 vi.mock('../lib/supabase', () => ({
   isSupabaseConfigured: true,
+  clearPersistedSupabaseSession: mockClearPersistedSession,
   supabase: {
     auth: {
       getSession: mockGetSession,
@@ -100,6 +103,8 @@ describe('LedgerContext auth hydration race', () => {
     mockSignInWithPassword.mockReset();
     mockSignUp.mockReset();
     mockSignOut.mockReset();
+    mockClearPersistedSession.mockReset();
+    mockClearPersistedSession.mockReturnValue(true);
     mockOnAuthStateChange.mockReset();
     mockDatasetFetch.mockReset();
     mockFlushOfflineQueue.mockReset();
@@ -146,6 +151,42 @@ describe('LedgerContext auth hydration race', () => {
     });
     expect(mockSignOut).toHaveBeenNthCalledWith(1);
     expect(mockSignOut).toHaveBeenNthCalledWith(2, { scope: 'local' });
+  });
+
+  it('removes the persisted Supabase token if both SDK sign-out attempts fail', async () => {
+    mockDatasetFetch.mockResolvedValue(createBlankUserData(oldUser));
+    mockSignOut
+      .mockRejectedValueOnce(new Error('network unavailable'))
+      .mockRejectedValueOnce(new Error('local storage unavailable'));
+    mockClearPersistedSession.mockReturnValue(true);
+    render(<LedgerProvider><ProfileHarness /></LedgerProvider>);
+    await waitFor(() => expect(screen.getByTestId('profile-id')).toHaveTextContent(oldUser.id));
+    await act(async () => { screen.getByRole('button', { name: 'Sign out' }).click(); });
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent('local-user');
+      expect(screen.getByTestId('toast')).toHaveTextContent(
+        'Signed out on this device. Server session revocation could not be confirmed.',
+      );
+    });
+    expect(mockClearPersistedSession).toHaveBeenCalledOnce();
+  });
+
+  it('warns when both SDK sign-out and persisted-token cleanup fail', async () => {
+    mockDatasetFetch.mockResolvedValue(createBlankUserData(oldUser));
+    mockSignOut
+      .mockRejectedValueOnce(new Error('network unavailable'))
+      .mockRejectedValueOnce(new Error('local storage unavailable'));
+    mockClearPersistedSession.mockReturnValue(false);
+    render(<LedgerProvider><ProfileHarness /></LedgerProvider>);
+    await waitFor(() => expect(screen.getByTestId('profile-id')).toHaveTextContent(oldUser.id));
+    await act(async () => { screen.getByRole('button', { name: 'Sign out' }).click(); });
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent('local-user');
+      expect(screen.getByTestId('toast')).toHaveTextContent(
+        'Workspace cleared, but the saved sign-in could not be removed.',
+      );
+    });
+    expect(mockClearPersistedSession).toHaveBeenCalledOnce();
   });
 
   it('ignores an in-flight Realtime refresh after switching to another account', async () => {
