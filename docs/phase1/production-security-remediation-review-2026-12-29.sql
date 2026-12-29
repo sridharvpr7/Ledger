@@ -18,14 +18,15 @@ DECLARE
   v_transfer oid;
   v_trigger oid;
 BEGIN
-  SELECT p.oid INTO v_transfer
-  FROM pg_proc p
-  JOIN pg_namespace n ON n.oid = p.pronamespace
-  WHERE n.nspname = 'public'
-    AND p.proname = 'transfer_between_wallets'
-    AND pg_get_function_identity_arguments(p.oid) =
-      'p_from_wallet_id uuid, p_to_wallet_id uuid, p_amount numeric, p_description text, p_occurred_at timestamp with time zone'
-    AND p.prosecdef;
+  SELECT to_regprocedure(
+    'public.transfer_between_wallets(uuid,uuid,numeric,text,timestamptz)'
+  )::oid INTO v_transfer;
+
+  IF v_transfer IS NOT NULL AND NOT (
+    SELECT p.prosecdef FROM pg_proc p WHERE p.oid = v_transfer
+  ) THEN
+    RAISE EXCEPTION 'Preflight failed: transfer function is no longer SECURITY DEFINER';
+  END IF;
 
   IF v_transfer IS NULL THEN
     RAISE EXCEPTION 'Preflight failed: expected Production transfer SECURITY DEFINER signature not found';
