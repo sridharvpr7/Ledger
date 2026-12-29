@@ -1435,6 +1435,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const addGoal = useCallback(
     (goal: Omit<Goal, 'id'>): boolean => {
       const id = makeId('goal');
+      if (sessionMode === 'supabase' && !supabase) {
+        showToast('Could not create goal: cloud connection is unavailable.', 'error');
+        return false;
+      }
       if (sessionMode === 'supabase' && supabase && !queueFinancialMutation(data.profile.id, 'goals', 'upsert', {
         id, user_id: data.profile.id, name: goal.name, icon: goal.icon, color: goal.color,
         target_amount: goal.targetAmount, current_amount: goal.currentAmount, target_date: goal.targetDate ?? null,
