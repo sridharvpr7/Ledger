@@ -843,13 +843,15 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     let revokeWarning = false;
     if (supabase) {
       try {
-        await supabase.auth.signOut();
+        const { error } = await supabase.auth.signOut();
+        if (error) throw error;
       } catch {
         // A global sign-out can fail when offline. Still revoke this device's
         // persisted session so a reload cannot silently restore the workspace.
         revokeWarning = true;
         try {
-          await supabase.auth.signOut({ scope: 'local' });
+          const { error } = await supabase.auth.signOut({ scope: 'local' });
+          if (error) throw error;
         } catch {
           // Clear the in-memory workspace below even if the SDK reports an
           // unexpected local cleanup error; never keep showing private data.
@@ -865,7 +867,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       revokeWarning
         ? 'Signed out on this device. Server session revocation could not be confirmed.'
         : 'Signed out',
-      revokeWarning ? 'warning' : 'info',
+      revokeWarning ? 'error' : 'info',
     );
   }, [showToast]);
 
