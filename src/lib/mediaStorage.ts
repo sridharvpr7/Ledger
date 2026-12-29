@@ -108,7 +108,10 @@ export async function uploadUserMedia(params: {
       .from(MEDIA_BUCKET)
       .createSignedUrl(path, 24 * 60 * 60);
     if (signErr || !signed?.signedUrl) {
-      await supabase.storage.from(MEDIA_BUCKET).remove([path]);
+      const { error: cleanupError } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
+      if (cleanupError) {
+        console.error('Private media cleanup failed after signed URL creation failed.', cleanupError.message);
+      }
       return { error: signErr?.message ?? 'Could not create a private image link.' };
     }
     return { url: signed.signedUrl, path };
@@ -122,8 +125,11 @@ export async function deleteUserMedia(urlOrPath?: string): Promise<void> {
   const path = extractStoragePath(urlOrPath);
   if (!path) return;
   try {
-    await supabase.storage.from(MEDIA_BUCKET).remove([path]);
-  } catch {
-    // non-fatal cleanup
+    const { error } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
+    if (error) {
+      console.error('Private media cleanup failed.', error.message);
+    }
+  } catch (error) {
+    console.error('Private media cleanup failed.', error instanceof Error ? error.message : 'unknown error');
   }
 }
