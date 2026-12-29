@@ -1,0 +1,95 @@
+# Test migration recovery notes — 2026-12-29
+
+## Scope and confidence
+
+The Test project `regakrllhpzmoqcpkild` records migration version
+`20261229082733` as `phase1_integrity_nan_linked_delete_storage_session`,
+but the exact SQL source is absent from the inspected GitHub branch. The
+following is a **catalog-derived reconstruction of observable effects**, not
+the original migration text. It must not be used to fabricate or replay the
+missing migration.
+
+All observations below are read-only catalog checks against Expensa-Test.
+No rows, Storage objects, Auth users, or migration-history records were changed.
+
+## Observable database effects
+
+### Numeric NaN guards
+
+The public schema currently has 33 check constraints whose names end in
+`_not_nan`. They reject PostgreSQL numeric `NaN` values on financial and
+investment values including transaction amounts, wallet balances/credit
+limits, budget amounts, goal balances/targets, bills, loans, loan history,
+mutual-fund and stock transactions, NAV values, reminders, and Telegram undo
+amounts.
+
+The catalog currently reports 195 public constraints, all 195 validated and
+zero marked NOT VALID. This is a current-state observation; it does not prove
+that all 33 NaN guards were introduced by this one migration.
+
+### Private authorization tables
+
+The private schema `expensa_private` contains:
+
+- `challenge_deletion_authorizations`
+- `financial_payment_authorizations`
+
+Both tables have RLS enabled, are owned by `postgres`, have no RLS policies,
+and have no direct SELECT/INSERT/UPDATE/DELETE grants for `anon`,
+`authenticated`, or `service_role`. Their primary keys include transaction
+identity plus backend PID and transaction XID, supporting short-lived,
+transaction-scoped authorization markers used by trusted database functions.
+
+### Linked financial-record deletion protection
+
+The public trigger function `keep_linked_financial_record()` is
+SECURITY DEFINER with `search_path = pg_catalog, public`. It raises an error
+when a bill, loan, or goal is directly deleted while a linked payment
+transaction remains. The observed BEFORE DELETE triggers are:
+
+- `keep_linked_bill` on `bills`
+- `keep_linked_loan` on `loans`
+- `keep_linked_goal` on `goals`
+
+### Storage owner-session guard
+
+The private helper `expensa_private.current_auth_user_exists()` is a
+STABLE SECURITY DEFINER SQL function with an empty search_path. It returns
+whether the current `auth.uid()` still exists in `auth.users`. It is
+executable by `authenticated` and not by `anon` or `service_role`.
+
+All four `expensa-media` Storage object policies (SELECT, INSERT, UPDATE,
+DELETE) require both the authenticated user's UUID as the first path segment
+and a positive result from this helper. The bucket remains private, has a
+5 MiB file limit, and allows JPEG/JPG/PNG/WEBP.
+
+## Related account-deletion implementation (separate evidence)
+
+The active Test `delete-account` Edge Function is version 5 with
+`verify_jwt=true`. Its current source validates the Bearer token subject
+against the expected Supabase issuer and authenticated role, confirms the
+Auth user exists through the Admin API, removes files under that user's
+Storage prefix in batches, then deletes the Auth user. This ordering means a
+failure during Auth deletion can occur after that user's Storage files have
+already been removed; the function returns a generic failure and does not
+attempt to restore those files. Do not use a real account for destructive E2E.
+
+## Migration parity decision
+
+- Keep `20261229082733` flagged as source-missing / parity-unresolved.
+- Do not insert, delete, repair, or rename migration-history rows.
+- Do not generate a replacement SQL file from this summary.
+- Recover the original SQL from a trusted backup, deployment artifact, or
+  original authoring environment before claiming source parity.
+- A separately reviewed forward migration may be prepared only after the
+  complete desired state and current Git history are reconciled.
+
+## Next safe verification
+
+1. Add non-destructive tests for direct linked-record delete rejection and
+   authenticated Storage owner-path policy behavior.
+2. Keep account deletion, Storage object removal, and signed-URL lifecycle
+   tests blocked until a disposable Test identity and uploaded-file proof are
+   explicitly established.
+3. Preserve Production as read-only until a verified backup and isolated
+   restore drill are available.
