@@ -8,9 +8,9 @@
 
 The Supabase organization is on the Free plan. Supabase's current backup guidance recommends regular CLI exports for Free projects. The CLI dump excludes Supabase-managed schemas (including `auth` and `storage`) and extension schemas; the default dump is schema-only and does not include data or custom roles. Storage object bytes are not included in database backups. A successful dump is not a restore test.
 
-Official references:
+Official references (checked 2026-12-29):
 - [Supabase Database Backups](https://supabase.com/docs/guides/platform/backups)
-- [Supabase CLI `db dump`](https://supabase.com/docs/reference/cli/supabase-config)
+- [Supabase CLI v3 migration guide](https://supabase.com/docs/guides/local-development/cli/migrating-to-v3)
 - [Backup and Restore using the CLI](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore)
 
 ## Preconditions
@@ -29,7 +29,7 @@ Official references:
 
 ## Create protected backup files (PowerShell)
 
-The following pattern reads the connection string as a secure prompt, avoids putting its literal value in shell history, and keeps outputs outside the repository. Review the current CLI help before using the documented `--remote` flag.
+The following pattern reads the connection string through a secure prompt and keeps outputs outside the repository. Supabase CLI v3 accepts a database URL as `--remote=<url>`; it prints a `Target:` line and does not require linking the checkout. The commands below use that explicit URL target. Check the `Target:` line for the Test project before accepting each dump.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -57,14 +57,22 @@ if ($uri.Host -eq 'db.regakrllhpzmoqcpkild.supabase.co') {
   throw 'Connection target is not positively identified as Expensa-Test. Stop.'
 }
 
-supabase db dump --remote="$env:SUPABASE_DB_URL" --role-only --file (Join-Path $backupDir 'roles.sql')
+supabase db dump --remote="$env:SUPABASE_DB_URL" -f (Join-Path $backupDir 'roles.sql') --role-only
 if ($LASTEXITCODE -ne 0) { throw 'Role dump failed.' }
 
-supabase db dump --remote="$env:SUPABASE_DB_URL" --file (Join-Path $backupDir 'schema.sql')
+supabase db dump --remote="$env:SUPABASE_DB_URL" -f (Join-Path $backupDir 'schema.sql')
 if ($LASTEXITCODE -ne 0) { throw 'Schema dump failed.' }
 
-supabase db dump --remote="$env:SUPABASE_DB_URL" --data-only --use-copy --file (Join-Path $backupDir 'data.sql')
+supabase db dump --remote="$env:SUPABASE_DB_URL" -f (Join-Path $backupDir 'data.sql') --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
 if ($LASTEXITCODE -ne 0) { throw 'Data dump failed.' }
+
+# Preserve Supabase migration history separately so the restored project's
+# applied-version ledger can be compared with the source.
+supabase db dump --remote="$env:SUPABASE_DB_URL" -f (Join-Path $backupDir 'migration-history-schema.sql') --schema supabase_migrations
+if ($LASTEXITCODE -ne 0) { throw 'Migration history schema dump failed.' }
+
+supabase db dump --remote="$env:SUPABASE_DB_URL" -f (Join-Path $backupDir 'migration-history-data.sql') --use-copy --data-only --schema supabase_migrations
+if ($LASTEXITCODE -ne 0) { throw 'Migration history data dump failed.' }
 
 Get-FileHash (Join-Path $backupDir 'roles.sql'), (Join-Path $backupDir 'schema.sql'), (Join-Path $backupDir 'data.sql') -Algorithm SHA256 |
   Format-Table Path, Hash -AutoSize
@@ -90,12 +98,15 @@ Supabase database dumps exclude the managed `storage` schema and do not contain 
 
 1. Provision/use a separate disposable Supabase project or local Supabase stack. It must not be Production and must not be the source Test project.
 2. Review the target project identity and plan tier/cost before provisioning. Do not create a paid project without explicit cost approval.
-3. Follow the current official restore guide and CLI help for the installed version. Restore roles, schema, and data in the supported order; review default privileges before restore because the target's default grants can be broader than the source dump.
-4. Recreate required Supabase-managed configuration separately: Auth providers/settings (without copying production secrets), Storage bucket configuration and policies, Edge Functions, secrets, webhooks, and scheduled jobs. Do not copy live tokens or production credentials into the disposable target.
-5. Restore Storage objects separately through Storage API, preserving paths; verify object count and SHA-256 hashes.
-6. Compare source vs restored schema objects, migration history, key table row counts, constraints, indexes, RLS policies, function definitions/privileges, and representative data invariants. Validate login only with disposable identities created in the restore target.
-7. Run the app's unit/build suite and controlled authenticated read/write/negative-path tests against the isolated target only.
-8. Record timings, warnings, missing managed configuration, data-count differences, and exact CLI versions. Keep the backup until an independent reviewer signs off.
+3. Install PostgreSQL client tools and verify `psql --version`. Get the disposable target's connection string locally and positively identify its project ref. Never use the source Test URL for restore.
+4. Review the target's default privileges before restore. Supabase warns that target defaults can grant broader access than the source dump; use the official privilege-revocation guidance in the docs before restoring.
+5. Restore using the documented `psql` workflow (not a `supabase db restore` subcommand): run `psql --single-transaction --variable ON_ERROR_STOP=1 --file roles.sql --file schema.sql --command 'SET session_replication_role = replica' --file data.sql --dbname <DISPOSABLE_TARGET_URL>`. First inspect the role dump for any environment-specific role grants and follow the official troubleshooting notes if the target rejects platform-managed roles. Do not improvise edits to the dump; document and review any required adjustment.
+6. Restore the saved `supabase_migrations` schema/data separately only if preserving migration history is required, following the official guide's ordering and validating the target ledger against the restored schema. Do not blindly mark migrations applied.
+7. Recreate required Supabase-managed configuration separately: Auth providers/settings (without copying production secrets), Storage bucket configuration and policies, Edge Functions, secrets, webhooks, and scheduled jobs. Do not copy live tokens or production credentials into the disposable target.
+8. Restore Storage objects separately through Storage API, preserving paths; verify object count and SHA-256 hashes.
+9. Compare source vs restored schema objects, migration history, key table row counts, constraints, indexes, RLS policies, function definitions/privileges, and representative data invariants. Validate login only with disposable identities created in the restore target.
+10. Run the app's unit/build suite and controlled authenticated read/write/negative-path tests against the isolated target only.
+11. Record timings, warnings, missing managed configuration, data-count differences, and exact CLI versions. Keep the backup until an independent reviewer signs off.
 
 ## Acceptance criteria
 
@@ -106,4 +117,4 @@ Supabase database dumps exclude the managed `storage` schema and do not contain 
 - [ ] Schema, data counts, constraints, RLS, function grants and Storage lifecycle checks reconciled.
 - [ ] Restore limitations and recovery time documented and independently reviewed.
 
-**Current result: BLOCKED / NOT VERIFIED.** This runbook does not constitute a backup. Until the dumps and isolated restore are actually performed and verified, backup/restore remains a Phase 1 release blocker.
+**Current result: BLOCKED / NOT VERIFIED.** This runbook does not constitute a backup. The documented workflow was reconciled against Supabase's current CLI v3 and restore guide on 2026-12-29. Until the dumps and isolated restore are actually performed and verified, backup/restore remains a Phase 1 release blocker.
