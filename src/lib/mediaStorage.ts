@@ -83,6 +83,18 @@ export async function uploadUserMedia(params: {
     }
   }
 
+  // The caller-supplied folder prefix must never be trusted as proof of
+  // ownership. Enforce the active Supabase identity at the shared upload
+  // boundary so every caller (avatars and goal images) gets the same guard.
+  try {
+    const { data: authState, error: authError } = await supabase.auth.getUser();
+    if (authError || !authState.user || authState.user.id !== params.userId) {
+      return { error: 'Your account is still switching. Please wait for your profile to finish loading, then try again.' };
+    }
+  } catch {
+    return { error: 'Could not verify your signed-in account before uploading. Please retry.' };
+  }
+
   const ext = extFromMime(params.file.type);
   const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
