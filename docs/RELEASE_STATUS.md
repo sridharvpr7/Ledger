@@ -89,6 +89,6 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - Read-only Production inventory confirms deployed `amfi-nav-sync` v6 has `verify_jwt=false` and still runs the old permissive source. The repository fix is **not deployed to Production**; no Production functions or secrets were changed.
 - `send-push` is not deployed in either Test or Production at the time of inventory.
 - Evidence and exact follow-up: [Edge Function authorization follow-up](phase1/edge-function-authorization-follow-up-2026-12-29.md).
-- CI is still running for the final code changes; test/build/audit status must be confirmed against the final SHA before marking this work verified.
+- CI run #149 (`52458970680`) for source SHA `146ecc0683e1ff6368bd014694bc5525a423a6dc` completed successfully: npm ci, npm test (including the new push and cron authorization tests), build, high-severity npm audit, secret scan, and CLI state guard passed.
 
 **Phase 1 remains NOT COMPLETE.**
