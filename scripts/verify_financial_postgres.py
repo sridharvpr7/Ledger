@@ -5,6 +5,7 @@ No existing database connection settings are read.
 """
 import concurrent.futures
 import ctypes
+import ctypes.util
 import json
 import os
 from pathlib import Path
@@ -16,7 +17,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 BIN = Path(sys.argv[1]).resolve()
 DLLS = os.add_dll_directory(str(BIN)) if os.name == "nt" else None
-lib = ctypes.CDLL(str(BIN / ("libpq.dll" if os.name == "nt" else "libpq.so")))
+libpq_path = BIN / "libpq.dll" if os.name == "nt" else ctypes.util.find_library("pq")
+if not libpq_path:
+    raise RuntimeError("libpq was not found; install PostgreSQL client libraries")
+lib = ctypes.CDLL(str(libpq_path))
 for name, args, result in [
     ("PQconnectdb", [ctypes.c_char_p], ctypes.c_void_p),
     ("PQstatus", [ctypes.c_void_p], ctypes.c_int),
@@ -115,9 +119,12 @@ create table goals(id uuid primary key, user_id uuid not null, name text not nul
 
 def tests():
     query(FIXTURE)
-    for migration in ("0012_atomic_ledger_transactions.sql", "0013_atomic_financial_payments.sql",
-                      "0014_financial_record_edits.sql", "0015_atomic_goal_contributions.sql",
-                      "0016_money_saving_challenges.sql", "0017_delete_saving_challenge.sql"):
+    for migration in ("20261228083416_atomic_ledger_transactions.sql",
+                      "20261228083440_atomic_financial_payments.sql",
+                      "20261228083455_financial_record_edits.sql",
+                      "20261228083500_atomic_goal_contributions.sql",
+                      "20261228083519_money_saving_challenges.sql",
+                      "20261228083744_delete_saving_challenge.sql"):
         query((ROOT / "supabase/migrations" / migration).read_text(encoding="utf-8-sig"))
         print("APPLIED", migration, flush=True)
     query(f"insert into wallets values ('{A}','{USER}',100),('{B}','{USER}',20)")
@@ -278,8 +285,13 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="expensa-pg-") as tmp:
         data = Path(tmp) / "data"
         run("initdb", "-D", data, "-U", "expensa_test", "--no-locale", "-E", "UTF8")
-        run("pg_ctl", "-D", data, "-l", Path(tmp) / "postgres.log",
-            "-o", f"-p {port} -h 127.0.0.1", "-w", "start")
+        server_log = Path(tmp) / "postgres.log"
+        try:
+            run("pg_ctl", "-D", data, "-l", server_log,
+                "-o", f"-p {port} -h 127.0.0.1 -k {tmp}", "-w", "start")
+        except RuntimeError as exc:
+            details = server_log.read_text(encoding="utf-8", errors="replace") if server_log.exists() else "(server log not created)"
+            raise RuntimeError(f"{exc}\\nPostgreSQL server log:\\n{details}") from exc
         try:
             print(query("select version()")[0][0], flush=True)
             tests()
