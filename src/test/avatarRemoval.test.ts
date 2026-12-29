@@ -44,7 +44,7 @@ describe('removeAvatarForCurrentUser', () => {
     expect(deleteMedia).not.toHaveBeenCalled();
   });
 
-  it('deletes matching media before clearing the profile avatar', async () => {
+  it('persists the cleared profile reference before deleting matching media', async () => {
     const calls: string[] = [];
     const updateProfile = vi.fn(() => calls.push('profile'));
     const deleteMedia = vi.fn(async () => { calls.push('media'); return true; });
@@ -64,7 +64,7 @@ describe('removeAvatarForCurrentUser', () => {
     expect(result).toBe('removed');
     expect(updateProfile).toHaveBeenCalledWith({ avatarUrl: null });
     expect(deleteMedia).toHaveBeenCalledWith('https://storage.example/expensa-media/matching/avatar.jpg');
-    expect(calls).toEqual(['media', 'profile']);
+    expect(calls).toEqual(['persist-profile', 'profile', 'media']);
   });
 
   it('does not delete the object when clearing the profile reference fails', async () => {
@@ -110,8 +110,9 @@ describe('removeAvatarForCurrentUser', () => {
     expect(calls).toEqual(['persist-profile', 'local-profile', 'delete-media']);
   });
 
-  it('preserves the profile avatar when Storage deletion fails', async () => {
+  it('clears the profile reference even when Storage deletion fails', async () => {
     const updateProfile = vi.fn();
+    const persistProfile = vi.fn().mockResolvedValue(true);
     const deleteMedia = vi.fn().mockResolvedValue(false);
 
     const result = await removeAvatarForCurrentUser({
@@ -121,13 +122,15 @@ describe('removeAvatarForCurrentUser', () => {
       }),
       profileUserId: 'matching-account',
       avatarUrl: 'https://storage.example/expensa-media/matching/avatar.jpg',
+      persistProfile,
       updateProfile,
       deleteMedia,
     });
 
     expect(result).toBe('storage-error');
+    expect(persistProfile).toHaveBeenCalledWith({ avatarUrl: null });
     expect(deleteMedia).toHaveBeenCalledOnce();
-    expect(updateProfile).not.toHaveBeenCalled();
+    expect(updateProfile).toHaveBeenCalledWith({ avatarUrl: null });
   });
 
   it('does nothing when the matching profile has no avatar', async () => {
