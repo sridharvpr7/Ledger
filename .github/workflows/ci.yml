@@ -55,7 +55,12 @@ jobs:
         run: python3 scripts/verify_financial_postgres.py "$(pg_config --bindir)"
 
       - run: npm test
-      - run: npm run build
+      - name: Build for root-hosted deployments
+        run: npm run build
+      - name: Build for GitHub Pages project path
+        run: npm run build
+        env:
+          VITE_BASE_PATH: /Ledger/
       - run: npm audit --audit-level=high
 
       - name: Scan repository for secrets
