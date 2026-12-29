@@ -201,7 +201,7 @@ interface LedgerContextValue {
     transactionId?: string,
   ) => void;
 
-  updateProfile: (patch: Partial<Profile>) => void;
+  updateProfile: (patch: Partial<Profile>, options?: { persist?: boolean }) => void;
   updateInvestmentTrackingSettings: (patch: Partial<InvestmentTrackingSettings>) => void;
   addInvestmentTransaction: (tx: Omit<InvestmentTxRecord, 'id'>) => void;
   addToWatchlist: (item: Omit<WatchlistItem, 'id' | 'addedAt'>) => void;
@@ -2850,13 +2850,13 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
   // Profile & Backup
   const updateProfile = useCallback(
-    (patch: Partial<Profile>) => {
+    (patch: Partial<Profile>, options?: { persist?: boolean }) => {
       setData((prev) => ({
         ...prev,
         profile: { ...prev.profile, ...patch },
       }));
-      if (sessionMode === 'supabase') {
-        syncProfilePatch(data.profile.id, patch, (msg) =>
+      if (sessionMode === 'supabase' && options?.persist !== false) {
+        void syncProfilePatch(data.profile.id, patch, (msg) =>
           showToast(`Sync error: ${msg}`, 'error'),
         );
       }
