@@ -85,6 +85,54 @@ describe('LedgerContext auth hydration race', () => {
     });
   });
 
+  it('clears auth restoration and reports a recoverable error when initial session lookup rejects', async () => {
+    mockGetSession.mockRejectedValueOnce(new Error('temporary auth lookup failure'));
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
+      expect(screen.getByTestId('toast')).toHaveTextContent(
+        'Could not restore your session. Please sign in again.',
+      );
+    });
+    expect(mockDatasetFetch).not.toHaveBeenCalled();
+  });
+
+  it('ignores a rejected initial session lookup after a newer sign-in event', async () => {
+    const initialSession = deferred<{ data: { session: { user: typeof currentUser } } }>();
+    mockGetSession.mockReturnValueOnce(initialSession.promise);
+    mockDatasetFetch.mockResolvedValue(createBlankUserData(currentUser));
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    mockCurrentUser.current = currentUser;
+    await act(async () => {
+      mockAuthCallback.current?.('SIGNED_IN', { user: currentUser });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+      expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
+    });
+
+    await act(async () => {
+      initialSession.reject(new Error('stale initial lookup failure'));
+      await initialSession.promise.catch(() => undefined);
+    });
+
+    expect(screen.getByTestId('toast')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+  });
+
   it('stops stale hydration after its offline queue flush fails', async () => {
     const oldFlush = deferred<number>();
     mockFlushOfflineQueue.mockImplementation((userId: string) =>
