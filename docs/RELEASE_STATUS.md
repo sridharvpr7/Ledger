@@ -184,3 +184,10 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - Test Edge Functions remain limited to `delete-account` v5; Telegram functions are still not deployed.
 - GitHub Actions CI run #186 (ID `52460572168`) for the RLS migration commit completed successfully: npm ci, npm test, npm run build, high-severity npm audit, and secret scan all passed. Run: https://github.com/sridharvpr7/Ledger/actions/runs/52460572168.
 - Production remains read-only.
+
+### Migration parity recheck — 2026-12-29
+
+- Re-enumerated the GitHub `main` migration directory: **44 executable `.sql` migrations**; two non-executable backup/incomplete files remain excluded.
+- Re-read Expensa-Test migration history: **44 applied versions**.
+- Compared all timestamp versions: **44/44 exact match**, zero missing in either direction, zero duplicate versions.
+- No migration repair or history manipulation was performed.
