@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockResolve } = vi.hoisted(() => ({ mockResolve: vi.fn() }));
 
-vi.mock('../../lib/mediaStorage', () => ({
+vi.mock('../lib/mediaStorage', () => ({
   extractStoragePath: (value: string) => value.includes('/expensa-media/')
     ? value.split('/expensa-media/')[1].split('?')[0]
     : (value.includes('://') ? null : value),
