@@ -1605,13 +1605,14 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (sessionMode === 'supabase') {
-        if (!supabase) {
+        const client = supabase;
+        if (!client) {
           showToast('Could not delete goal: cloud connection is unavailable.', 'error');
           return false;
         }
         const result = await deleteGoalAndCleanupMedia({
           deleteGoal: async () => {
-            const { data: deleted, error } = await supabase
+            const { data: deleted, error } = await client
               .from('goals')
               .delete()
               .eq('id', id)
