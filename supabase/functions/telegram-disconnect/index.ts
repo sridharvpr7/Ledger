@@ -2,6 +2,10 @@
 // Securely revokes the Telegram connection and cleans up pending link tokens / actions.
 
 import { corsHeaders, createAdminClient, sendTelegramMessage } from '../_shared/telegram.ts';
+import {
+  cleanupTelegramDisconnect,
+  unwrapTelegramDatabaseResult,
+} from '../_shared/telegramDatabaseOperations.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -21,26 +25,49 @@ Deno.serve(async (req) => {
     }
 
     const userId = userData.user.id;
-    const { data: existing } = await supabase
+    const { data: existing, error: lookupErr } = await supabase
       .from('telegram_connections')
       .select('telegram_user_id')
       .eq('user_id', userId)
       .maybeSingle();
 
-    await supabase.from('telegram_connections').delete().eq('user_id', userId);
-    await supabase.from('telegram_link_tokens').delete().eq('user_id', userId);
-    await supabase.from('telegram_pending_actions').delete().eq('user_id', userId);
+    unwrapTelegramDatabaseResult('connection lookup', { data: existing, error: lookupErr });
 
+    // Execute in a stable order. Each DELETE is idempotent, so a retry after a
+    // partial failure can safely repeat completed steps and finish the cleanup.
+    await cleanupTelegramDisconnect({
+      deleteConnection: async () => {
+        const { error } = await supabase.from('telegram_connections').delete().eq('user_id', userId);
+        return { data: null, error };
+      },
+      deleteLinkTokens: async () => {
+        const { error } = await supabase.from('telegram_link_tokens').delete().eq('user_id', userId);
+        return { data: null, error };
+      },
+      deletePendingActions: async () => {
+        const { error } = await supabase.from('telegram_pending_actions').delete().eq('user_id', userId);
+        return { data: null, error };
+      },
+    });
+
+    // Database cleanup is authoritative. A notification failure must not turn
+    // a completed disconnect into an apparent failure that encourages retries.
+    let notificationSent = false;
     const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
     if (botToken && existing?.telegram_user_id) {
-      await sendTelegramMessage(
-        botToken,
-        existing.telegram_user_id,
-        '🔌 Your EXPENSA account has been disconnected from Telegram.',
-      );
+      try {
+        await sendTelegramMessage(
+          botToken,
+          existing.telegram_user_id,
+          '🔌 Your EXPENSA account has been disconnected from Telegram.',
+        );
+        notificationSent = true;
+      } catch (notificationErr) {
+        console.warn('Telegram disconnect completed but notification failed:', notificationErr);
+      }
     }
 
-    return new Response(JSON.stringify({ disconnected: true }), {
+    return new Response(JSON.stringify({ disconnected: true, notificationSent }), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
