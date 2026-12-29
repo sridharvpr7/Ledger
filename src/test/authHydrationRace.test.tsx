@@ -9,6 +9,7 @@ const {
   mockFlushOfflineQueue,
   mockAuthCallback,
   mockCurrentUser,
+  mockRealtimeCallbacks,
 } = vi.hoisted(() => ({
   mockGetSession: vi.fn(),
   mockGetUser: vi.fn(),
@@ -17,6 +18,7 @@ const {
   mockFlushOfflineQueue: vi.fn().mockResolvedValue(0),
   mockAuthCallback: { current: null as null | ((event: string, session: { user: { id: string; email: string } } | null) => void) },
   mockCurrentUser: { current: null as null | { id: string; email: string } },
+  mockRealtimeCallbacks: [] as Array<() => void>,
 }));
 
 vi.mock('../lib/supabase', () => ({
@@ -27,10 +29,16 @@ vi.mock('../lib/supabase', () => ({
       getUser: mockGetUser,
       onAuthStateChange: mockOnAuthStateChange,
     },
-    channel: vi.fn(() => ({
-      on: vi.fn().mockReturnThis(),
-      subscribe: vi.fn().mockReturnThis(),
-    })),
+    channel: vi.fn(() => {
+      const channelInstance = {
+        on: vi.fn((_event: string, _filter: unknown, callback: () => void) => {
+          mockRealtimeCallbacks.push(callback);
+          return channelInstance;
+        }),
+        subscribe: vi.fn().mockReturnThis(),
+      };
+      return channelInstance;
+    }),
     removeChannel: vi.fn(),
     from: vi.fn(),
   },
@@ -77,6 +85,7 @@ describe('LedgerContext auth hydration race', () => {
     mockFlushOfflineQueue.mockReset();
     mockFlushOfflineQueue.mockResolvedValue(0);
     mockAuthCallback.current = null;
+    mockRealtimeCallbacks.length = 0;
     mockCurrentUser.current = oldUser;
 
     mockGetSession.mockResolvedValue({ data: { session: { user: oldUser } } });
@@ -87,6 +96,59 @@ describe('LedgerContext auth hydration race', () => {
       mockAuthCallback.current = callback;
       return { data: { subscription: { unsubscribe: vi.fn() } } };
     });
+  });
+
+  it('ignores an in-flight Realtime refresh after switching to another account', async () => {
+    const staleRefresh = deferred<ReturnType<typeof createBlankUserData>>();
+    let oldUserFetches = 0;
+    mockDatasetFetch.mockImplementation((userId: string, email: string) => {
+      if (userId === oldUser.id) {
+        oldUserFetches += 1;
+        return oldUserFetches === 1
+          ? Promise.resolve(createBlankUserData({ ...oldUser, email }))
+          : staleRefresh.promise;
+      }
+      if (userId === currentUser.id) {
+        return Promise.resolve(createBlankUserData({ ...currentUser, email }));
+      }
+      throw new Error(`Unexpected user refresh: ${userId}`);
+    });
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(oldUser.id);
+      expect(mockRealtimeCallbacks.length).toBeGreaterThan(0);
+    });
+
+    const oldAccountRealtimeCallback = mockRealtimeCallbacks[0];
+    await act(async () => {
+      oldAccountRealtimeCallback();
+    });
+
+    await waitFor(() => {
+      expect(mockDatasetFetch).toHaveBeenCalledTimes(2);
+    }, { timeout: 1500 });
+
+    mockCurrentUser.current = currentUser;
+    await act(async () => {
+      mockAuthCallback.current?.('SIGNED_IN', { user: currentUser });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+    });
+
+    await act(async () => {
+      staleRefresh.resolve(createBlankUserData(oldUser));
+      await staleRefresh.promise;
+    });
+
+    expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
   });
 
   it('clears auth restoration and reports a recoverable error when initial session lookup rejects', async () => {
