@@ -105,3 +105,10 @@
 - GitHub main contains 44 executable migration SQL files; Expensa-Test contains 44 applied migration versions.
 - Exact version comparison passed 44/44 with zero missing, extra, or duplicate versions.
 - No migration history repair was performed.
+
+## 2026-12-29 continuation — Production security review
+
+- Confirmed exact current Production transfer function grants/search_path and the mutable `handle_updated_at` trigger function (16 dependent triggers).
+- Confirmed six legacy Telegram SECURITY DEFINER functions are service_role-only with pinned search_paths.
+- Prepared `docs/phase1/production-security-remediation-review-2026-12-29.sql` as a guarded Production-only draft outside `supabase/migrations`. Not executed.
+- Production remains unchanged; the security findings remain open until separately approved and post-change verified.
