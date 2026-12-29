@@ -113,3 +113,13 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - No cleanup was required because the run was read-only.
 
 **This closes only the public desktop smoke-test gate. Phase 1 remains IN PROGRESS / NOT COMPLETE; v1.0.0 remains NOT READY.**
+
+## 2026-12-29 — Expensa-Test authenticated API telemetry review (read-only)
+
+- Reviewed the latest 24-hour Test unified logs for project `regakrllhpzmoqcpkild`; no request payloads, user identifiers, tokens, or secrets were copied into this report.
+- Authenticated client traffic recorded successful HTTP 200 reads across 24 application REST resources, including transactions, wallets, categories, budgets, goals, bills, loans, investments, reminders, Telegram preferences/connections, and notification data.
+- Test logs also recorded successful HTTP 201 inserts for profiles, wallets, and categories; HTTP 204 profile updates; and HTTP 204 calls to `create_financial_record` and `apply_financial_payment`. This is supporting backend telemetry only, not a controlled repeatable end-to-end test or proof of cross-user isolation.
+- Observed non-2xx telemetry requiring careful interpretation: 7 POST /profiles responses with HTTP 409; Auth endpoints returned 400/401/403 in some requests; and 18 requests to an admin collation-check endpoint returned 404. These events are not enough to attribute a product defect: response bodies and request context were not inspected, and no matching duplicate-key PostgreSQL log was found. Do not suppress or change these responses without reproducing them under a known Test account and tracing their cause.
+- No database rows, Auth users, Storage objects, policies, functions, or secrets were changed during this review. Production was not accessed or modified.
+
+**Assessment:** Test has evidence of real authenticated API activity and successful financial RPC calls, but controlled authenticated browser E2E, multi-user isolation, and failure-path diagnosis remain open. Phase 1 remains IN PROGRESS / NOT COMPLETE; v1.0.0 remains NOT READY.
