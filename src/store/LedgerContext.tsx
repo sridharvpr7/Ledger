@@ -390,20 +390,25 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     const handleOnline = async () => {
       setIsOnline(true);
       if (sessionMode === 'supabase' && supabase && data.profile.id) {
+        const userId = data.profile.id;
+        const email = data.profile.email;
+        const fullName = data.profile.fullName;
         try {
-          const flushed = await flushOfflineQueue(data.profile.id);
+          const flushed = await flushOfflineQueue(userId);
           if (flushed > 0) {
             showToast(`Synced ${flushed} offline change(s) to cloud`, 'success');
           }
-          const remote = await fetchOrSeedUserDataset(
-            data.profile.id,
-            data.profile.email,
-            data.profile.fullName,
-          );
-          setData((prev) => ({
-            ...mergeCloudWithPendingOffline(remote, prev, loadOfflineQueue(data.profile.id)),
-            profile: { ...remote.profile, authProvider: prev.profile.authProvider },
-          }));
+          const { data: authState } = await supabase.auth.getUser();
+          if (authState.user?.id !== userId) return;
+          const remote = await fetchOrSeedUserDataset(userId, email, fullName);
+          setData((prev) => {
+            if (prev.profile.id !== userId) return prev;
+            const merged = mergeCloudWithPendingOffline(remote, prev, loadOfflineQueue(userId));
+            return {
+              ...merged,
+              profile: { ...remote.profile, authProvider: prev.profile.authProvider },
+            };
+          });
         } catch {
           // ignore transient reconnection error
         }
