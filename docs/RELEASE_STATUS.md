@@ -208,3 +208,10 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - This establishes a missing Auth parent row at write time, not a normal duplicate-profile conflict. A stale/invalid session referencing a deleted Auth identity is plausible but not proven by logs alone.
 - Added `docs/phase1/test-profile-conflict-409-diagnosis-2026-12-29.md`. No Auth user, profile, schema, constraint, policy, or Storage data was changed.
 - A same-user hydration deduplication regression test is in PR #29; its first CI run failed because the test asserted Promise object identity even though the async wrapper returns a distinct promise. The assertion was corrected to check a single underlying 24-table read fan-out; rerun CI is pending.
+
+## 2026-12-29 — PR #29 merged and main CI passed
+
+- Merged PR #29 (concurrent dataset hydration deduplication regression test): `3cb7b8e07848d62c1ed497f870381720d78fe4e3`.
+- PR CI Run #214 passed: npm ci, tests, build, high-severity npm audit, and secret scan.
+- Main push CI Run #215 passed the same checks.
+- The test asserts one underlying 24-table read fan-out for concurrent same-user hydration; it does not claim to solve stale/deleted Auth identity failures behind the separately diagnosed profile FK conflicts.
