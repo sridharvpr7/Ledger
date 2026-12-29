@@ -149,3 +149,9 @@ Earlier sections above preserve the original project baseline and should not be 
 - GitHub Actions CI run #186 (ID `52460572168`) completed successfully: npm ci, tests, build, high-severity npm audit, and secret scan passed.
 
 **Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
+
+### Migration parity recheck — 2026-12-29
+
+- Confirmed 44 executable SQL migration files on GitHub main and 44 applied migration records on Expensa-Test.
+- Exact timestamp-version comparison: 44/44 match; zero missing, extra, or duplicate versions. The two backup/incomplete non-SQL files are excluded from the executable set.
+- No migration history repair was needed.
