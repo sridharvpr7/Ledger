@@ -288,7 +288,7 @@ if __name__ == "__main__":
         server_log = Path(tmp) / "postgres.log"
         try:
             run("pg_ctl", "-D", data, "-l", server_log,
-                "-o", f"-p {port} -h 127.0.0.1", "-w", "start")
+                "-o", f"-p {port} -h 127.0.0.1 -k {tmp}", "-w", "start")
         except RuntimeError as exc:
             details = server_log.read_text(encoding="utf-8", errors="replace") if server_log.exists() else "(server log not created)"
             raise RuntimeError(f"{exc}\\nPostgreSQL server log:\\n{details}") from exc
