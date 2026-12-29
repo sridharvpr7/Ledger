@@ -93,6 +93,15 @@ REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE
   public.telegram_undo_tokens
 FROM anon, authenticated;
 
+-- New objects created by the Production migration owner must default to
+-- no browser-role access; each future table/function/sequence gets explicit grants.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE ALL ON TABLES FROM anon, authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE ALL ON SEQUENCES FROM anon, authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated;
+
 REVOKE DELETE ON TABLE public.profiles FROM anon, authenticated;
 REVOKE UPDATE, DELETE ON TABLE public.reminder_delivery_logs FROM anon, authenticated;
 REVOKE INSERT, UPDATE ON TABLE public.telegram_connections FROM anon, authenticated;
