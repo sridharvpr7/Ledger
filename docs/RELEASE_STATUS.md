@@ -67,7 +67,16 @@ Updated: 2026-12-29
 - Rechecked Expensa-Test advisors: leaked-password protection disabled; two authenticated SECURITY DEFINER RPCs remain intentional and ownership-checked; the service-only `telegram_processed_updates` table has no policies; two unused-index notices remain informational. All advisor categories completed.
 - Rechecked Production read-only: anonymous-executable SECURITY DEFINER `transfer_between_wallets`, leaked-password protection disabled, 30 RLS init-plan warnings, 17 unindexed-FK notices, and mutable search_path on `handle_updated_at` remain. No Production changes were made.
 - Test currently lists only the active `delete-account` Edge Function (v5, JWT verification enabled). Aggregate last-24-hour logs show 2 HTTP 200 and 5 HTTP 401 responses for that route, plus 2 HTTP 404 responses for `/functions/v1/telegram-link`. These are request-level observations, not proof of complete account-deletion or Telegram E2E.
-- **Deployment safety:** tracked `supabase/config.toml` points to Production project ref `mjtibponumrybuddbtph`, not Test. Do not run bare Supabase CLI migration/deployment commands from this checkout. Future Test operations must explicitly use and verify `regakrllhpzmoqcpkild`. Config was left unchanged pending deployment-automation review.
+- **CLI target reconciliation:** tracked `supabase/config.toml` has a Production-looking `project_id`, but the former tracked `.temp/project-ref` and `linked-project.json` identified Expensa-Test. Current Supabase docs specify `.temp/` is machine-local link state and must not be committed; the earlier assertion that `config.toml` alone proved remote CLI commands would target Production was corrected. Added `.temp/` and `.branches/` to `.gitignore` and removed all nine tracked `.temp` files from GitHub. New checkouts are unlinked; remote operations must explicitly link/target the intended ref.
 - Detailed evidence: [Test Edge Function and CLI target audit](phase1/test-edge-function-and-cli-target-audit-2026-12-29.md).
 
 This addendum does not close any live E2E, backup/restore, or Production reconciliation gate. **Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
+
+
+## 2026-12-29 Telegram deployment follow-up
+
+- Frontend code invokes `telegram-link` and `telegram-disconnect`, but the current Expensa-Test deployed-function inventory lists only `delete-account` v5. The two logged `telegram-link` 404 responses align with the missing deployment. Source files in Git do not establish deployment.
+- The full Telegram flow was not partially deployed because required secrets cannot be safely verified through the connected tools. The webhook requires `TELEGRAM_WEBHOOK_SECRET` and `TELEGRAM_BOT_TOKEN`; deployment and end-to-end validation remain blocked pending secure secret verification.
+- Supabase CLI machine-local state cleanup and corrected target interpretation are documented in [Test Edge Function and CLI target audit](phase1/test-edge-function-and-cli-target-audit-2026-12-29.md).
+
+**Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
