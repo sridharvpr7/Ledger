@@ -42,7 +42,7 @@ describe('removeAvatarForCurrentUser', () => {
     expect(deleteMedia).not.toHaveBeenCalled();
   });
 
-  it('clears the matching profile avatar and then deletes its media', async () => {
+  it('deletes matching media before clearing the profile avatar', async () => {
     const calls: string[] = [];
     const updateProfile = vi.fn(() => calls.push('profile'));
     const deleteMedia = vi.fn(async () => { calls.push('media'); return true; });
