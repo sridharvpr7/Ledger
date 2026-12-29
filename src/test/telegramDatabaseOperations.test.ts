@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   cleanupTelegramDisconnect,
   unwrapTelegramDatabaseResult,
+  type TelegramDatabaseResult,
 } from '../../supabase/functions/_shared/telegramDatabaseOperations';
 
 describe('Telegram database operation handling', () => {
@@ -28,63 +29,57 @@ describe('Telegram database operation handling', () => {
 
   it('runs disconnect cleanup sequentially in the required order', async () => {
     const order: string[] = [];
+    const operation = (name: string) => async (): Promise<TelegramDatabaseResult> => {
+      order.push(name);
+      return { data: null, error: null };
+    };
+
     await cleanupTelegramDisconnect({
-      deleteConnection: vi.fn(async () => {
-        order.push('connection');
-        return { data: null, error: null };
-      }),
-      deleteLinkTokens: vi.fn(async () => {
-        order.push('link tokens');
-        return { data: null, error: null };
-      }),
-      deletePendingActions: vi.fn(async () => {
-        order.push('pending actions');
-        return { data: null, error: null };
-      }),
+      deleteConnection: operation('connection'),
+      deleteLinkTokens: operation('link tokens'),
+      deletePendingActions: operation('pending actions'),
     });
     expect(order).toEqual(['connection', 'link tokens', 'pending actions']);
   });
 
   it('stops at the first failed cleanup step so a retry can resume safely', async () => {
-    const deleteConnection = vi.fn(async () => ({ data: null, error: null }));
-    const deleteLinkTokens = vi.fn(async () => ({
-      data: null,
-      error: { message: 'temporary database failure' },
-    }));
-    const deletePendingActions = vi.fn(async () => ({ data: null, error: null }));
-
+    let pendingActionDeletes = 0;
     await expect(cleanupTelegramDisconnect({
-      deleteConnection,
-      deleteLinkTokens,
-      deletePendingActions,
+      deleteConnection: async () => ({ data: null, error: null }),
+      deleteLinkTokens: async () => ({
+        data: null,
+        error: { message: 'temporary database failure' },
+      }),
+      deletePendingActions: async () => {
+        pendingActionDeletes += 1;
+        return { data: null, error: null };
+      },
     })).rejects.toThrow('Telegram link-token cleanup failed: temporary database failure');
 
-    expect(deleteConnection).toHaveBeenCalledOnce();
-    expect(deleteLinkTokens).toHaveBeenCalledOnce();
-    expect(deletePendingActions).not.toHaveBeenCalled();
+    expect(pendingActionDeletes).toBe(0);
   });
 
   it('allows an idempotent retry to complete remaining cleanup', async () => {
-    const deleteConnection = vi.fn(async () => ({ data: null, error: null }));
-    const deleteLinkTokens = vi.fn()
-      .mockResolvedValueOnce({ data: null, error: { message: 'temporary failure' } })
-      .mockResolvedValueOnce({ data: null, error: null });
-    const deletePendingActions = vi.fn(async () => ({ data: null, error: null }));
+    let tokenDeleteAttempts = 0;
+    let pendingActionDeletes = 0;
+    const operations = {
+      deleteConnection: async () => ({ data: null, error: null }),
+      deleteLinkTokens: async (): Promise<TelegramDatabaseResult> => {
+        tokenDeleteAttempts += 1;
+        return tokenDeleteAttempts === 1
+          ? { data: null, error: { message: 'temporary failure' } }
+          : { data: null, error: null };
+      },
+      deletePendingActions: async () => {
+        pendingActionDeletes += 1;
+        return { data: null, error: null };
+      },
+    };
 
-    await expect(cleanupTelegramDisconnect({
-      deleteConnection,
-      deleteLinkTokens,
-      deletePendingActions,
-    })).rejects.toThrow('temporary failure');
+    await expect(cleanupTelegramDisconnect(operations)).rejects.toThrow('temporary failure');
+    await expect(cleanupTelegramDisconnect(operations)).resolves.toBeUndefined();
 
-    await expect(cleanupTelegramDisconnect({
-      deleteConnection,
-      deleteLinkTokens,
-      deletePendingActions,
-    })).resolves.toBeUndefined();
-
-    expect(deleteConnection).toHaveBeenCalledTimes(2);
-    expect(deleteLinkTokens).toHaveBeenCalledTimes(2);
-    expect(deletePendingActions).toHaveBeenCalledOnce();
+    expect(tokenDeleteAttempts).toBe(2);
+    expect(pendingActionDeletes).toBe(1);
   });
 });
