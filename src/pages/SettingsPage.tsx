@@ -178,7 +178,14 @@ export function SettingsPage() {
       }
 
       updateProfile({ avatarUrl: res.url });
-      if (oldUrl && oldUrl !== res.url) void deleteUserMedia(oldUrl);
+      if (oldUrl && oldUrl !== res.url) {
+        const oldMediaDeleted = await deleteUserMedia(oldUrl);
+        if (!oldMediaDeleted) {
+          setAvatarPreview(null);
+          showToast('Profile picture updated, but the previous image could not be cleaned up.', 'error');
+          return;
+        }
+      }
       setAvatarPreview(null);
       showToast('Profile picture updated', 'success');
     } catch (err) {
@@ -211,6 +218,10 @@ export function SettingsPage() {
         return;
       }
       if (result === 'no-avatar') return;
+      if (result === 'storage-error') {
+        setAvatarError('Could not delete the stored profile picture. Your profile was kept unchanged; please retry.');
+        return;
+      }
       setAvatarPreview(null);
       showToast('Profile picture removed', 'info');
     } catch (err) {
