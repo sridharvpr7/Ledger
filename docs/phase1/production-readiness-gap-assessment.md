@@ -183,3 +183,20 @@ The Test migration that replaces Telegram `auth.role()` checks has a hard precon
 - Server backup configuration and a disposable restore drill remain unverified.
 - Production migration reconciliation, reviewed forward-only migration plan, and approved execution/rollback plan remain open.
 - PR #19 and the dependent app/security PRs remain unmerged. No Production changes were made.
+
+
+### 2026-12-29 follow-up verification — Storage test coverage and public smoke test
+
+- Added `src/test/mediaStorage.test.ts` with six focused unit tests covering allowed MIME types and the 5 MB limit, path extraction, signed URL generation, user-folder upload path and options, cleanup when signing fails, and object deletion path extraction.
+- GitHub Actions run #110 passed on commit `5bcaff0ecd3732dca73cb84ddde20782953f32c2`. The run completed `npm ci`, `npm test`, `npm run build`, `npm audit --audit-level=high`, and the repository secret scan successfully. This is repository CI evidence, not live Storage API evidence.
+- Read-only public browser smoke test on `https://ledger-c88p.onrender.com` completed at `2026-12-29T05:21:00Z`. Landing page rendered after an approximately 15-second Render cold start; the login/sign-up panel, Sign Up tab switch, and Google OAuth entry point rendered and navigated as expected. No credentials were entered, no forms submitted, and no test records created. Desktop only; deployed commit was not established.
+- The public smoke test does not establish authenticated app behavior, database write/read correctness, Storage isolation, Telegram delivery, or Production readiness.
+
+### Phase 1 gates that remain open
+
+- Live authenticated Test Storage API lifecycle and cross-user denial, including upload/download, signed URL expiry/refresh, and public URL denial.
+- Authenticated financial adversarial E2E for payment authorization, direct-write denial, retries/idempotency, concurrency, reversals/deletions, and challenge trigger-bypass behavior.
+- Verified server backup configuration and disposable restore drill.
+- Representative production-like data and query-plan/performance verification.
+- Production-specific, forward-only migration reconciliation and reviewed rollback/restore plan. No Production changes are authorized.
+- Final PR review and explicit user merge approval. PR #19 remains draft and unmerged.
