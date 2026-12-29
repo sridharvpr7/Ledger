@@ -85,4 +85,4 @@ All 31 Production public tables observed have RLS enabled. Test additionally has
 
 ## Conclusion
 
-Production is **not demonstrated to be compatible with the current repository application**. The observed gaps include missing current RPCs, 46 missing public columns, two missing tables, integrity-trigger drift, 33 absent NaN guards, and 17 uncovered foreign keys. No Production changes are recommended until backup/restore and a staged migration/deployment plan are verified.
+Production is **not demonstrated to be compatible with the current repository application**. The observed gaps include missing current RPCs, 48 missing public columns, two missing tables, integrity-trigger drift, 33 absent NaN guards, and 17 uncovered foreign keys. No Production changes are recommended until backup/restore and a staged migration/deployment plan are verified.
