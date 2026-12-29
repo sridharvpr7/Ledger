@@ -123,7 +123,11 @@ export function GoalsPage({
       });
       if (up.error) {
         setSavingAdd(false);
-        setError(up.error);
+        setError(
+          up.cleanupError
+            ? `${up.error} The uploaded file may remain in private Storage and needs cleanup.`
+            : up.error,
+        );
         return;
       }
       imageUrl = up.url;
@@ -176,7 +180,11 @@ export function GoalsPage({
       });
       if (up.error) {
         setSavingEdit(false);
-        setEditError(up.error);
+        setEditError(
+          up.cleanupError
+            ? `${up.error} The uploaded file may remain in private Storage and needs cleanup.`
+            : up.error,
+        );
         return;
       }
       nextImageUrl = up.url;
