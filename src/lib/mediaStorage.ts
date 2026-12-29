@@ -125,9 +125,17 @@ export async function deleteUserMedia(urlOrPath?: string): Promise<void> {
   const path = extractStoragePath(urlOrPath);
   if (!path) return;
 
-  const { error } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
-  if (error) {
-    console.error('Private media cleanup failed.', error.message);
-    throw new Error(`Could not remove private media: ${error.message}`);
+  try {
+    const { error } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
+    if (error) {
+      console.error('Private media cleanup failed.', error.message);
+      throw new Error(`Could not remove private media: ${error.message}`);
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Could not remove private media:')) {
+      throw error;
+    }
+    console.error('Private media cleanup failed.', error instanceof Error ? error.message : 'unknown error');
+    throw error;
   }
 }
