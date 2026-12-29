@@ -467,6 +467,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     const authClient = supabase;
     let active = true;
     let hydrationGeneration = 0;
+    let authEventVersion = 0;
+    const initialAuthEventVersion = authEventVersion;
 
     const hydrateUser = async (user: {
       id: string;
@@ -528,7 +530,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     };
 
     supabase.auth.getSession().then(({ data: sessionRes }) => {
-      if (!active) return;
+      if (!active || authEventVersion !== initialAuthEventVersion) return;
       if (sessionRes.session?.user) {
         void hydrateUser(sessionRes.session.user);
       } else {
@@ -538,6 +540,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
     const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
+      authEventVersion += 1;
       if (event === 'SIGNED_OUT') {
         hydrationGeneration += 1;
         localStorage.removeItem(STORAGE_KEY_SESSION);
