@@ -122,6 +122,19 @@ describe('LEDGER financial calculations', () => {
     expect(csv).toContain('Swiggy');
     expect(csv).toContain('Freelance payment');
   });
+
+  it('neutralizes spreadsheet formulas in user-controlled CSV text fields', () => {
+    const unsafe = {
+      ...demo,
+      transactions: demo.transactions.map((tx, index) => index === 0
+        ? { ...tx, description: '=HYPERLINK("https://attacker.invalid","open")', memo: '\t+SUM(1,1)' }
+        : tx),
+    };
+    const csv = exportTransactionsCSV(unsafe);
+
+    expect(csv).toContain(`"'=HYPERLINK(""https://attacker.invalid"",""open"")"`);
+    expect(csv).toContain(`"'\t+SUM(1,1)"`);
+  });
 });
 
 
