@@ -107,6 +107,24 @@ describe('LedgerContext auth hydration race', () => {
     expect(mockDatasetFetch).not.toHaveBeenCalled();
   });
 
+  it('does not apply remote or cached data when active-session verification rejects', async () => {
+    mockGetUser.mockRejectedValue(new Error('temporary identity verification failure'));
+    mockDatasetFetch.mockResolvedValue(createBlankUserData(oldUser));
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
+      expect(screen.getByTestId('toast')).toHaveTextContent('Offline or sync unavailable');
+    });
+
+    expect(screen.getByTestId('profile-id')).toHaveTextContent('local-user');
+  });
+
   it('ignores a rejected initial session lookup after a newer sign-in event', async () => {
     const initialSession = deferred<{ data: { session: { user: typeof currentUser } } }>();
     mockGetSession.mockReturnValueOnce(initialSession.promise);
