@@ -42,6 +42,7 @@ function queryFor(table: string) {
 describe('Supabase dataset hydration', () => {
   beforeEach(() => {
     failedTable.value = '';
+    mockFrom.mockClear();
     mockFrom.mockImplementation((table: string) => queryFor(table));
   });
 
