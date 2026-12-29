@@ -56,7 +56,7 @@ describe('removeAvatarForCurrentUser', () => {
       }),
       profileUserId: 'matching-account',
       avatarUrl: 'https://storage.example/expensa-media/matching/avatar.jpg',
-      persistProfile: vi.fn().mockResolvedValue(true),
+      persistProfile: vi.fn(async () => { calls.push('persist-profile'); return true; }),
       updateProfile,
       deleteMedia,
     });
