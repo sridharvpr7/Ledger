@@ -106,6 +106,26 @@ describe('private media storage helpers', () => {
     expect(mockRemove).toHaveBeenCalledWith([expect.stringMatching(/^user-1\/goals\/goal-1-/)]);
   });
 
+  it('reports a returned Storage error when deleting private media', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockRemove.mockResolvedValueOnce({ data: null, error: { message: 'permission denied' } });
+
+    await deleteUserMedia('user-1/avatars/a.png');
+
+    expect(errorSpy).toHaveBeenCalledWith('Private media cleanup failed.', 'permission denied');
+    errorSpy.mockRestore();
+  });
+
+  it('reports a thrown Storage error when deleting private media', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockRemove.mockRejectedValueOnce(new Error('network unavailable'));
+
+    await deleteUserMedia('user-1/avatars/a.png');
+
+    expect(errorSpy).toHaveBeenCalledWith('Private media cleanup failed.', 'network unavailable');
+    errorSpy.mockRestore();
+  });
+
   it('deletes only the object path extracted from a private media URL', async () => {
     await deleteUserMedia(
       'https://test.supabase.co/storage/v1/object/sign/expensa-media/user-1/avatars/a.png?token=abc',
