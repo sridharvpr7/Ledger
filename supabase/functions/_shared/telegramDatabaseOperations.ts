@@ -14,6 +14,19 @@ export function unwrapTelegramDatabaseResult<T>(
   return result.data;
 }
 
+export type TelegramLinkTokenOperations = {
+  invalidateUnusedTokens: () => Promise<TelegramDatabaseResult>;
+  createReplacementToken: () => Promise<TelegramDatabaseResult>;
+};
+
+/** A replacement token is created only after old unused tokens are invalidated. */
+export async function replaceUnusedTelegramLinkToken(
+  operations: TelegramLinkTokenOperations,
+): Promise<void> {
+  unwrapTelegramDatabaseResult('link-token invalidation', await operations.invalidateUnusedTokens());
+  unwrapTelegramDatabaseResult('link-token creation', await operations.createReplacementToken());
+}
+
 export type TelegramDisconnectOperations = {
   deleteConnection: () => Promise<TelegramDatabaseResult>;
   deleteLinkTokens: () => Promise<TelegramDatabaseResult>;
