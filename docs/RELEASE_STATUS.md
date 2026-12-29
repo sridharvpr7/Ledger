@@ -191,3 +191,12 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - Re-read Expensa-Test migration history: **44 applied versions**.
 - Compared all timestamp versions: **44/44 exact match**, zero missing in either direction, zero duplicate versions.
 - No migration repair or history manipulation was performed.
+
+## 2026-12-29 — Production security follow-up (read-only)
+
+- Rechecked exact Production function definitions, ownership, search_path, and EXECUTE ACLs for current security advisor findings.
+- `transfer_between_wallets(uuid,uuid,numeric,text,timestamptz)`: postgres-owned SECURITY DEFINER; search_path only `public`; EXECUTE granted to PUBLIC, anon, authenticated, service_role. Its body uses `auth.uid()` and scopes wallet updates to the caller, but anon access is unnecessary.
+- `handle_updated_at()`: SECURITY INVOKER trigger function with no pinned search_path, attached to 16 tables.
+- Six Telegram SECURITY DEFINER functions remain service_role-only with pinned search_paths and no anon/authenticated EXECUTE.
+- Prepared minimal Production-only SQL draft at `docs/phase1/production-security-remediation-review-2026-12-29.sql`: revoke transfer EXECUTE from PUBLIC/anon, preserve authenticated/service_role, pin transfer search_path, and pin `handle_updated_at` search_path. Draft is outside `supabase/migrations`.
+- No Production SQL was executed. Production remains read-only; explicit approval is required before any Production change.
