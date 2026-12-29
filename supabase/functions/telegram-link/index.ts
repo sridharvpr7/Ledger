@@ -3,7 +3,7 @@
 // or sends a test message to an already-linked Telegram account.
 
 import { corsHeaders, createAdminClient, sendTelegramMessage, sha256Hex } from '../_shared/telegram.ts';
-import { unwrapTelegramDatabaseResult } from '../_shared/telegramDatabaseOperations.ts';
+import { replaceUnusedTelegramLinkToken, unwrapTelegramDatabaseResult } from '../_shared/telegramDatabaseOperations.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -70,19 +70,24 @@ Deno.serve(async (req) => {
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
     // Do not issue a replacement token unless prior unused tokens were invalidated.
-    const { error: invalidateErr } = await supabase
-      .from('telegram_link_tokens')
-      .delete()
-      .eq('user_id', userId)
-      .is('used_at', null);
-    unwrapTelegramDatabaseResult('link-token invalidation', { data: null, error: invalidateErr });
-
-    const { error: insertErr } = await supabase.from('telegram_link_tokens').insert({
-      user_id: userId,
-      token_hash: tokenHash,
-      expires_at: expiresAt,
+    await replaceUnusedTelegramLinkToken({
+      invalidateUnusedTokens: async () => {
+        const { error } = await supabase
+          .from('telegram_link_tokens')
+          .delete()
+          .eq('user_id', userId)
+          .is('used_at', null);
+        return { data: null, error };
+      },
+      createReplacementToken: async () => {
+        const { error } = await supabase.from('telegram_link_tokens').insert({
+          user_id: userId,
+          token_hash: tokenHash,
+          expires_at: expiresAt,
+        });
+        return { data: null, error };
+      },
     });
-    unwrapTelegramDatabaseResult('link-token creation', { data: null, error: insertErr });
 
     const botUsername = Deno.env.get('TELEGRAM_BOT_USERNAME') || '';
     const deepLink = botUsername
