@@ -125,7 +125,7 @@ describe('LedgerContext auth hydration race', () => {
     // both remote and cached workspace data from being applied.
     expect(mockDatasetFetch).toHaveBeenCalledWith(oldUser.id, oldUser.email, 'User');
     expect(screen.getByTestId('toast')).toBeEmptyDOMElement();
-    expect(screen.getByTestId('profile-id')).toHaveTextContent('local-user');
+    expect(screen.getByTestId('profile-id')).toHaveTextContent('demo-user');
   });
 
   it('ignores a rejected initial session lookup after a newer sign-in event', async () => {
