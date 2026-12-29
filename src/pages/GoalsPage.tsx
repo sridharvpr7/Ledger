@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { PrivateMediaImage } from '../components/ui/PrivateMediaImage';
 import { History, ImagePlus, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { formatDateShort, formatMoney, formatTimeShort } from '../lib/format';
@@ -263,16 +264,13 @@ export function GoalsPage({
               <section key={g.id} className="ledger-card p-5 space-y-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3 min-w-0">
-                    {g.imageUrl ? (
-                      <img
-                        src={g.imageUrl}
-                        alt={g.name}
-                        className="w-11 h-11 rounded-xl object-cover shrink-0 border"
-                        style={{ borderColor: 'var(--edge)' }}
-                      />
-                    ) : (
-                      <CategoryIcon icon={g.icon} color={g.color} />
-                    )}
+                    <PrivateMediaImage
+                      src={g.imageUrl}
+                      alt={g.name}
+                      className="w-11 h-11 rounded-xl object-cover shrink-0 border"
+                      style={{ borderColor: 'var(--edge)' }}
+                      fallback={<CategoryIcon icon={g.icon} color={g.color} />}
+                    />
                     {g.description && (
                       <p className="text-[12px] line-clamp-2" style={{ color: 'var(--muted)' }}>
                         {g.description}
@@ -506,11 +504,12 @@ export function GoalsPage({
                   style={{ borderColor: 'var(--edge)' }}
                 />
               ) : !editImageRemoved && editingGoal.imageUrl ? (
-                <img
+                <PrivateMediaImage
                   src={editingGoal.imageUrl}
                   alt={editingGoal.name}
                   className="w-14 h-14 rounded-xl object-cover border"
                   style={{ borderColor: 'var(--edge)' }}
+                  fallback={<CategoryIcon icon={editingGoal.icon} color={editingGoal.color} boxSize={56} size={22} />}
                 />
               ) : (
                 <CategoryIcon icon={editingGoal.icon} color={editingGoal.color} boxSize={56} size={22} />
