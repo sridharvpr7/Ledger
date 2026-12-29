@@ -571,8 +571,14 @@ describe('LedgerContext auth hydration race', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('profile-id')).toHaveTextContent(oldUser.id);
+      expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
     });
 
+    // Wait for the post-hydration online listener to be installed before
+    // simulating reconnection; otherwise the event can race the effect setup.
+    await act(async () => {
+      await Promise.resolve();
+    });
     await act(async () => {
       window.dispatchEvent(new Event('online'));
     });
