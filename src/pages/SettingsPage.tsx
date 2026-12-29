@@ -33,6 +33,7 @@ import type { AppRoute, CurrencyCode, Profile, ThemeMode } from '../types/ledger
 import { Modal } from '../components/ui/Modal';
 import { supabase } from '../lib/supabase';
 import { clearUserLocalData } from '../lib/syncEngine';
+import { removeAvatarForCurrentUser } from '../lib/avatarRemoval';
 
 export function SettingsPage() {
   const {
@@ -142,34 +143,81 @@ export function SettingsPage() {
 
   const handleSaveAvatar = async () => {
     if (!avatarPreview || avatarBusy) return;
-    setAvatarBusy(true);
-    setAvatarError(null);
-    const oldUrl = data.profile.avatarUrl;
-    const res = await uploadUserMedia({
-      userId: data.profile.id,
-      folder: 'avatars',
-      entityId: data.profile.id,
-      file: avatarPreview.file,
-    });
-    setAvatarBusy(false);
-    if (res.error || !res.url) {
-      setAvatarError(res.error || 'Could not upload profile picture.');
+    if (sessionMode !== 'supabase' || !supabase) {
+      setAvatarError('Sign in to a cloud account before uploading a profile picture.');
       return;
     }
-    updateProfile({ avatarUrl: res.url });
-    if (oldUrl && oldUrl !== res.url) void deleteUserMedia(oldUrl);
-    setAvatarPreview(null);
-    showToast('Profile picture updated', 'success');
+
+    setAvatarBusy(true);
+    setAvatarError(null);
+    try {
+      const { data: authState, error: authError } = await supabase.auth.getUser();
+      const authenticatedUserId = authState.user?.id;
+      if (authError || !authenticatedUserId || authenticatedUserId !== data.profile.id) {
+        setAvatarError('Your account is still switching. Please wait for your profile to finish loading, then try again.');
+        return;
+      }
+
+      const oldUrl = data.profile.avatarUrl;
+      const res = await uploadUserMedia({
+        userId: authenticatedUserId,
+        folder: 'avatars',
+        entityId: authenticatedUserId,
+        file: avatarPreview.file,
+      });
+      if (res.error || !res.url) {
+        setAvatarError(res.error || 'Could not upload profile picture.');
+        return;
+      }
+
+      const { data: confirmedAuthState, error: confirmError } = await supabase.auth.getUser();
+      if (confirmError || confirmedAuthState.user?.id !== authenticatedUserId) {
+        await deleteUserMedia(res.url);
+        setAvatarError('Your account changed during upload. The photo was not attached to the current profile. Please retry after sign-in finishes.');
+        return;
+      }
+
+      updateProfile({ avatarUrl: res.url });
+      if (oldUrl && oldUrl !== res.url) void deleteUserMedia(oldUrl);
+      setAvatarPreview(null);
+      showToast('Profile picture updated', 'success');
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : 'Could not upload profile picture.');
+    } finally {
+      setAvatarBusy(false);
+    }
   };
 
   const handleRemoveAvatar = async () => {
     if (avatarBusy) return;
-    const oldUrl = data.profile.avatarUrl;
-    setAvatarPreview(null);
+    if (sessionMode !== 'supabase' || !supabase) {
+      setAvatarError('Sign in to the same cloud account before removing its profile picture.');
+      return;
+    }
+
+    const supabaseClient = supabase;
+    setAvatarBusy(true);
     setAvatarError(null);
-    updateProfile({ avatarUrl: null });
-    if (oldUrl) void deleteUserMedia(oldUrl);
-    showToast('Profile picture removed', 'info');
+    try {
+      const result = await removeAvatarForCurrentUser({
+        getAuthenticatedUser: () => supabaseClient.auth.getUser(),
+        profileUserId: data.profile.id,
+        avatarUrl: data.profile.avatarUrl,
+        updateProfile,
+        deleteMedia: deleteUserMedia,
+      });
+      if (result === 'account-mismatch') {
+        setAvatarError('Your account is still switching. The profile picture was not changed. Please wait for your profile to finish loading, then retry.');
+        return;
+      }
+      if (result === 'no-avatar') return;
+      setAvatarPreview(null);
+      showToast('Profile picture removed', 'info');
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : 'Could not remove profile picture.');
+    } finally {
+      setAvatarBusy(false);
+    }
   };
 
   const handleDeleteAccount = async () => {
@@ -210,11 +258,13 @@ export function SettingsPage() {
         <SyncRecoveryPanel />
         <section className="ledger-card p-5 space-y-4">
           <input
+            id="avatar-upload-input"
             ref={avatarInputRef}
             type="file"
             accept="image/jpeg,image/jpg,image/png,image/webp"
-            className="hidden"
+            className="sr-only"
             aria-label="Upload profile picture"
+            tabIndex={-1}
             onChange={(e) => void handleSelectAvatar(e)}
           />
           <div className="flex items-center gap-3.5 pb-3 border-b" style={{ borderColor: 'var(--edge)' }}>
@@ -259,6 +309,7 @@ export function SettingsPage() {
                 </span>
                 <button
                   type="button"
+                  aria-controls="avatar-upload-input"
                   disabled={avatarBusy}
                   onClick={() => avatarInputRef.current?.click()}
                   className="ledger-btn-secondary min-h-[30px] text-[11.5px] px-2.5 gap-1"

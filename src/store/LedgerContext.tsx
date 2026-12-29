@@ -464,7 +464,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       setAuthRestoring(false);
       return;
     }
+    const authClient = supabase;
     let active = true;
+    let hydrationGeneration = 0;
 
     const hydrateUser = async (user: {
       id: string;
@@ -472,6 +474,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       app_metadata?: Record<string, unknown>;
       user_metadata?: Record<string, unknown>;
     }) => {
+      const generation = ++hydrationGeneration;
+      const isCurrentSession = async () => {
+        const { data: authState } = await authClient.auth.getUser();
+        return active && generation === hydrationGeneration && authState.user?.id === user.id;
+      };
       setSessionMode('supabase');
       setOauthError(null);
       const provider =
@@ -493,7 +500,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           user.email ?? '',
           fullNameFallback,
         );
-        if (!active) return;
+        if (!(await isCurrentSession())) return;
         const cached = loadUserCache(user.id);
         const pending = loadOfflineQueue(user.id);
         const merged = mergeCloudWithPendingOffline(remote, cached, pending);
@@ -509,7 +516,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         setIsLocked(Boolean(merged.profile.pinEnabled));
       } catch {
         const cached = loadUserCache(user.id);
-        if (active && cached) {
+        if ((await isCurrentSession()) && cached) {
           setData(cached);
           showToast('Offline — loaded cached workspace', 'info');
         } else if (active) {
@@ -532,6 +539,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'SIGNED_OUT') {
+        hydrationGeneration += 1;
         localStorage.removeItem(STORAGE_KEY_SESSION);
         setSessionMode('unauthenticated');
         setIsLocked(false);
