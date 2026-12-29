@@ -63,6 +63,14 @@ DELETE) require both the authenticated user's UUID as the first path segment
 and a positive result from this helper. The bucket remains private, has a
 5 MiB file limit, and allows JPEG/JPG/PNG/WEBP.
 
+The client stores the object path in `profiles.avatar_url` (rather than the
+signed URL) and resolves it to a 24-hour signed URL during dataset hydration.
+This refreshes links on a later hydration, but the inspected client has no
+explicit in-session expiry timer or image-error refresh path. A tab left open
+beyond the signed URL lifetime may therefore keep an expired image URL until
+its next hydration. Treat this as an outstanding signed-URL lifecycle issue;
+it is not proven fixed by the current code review.
+
 ## Related account-deletion implementation (separate evidence)
 
 The active Test `delete-account` Edge Function is version 5 with
