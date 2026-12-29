@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { isAuthorizedCronRequest } from '../_shared/cronAuthorization.ts';
+import { latestNavDateFromRows } from '../_shared/amfiNav.ts';
 
 const SOURCE = 'https://portal.amfiindia.com/spages/NAVAll.txt';
 
@@ -174,10 +175,7 @@ Deno.serve(async (request: Request) => {
       if (error) throw error;
     }
 
-    const latestNavDate = toUpsert.reduce(
-      (max, s) => (s.latest_nav_date > max ? s.latest_nav_date : max),
-      toUpsert[0]?.latest_nav_date ?? '',
-    );
+    const latestNavDate = latestNavDateFromRows(parsed);
 
     const { error: successStatusError } = await admin.from('amfi_sync_status').upsert(
       {
