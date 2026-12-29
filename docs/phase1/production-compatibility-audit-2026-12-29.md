@@ -12,7 +12,7 @@ Projects:
 
 ### 1. Migration history is materially behind
 
-Production has 13 recorded migrations: the legacy versions `0001`–`0011` and two narrowly scoped Production security migrations. Test has 45 recorded migrations, including the Phase 1 integrity/security changes and one unrecovered version `20261229082733`.
+Production has 13 recorded migrations: the legacy versions `0001`–`0011` and two narrowly scoped Production security migrations. Test has 50 recorded migrations, including the Phase 1 integrity/security changes and one unrecovered version `20261229082733`.
 
 The current repository contains the later application migrations, but Production's recorded history does not show them. Do not resolve this by editing migration history or applying a bulk migration chain: the live schema has drift, and the missing Test migration source remains unrecovered.
 
