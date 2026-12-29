@@ -56,8 +56,8 @@ export function SettingsPage() {
   } = useLedger();
   const invTracking = data.investmentTracking ?? {
     mutualFundsEnabled: true,
-    nseEnabled: true,
-    bseEnabled: true,
+    nseEnabled: false,
+    bseEnabled: false,
     tradingViewEnabled: true,
     marketApiEnabled: false,
   };
