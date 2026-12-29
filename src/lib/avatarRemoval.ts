@@ -25,7 +25,9 @@ export async function removeAvatarForCurrentUser({
   }
   if (!avatarUrl) return 'no-avatar';
 
-  updateProfile({ avatarUrl: null });
+  // Keep the profile reference until Storage confirms removal. If cleanup fails,
+  // the caller can retry and the user does not lose the only object path.
   await deleteMedia(avatarUrl);
+  updateProfile({ avatarUrl: null });
   return 'removed';
 }
