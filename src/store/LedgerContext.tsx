@@ -2845,8 +2845,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       setData((prev) => {
         const current: InvestmentTrackingSettings = {
           mutualFundsEnabled: prev.investmentTracking?.mutualFundsEnabled ?? true,
-          nseEnabled: prev.investmentTracking?.nseEnabled ?? true,
-          bseEnabled: prev.investmentTracking?.bseEnabled ?? true,
+          nseEnabled: prev.investmentTracking?.nseEnabled ?? false,
+          bseEnabled: prev.investmentTracking?.bseEnabled ?? false,
           tradingViewEnabled: prev.investmentTracking?.tradingViewEnabled ?? true,
           marketApiEnabled: prev.investmentTracking?.marketApiEnabled ?? false,
         };
