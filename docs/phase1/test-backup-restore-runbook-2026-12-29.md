@@ -74,7 +74,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Migration history schema dump failed.' }
 supabase db dump --remote="$env:SUPABASE_DB_URL" -f (Join-Path $backupDir 'migration-history-data.sql') --use-copy --data-only --schema supabase_migrations
 if ($LASTEXITCODE -ne 0) { throw 'Migration history data dump failed.' }
 
-Get-FileHash (Join-Path $backupDir 'roles.sql'), (Join-Path $backupDir 'schema.sql'), (Join-Path $backupDir 'data.sql') -Algorithm SHA256 |
+Get-FileHash (Join-Path $backupDir 'roles.sql'), (Join-Path $backupDir 'schema.sql'), (Join-Path $backupDir 'data.sql'), (Join-Path $backupDir 'migration-history-schema.sql'), (Join-Path $backupDir 'migration-history-data.sql') -Algorithm SHA256 |
   Format-Table Path, Hash -AutoSize
 
 # Clear the environment variable promptly; never echo it.
