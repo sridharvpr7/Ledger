@@ -752,9 +752,18 @@ export async function syncProfilePatch(
   if (Object.keys(row).length === 0) return true;
 
   try {
-    const { error } = await supabase.from('profiles').update(row).eq('id', userId);
+    const { data, error } = await supabase
+      .from('profiles')
+      .update(row)
+      .eq('id', userId)
+      .select('id')
+      .maybeSingle();
     if (error) {
       onError(error.message);
+      return false;
+    }
+    if (!data?.id) {
+      onError('The profile record was not found or could not be updated.');
       return false;
     }
     return true;
