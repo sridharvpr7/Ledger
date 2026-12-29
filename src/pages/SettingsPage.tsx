@@ -804,6 +804,18 @@ export function SettingsPage() {
           </div>
           <label className="flex items-center justify-between gap-4 cursor-pointer">
             <div>
+              <div className="text-[14px] font-medium">Mutual Fund Tracking</div>
+              <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
+                Use official AMFI NAV data independently of NSE/BSE charts.
+              </div>
+            </div>
+            <input type="checkbox" aria-label="Mutual Fund Tracking"
+              checked={invTracking.mutualFundsEnabled}
+              onChange={(e) => updateInvestmentTrackingSettings({ mutualFundsEnabled: e.target.checked })}
+              className="w-4 h-4 accent-[#6447dc] shrink-0" />
+          </label>
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
+            <div>
               <div className="text-[14px] font-medium">TradingView charts</div>
               <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
                 Embed NIFTY 50 (NSE) and SENSEX (BSE) charts on the dashboard.
