@@ -497,8 +497,8 @@ async function fetchOrSeedUserDatasetImpl(
       }
     : {
         mutualFundsEnabled: true,
-        nseEnabled: true,
-        bseEnabled: true,
+        nseEnabled: false,
+        bseEnabled: false,
         tradingViewEnabled: true,
         marketApiEnabled: false,
       };
