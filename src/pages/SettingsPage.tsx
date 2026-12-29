@@ -195,11 +195,12 @@ export function SettingsPage() {
       return;
     }
 
+    const supabaseClient = supabase;
     setAvatarBusy(true);
     setAvatarError(null);
     try {
       const result = await removeAvatarForCurrentUser({
-        getAuthenticatedUser: () => supabase.auth.getUser(),
+        getAuthenticatedUser: () => supabaseClient.auth.getUser(),
         profileUserId: data.profile.id,
         avatarUrl: data.profile.avatarUrl,
         updateProfile,
