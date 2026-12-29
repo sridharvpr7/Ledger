@@ -1,0 +1,45 @@
+# Phase 1 continuation: live environment reconciliation — 2026-12-29
+
+## Scope and safety
+
+This is a read-only reconciliation record for Expensa-Test (`regakrllhpzmoqcpkild`) and Expensa Production (`mjtibponumrybuddbtph`). No database rows, Auth users, Storage objects, secrets, Edge Functions, or Production resources were changed during this pass.
+
+## GitHub CI
+
+- Main commit `6e0ec0e481f3beb355b0297cc42c729e8c2d0aaa` completed CI run `52478172738` successfully.
+- The main run included dependency installation, PostgreSQL-backed financial concurrency/retry verification, Vitest, production build, high-severity npm audit, and Gitleaks secret scanning.
+- PR #43 introduces Storage cleanup failure reporting and is undergoing its own CI run. Do not treat it as passed until all jobs complete successfully.
+
+## Test migration-history drift
+
+- Current GitHub `main` contains 44 executable timestamped SQL migration files (two backup/incomplete SQL artifacts are excluded).
+- Expensa-Test migration history currently contains 45 applied records.
+- The extra Test history record is version `20261229082733`, name `phase1_integrity_nan_linked_delete_storage_session`.
+- No matching SQL file exists in the current GitHub `main` migration directory.
+- The migration's original SQL has not been recovered in this pass. Do not fabricate a replacement, alter migration history, or run a repair migration until its actual effects are reconstructed from catalog state and reviewed.
+- This is a repository/database migration-source parity failure. It is not safe to report 44/44 parity anymore.
+
+## Test Storage
+
+- The `expensa-media` bucket exists, is private, has a 5 MiB limit, and allows JPEG, JPG, PNG, and WebP.
+- Four authenticated Storage object policies are present: SELECT, INSERT, UPDATE, and DELETE. Each scopes the first path segment to `auth.uid()` and checks that the Auth user still exists.
+- Exactly one object is present in the bucket at the time of this check.
+- A read-only join found that object's first path segment does not match an existing Auth user. This is an orphan candidate, not permission to delete it. Its path and owner identifier are intentionally omitted.
+- Do not remove the object until its provenance and a confirmed disposable Test identity are established. No destructive Storage/account E2E was attempted.
+
+## Production compatibility (read-only)
+
+- Production has 31 public tables. `goal_transactions` and `loan_transactions` are absent.
+- All 10 required current-app financial/goal/challenge RPC names checked in this pass are absent: `apply_ledger_transaction`, `apply_financial_payment`, `create_financial_record`, `edit_financial_record`, `delete_financial_record`, `apply_goal_contribution`, `create_goal_record`, `delete_empty_goal`, `apply_saving_challenge`, and `delete_saving_challenge`.
+- Production has 17 foreign keys without a matching leading-column index in the current catalog check.
+- Production currently has no Storage buckets or objects.
+- These gaps are a material source/schema compatibility risk. They do not prove the currently deployed frontend is broken because its exact deployed commit and environment binding must be confirmed.
+- Production remains read-only. No migration or function deployment was attempted.
+
+## Follow-up order
+
+1. Recover and review the exact SQL/effects for Test migration `20261229082733`, then restore repository/history parity without editing applied history.
+2. Complete PR #43 CI and review its Storage cleanup contract.
+3. Resolve the orphan-object provenance and disposable Test identity gate before any destructive Storage/account tests.
+4. Build a versioned Production migration plan from source migrations and live catalog differences. Production DDL remains blocked until a verified backup and isolated restore exist.
+5. Keep current Production compatibility findings open until the exact deployed app version and RPC/table contract are matched.
