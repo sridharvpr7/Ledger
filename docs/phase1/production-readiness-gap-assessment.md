@@ -243,3 +243,28 @@ The Test migration that replaces Telegram `auth.role()` checks has a hard precon
 - Separately inspected the Production `transfer_between_wallets` definition. It is SECURITY DEFINER with `search_path=public`, and effective privileges currently show `anon_execute=true` and `authenticated_execute=true`. The body rejects a null `auth.uid()` and scopes both wallet updates to that user, but anonymous EXECUTE is still an unnecessary exposed grant and the function's search_path should be pinned more narrowly.
 - Production-specific migration design must account for the six-function count and exact signatures, update only the six verified function definitions while preserving their current behavior, pin safe search paths, and revoke `EXECUTE` on `transfer_between_wallets(uuid,uuid,numeric,text,timestamptz)` from `anon`. Keep authenticated EXECUTE only if the app requires it. Add post-migration privilege and negative authorization assertions.
 - No Production SQL changes were made. This is a migration-design input, not a completed remediation.
+
+
+### 2026-12-29 Production vs Expensa-Test table/column schema comparison
+
+A fresh read-only comparison of the Supabase verbose table inventories found 33 public tables in Expensa-Test and 31 in Production. The following differences are confirmed. This comparison covers table presence and column name/type/nullability/default/check metadata; it does not claim complete index, policy, trigger, function, or constraint equivalence.
+
+**Tables present in Test but absent in Production**
+- `public.goal_transactions`
+- `public.loan_transactions`
+
+**Column-level differences (Test has the listed additions unless noted)**
+- `public.budgets`: Test adds `end_date`, `is_overall`, and `start_date`; `category_id` is nullable in Test but NOT NULL in Production.
+- `public.goals`: Test adds `challenge_data`, `challenge_wallet_id`, `contribution_receipts`, `description`, and `image_url`.
+- `public.loans`: Test adds `calculation_method`, `description`, `duration_months`, `interest_rate`, `interest_rate_period`, `next_payment_date`, and `start_date`.
+- `public.notifications`: Test adds `dedupe_key` and `entity_id`; Test's `kind` CHECK permits `goal`, `loan`, `debt`, and `transaction` in addition to Production's `bill`, `budget`, and `system`.
+- `public.subscriptions`: Test adds `color`.
+- `public.transactions`: Test adds `financial_record_id` and `financial_record_kind`.
+- `public.wallets`: Test adds `credit_limit`, `due_day`, and `statement_day`.
+
+These are not safe to apply blindly to Production. In particular, the nullable budget category change and new transaction/loan/goal relations need data impact, application compatibility, FK/index/RLS/policy/trigger and migration-order review. Production still has only 11 legacy migration-history entries while Test has 43 aligned executable migrations. A complete forward-only Production reconciliation plan remains a release gate; no Production DDL was executed.
+
+### 2026-12-29 CI follow-up
+
+- GitHub Actions run #115 for commit `e8d7aec5ecb6e118d267278f896b649bd58d7905` completed successfully: dependency install, tests, build, audit and secret scan all passed.
+- Run #116 for the next documentation commit `4001456682259d5d97ebc6989e212e9ace9824f3` is in progress; at the latest check, `npm ci` passed and `npm test` was running. No outcome is claimed yet.
