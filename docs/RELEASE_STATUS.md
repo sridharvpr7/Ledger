@@ -92,3 +92,14 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - CI run #155 (`52458970680`) for source SHA `146ecc0683e1ff6368bd014694bc5525a423a6dc` completed successfully: npm ci, npm test (including the new push and cron authorization tests), build, high-severity npm audit, secret scan, and CLI state guard passed.
 
 **Phase 1 remains NOT COMPLETE.**
+
+## 2026-12-29 latest verification pass
+
+- GitHub Actions run #155 (run ID `52458970680`, source SHA `146ecc0683e1ff6368bd014694bc5525a423a6dc`) was re-polled and every step completed successfully: checkout, Supabase CLI machine-state guard, `npm ci`, `npm test`, production build, high-severity npm audit, and secret scan.
+- Re-ran all Expensa-Test advisor categories. Security, performance, and health checks all completed. Findings remain: leaked-password protection disabled; two authenticated SECURITY DEFINER RPCs flagged (both previously reviewed as ownership-checked intentional entry points); one service-only table with RLS and no policies; two unused-index notices. No database or Auth setting was changed.
+- Rechecked Edge Function inventories. Expensa-Test still has only `delete-account` v5 with `verify_jwt=true`; Production has nine active functions, including `amfi-nav-sync` v6 with `verify_jwt=false` and `telegram-webhook` v7 with `verify_jwt=false`.
+- Retrieved the deployed Test `delete-account` source and compared its behavior with the current repository source. Both validate the gateway-verified authenticated subject, confirm the Auth user exists, remove only that user's `expensa-media` objects, then delete that Auth user. The deployed version is an older self-contained copy; repository source now imports shared helpers. No account or Storage object was touched, and no redeployment was necessary for this read-only comparison.
+- Supabase's current Edge Function guidance confirms that disabling gateway JWT verification is appropriate only when the function performs its own authentication (for example, a webhook or dedicated service credential), and that secrets are managed separately in the project Dashboard or CLI. See [Securing Edge Functions](https://supabase.com/docs/guides/functions/auth), [Function secrets](https://supabase.com/docs/guides/functions/secrets), and [Authorization headers](https://supabase.com/docs/guides/functions/auth-headers).
+- The repository AMFI cron fail-closed fix is still not deployed to Production; no Production function, secret, schema, Auth setting, or data was changed. Test Telegram functions remain undeployed. The existing live E2E and backup/restore gates listed above remain open.
+
+**This verification pass adds evidence only; it does not close the authenticated E2E, Telegram, Storage API, financial concurrency, backup/restore, or Production approval gates. Phase 1 remains IN PROGRESS — NOT COMPLETE. v1.0.0 remains NOT READY.**
