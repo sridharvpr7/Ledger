@@ -103,3 +103,13 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - The repository AMFI cron fail-closed fix is still not deployed to Production; no Production function, secret, schema, Auth setting, or data was changed. Test Telegram functions remain undeployed. The existing live E2E and backup/restore gates listed above remain open.
 
 **This verification pass adds evidence only; it does not close the authenticated E2E, Telegram, Storage API, financial concurrency, backup/restore, or Production approval gates. Phase 1 remains IN PROGRESS — NOT COMPLETE. v1.0.0 remains NOT READY.**
+
+## 2026-12-29 — Expensa-Test deployment URL and public browser smoke test
+
+- Supabase Test edge logs explicitly show OAuth redirect and authenticated REST traffic from `https://ledger-c88p.onrender.com` targeting project `regakrllhpzmoqcpkild`. This confirms the Render URL is connected to Expensa-Test (rather than relying on an assumption from its hostname).
+- Read-only desktop browser run `052e6ba1-cd12-4ead-9afd-a69d239e8bfa` completed on 2026-12-29. Landing page, sign-in panel, sign-up panel, required/email/password-minimum HTML attributes, and Login/Sign Up tab switching all passed visual/functional inspection.
+- Google OAuth entry point was visible on both auth tabs but was not clicked. No credentials were entered; no form was submitted; no accounts, records, or messages were created.
+- Authenticated/private journeys remain blocked pending a saved Test account browser profile. No deployment commit/version was visible on the page. Desktop only; mobile, authenticated workflows, financial writes, Storage, Telegram, and end-to-end security remain untested.
+- No cleanup was required because the run was read-only.
+
+**This closes only the public desktop smoke-test gate. Phase 1 remains IN PROGRESS / NOT COMPLETE; v1.0.0 remains NOT READY.**
