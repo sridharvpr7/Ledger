@@ -87,8 +87,8 @@ export function createBlankUserData(profileOverrides: Partial<Profile> = {}): Le
     receiptScans: [],
     investmentTracking: {
       mutualFundsEnabled: true,
-      nseEnabled: true,
-      bseEnabled: true,
+      nseEnabled: false,
+      bseEnabled: false,
       tradingViewEnabled: true,
       marketApiEnabled: false,
     },
@@ -552,8 +552,8 @@ export function createDemoDataset(): LedgerDataset {
     receiptScans: [],
     investmentTracking: {
       mutualFundsEnabled: true,
-      nseEnabled: true,
-      bseEnabled: true,
+      nseEnabled: false,
+      bseEnabled: false,
       tradingViewEnabled: true,
       marketApiEnabled: false,
     },
