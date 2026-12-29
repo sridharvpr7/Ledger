@@ -54,7 +54,8 @@ function deferred<T>() {
 
 function ProfileHarness() {
   const { data } = useLedger();
-  return <div data-testid="profile-id">{data.profile.id}</div>;
+  const { authRestoring } = useLedger();
+  return <><div data-testid="profile-id">{data.profile.id}</div><div data-testid="auth-restoring">{String(authRestoring)}</div></>;
 }
 
 describe('LedgerContext auth hydration race', () => {
@@ -120,6 +121,48 @@ describe('LedgerContext auth hydration race', () => {
       await oldHydration.promise;
     });
     expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+  });
+
+  it('keeps auth restoration active until the newest account hydration finishes', async () => {
+    const oldHydration = deferred<ReturnType<typeof createBlankUserData>>();
+    const currentHydration = deferred<ReturnType<typeof createBlankUserData>>();
+    mockDatasetFetch.mockImplementation((userId: string) => {
+      if (userId === oldUser.id) return oldHydration.promise;
+      if (userId === currentUser.id) return currentHydration.promise;
+      throw new Error(`Unexpected user hydration: ${userId}`);
+    });
+
+    render(
+      <LedgerProvider>
+        <ProfileHarness />
+      </LedgerProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockDatasetFetch).toHaveBeenCalledWith(oldUser.id, oldUser.email, 'User');
+    });
+    mockCurrentUser.current = currentUser;
+    await act(async () => {
+      mockAuthCallback.current?.('SIGNED_IN', { user: currentUser });
+    });
+    await waitFor(() => {
+      expect(mockDatasetFetch).toHaveBeenCalledWith(currentUser.id, currentUser.email, 'User');
+    });
+
+    await act(async () => {
+      oldHydration.resolve(createBlankUserData(oldUser));
+      await oldHydration.promise;
+    });
+    expect(screen.getByTestId('auth-restoring')).toHaveTextContent('true');
+
+    await act(async () => {
+      currentHydration.resolve(createBlankUserData(currentUser));
+      await currentHydration.promise;
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-restoring')).toHaveTextContent('false');
+      expect(screen.getByTestId('profile-id')).toHaveTextContent(currentUser.id);
+    });
   });
 
   it('allows the initial session snapshot event without suppressing initial hydration', async () => {
