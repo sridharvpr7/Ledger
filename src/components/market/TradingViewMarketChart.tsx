@@ -5,12 +5,15 @@ interface TradingViewMarketChartProps {
 }
 
 /**
- * TradingView's free hosted widgets do not list NSE among supported exchanges.
- * Keep the working BSE embed, and provide an honest TradingView link for NSE
- * rather than rendering a broken "symbol isn't available" iframe.
+ * Use GoCharting's public NIFTY 50 terminal inside an iframe for NSE.
+ * GoCharting renders historical candles publicly, while its real-time feed
+ * prompts users to sign in/upgrade. BSE remains on its existing TradingView
+ * hosted widget. Provider headers must still permit third-party framing.
  */
 export function TradingViewMarketChart({ symbol, title, exchange }: TradingViewMarketChartProps) {
-  const chartUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`;
+  const chartUrl = exchange === 'NSE'
+    ? 'https://gocharting.com/terminal?ticker=NSE:NIFTY'
+    : `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`;
 
   const params = new URLSearchParams({
     symbol,
@@ -38,60 +41,43 @@ export function TradingViewMarketChart({ symbol, title, exchange }: TradingViewM
       <div className="flex items-center justify-between gap-2 mb-3">
         <div>
           <h3 className="text-[14px] font-semibold">{title}</h3>
-          <p className="text-[11px]" style={{ color: 'var(--muted)' }}>{exchange} · TradingView</p>
+          <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
+            {exchange} · {exchange === 'NSE' ? 'GoCharting' : 'TradingView'}
+          </p>
         </div>
         <span className="text-[10px] rounded-md px-2 py-1"
           style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-          {exchange === 'NSE' ? 'TradingView link' : 'Embedded chart'}
+          Embedded chart
         </span>
       </div>
 
-      {exchange === 'NSE' ? (
-        <div
-          className="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-lg px-5 py-8 text-center"
-          style={{ background: 'var(--field)' }}
-        >
-          <h4 className="text-base font-semibold">NSE chart opens on TradingView</h4>
-          <p className="max-w-sm text-xs leading-5" style={{ color: 'var(--muted)' }}>
-            TradingView's free embedded widgets do not currently list NSE as a supported exchange.
-            Open NIFTY 50 directly on TradingView instead of showing an unavailable embedded chart.
-          </p>
-          <a
-            href={chartUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-lg px-4 py-2 text-sm font-semibold"
-            style={{ background: 'var(--accent)', color: 'white' }}
-          >
-            Open NIFTY 50 chart
-          </a>
-        </div>
-      ) : (
-        <iframe
-          title={`${title} ${exchange} TradingView market chart`}
-          src={embedUrl}
-          className="block w-full rounded-lg"
-          style={{ height: 360, minHeight: 320, border: 0, background: 'var(--field)' }}
-          loading="lazy"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allow="clipboard-write; fullscreen"
-          allowFullScreen
-        />
-      )}
+      <iframe
+        title={`${title} ${exchange} market chart`}
+        src={exchange === 'NSE' ? chartUrl : embedUrl}
+        className="block w-full rounded-lg"
+        style={{ height: exchange === 'NSE' ? 440 : 360, minHeight: 320, border: 0, background: 'var(--field)' }}
+        loading="lazy"
+        referrerPolicy="strict-origin-when-cross-origin"
+        allow="clipboard-write; fullscreen"
+        allowFullScreen
+      />
 
-      {exchange !== 'NSE' && (
-        <div className="flex justify-end pt-2">
-          <a
-            href={chartUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[11px] font-medium hover:underline"
-            style={{ color: 'var(--accent)' }}
-          >
-            Open full chart on TradingView
-          </a>
-        </div>
-      )}
+      <div className="flex items-start justify-between gap-2 pt-2">
+        {exchange === 'NSE' && (
+          <p className="text-[10px] leading-4" style={{ color: 'var(--muted)' }}>
+            Historical chart is publicly visible. GoCharting may require sign-in or an eligible plan for real-time market data.
+          </p>
+        )}
+        <a
+          href={chartUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="shrink-0 text-[11px] font-medium hover:underline"
+          style={{ color: 'var(--accent)' }}
+        >
+          Open full chart
+        </a>
+      </div>
     </section>
   );
 }
