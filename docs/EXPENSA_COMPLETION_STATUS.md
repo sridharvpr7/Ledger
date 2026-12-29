@@ -72,3 +72,30 @@ No production deployment or production data changes were performed.
 - CI run #155 (`52458970680`) for source SHA `146ecc0683e1ff6368bd014694bc5525a423a6dc` completed successfully: npm ci, npm test (including the new push and cron authorization tests), build, high-severity npm audit, secret scan, and CLI state guard passed.
 
 **Phase 1 remains NOT COMPLETE.**
+
+## 2026-12-29 authoritative continuation status (supersedes earlier baseline notes)
+
+Earlier sections above preserve the original project baseline and should not be read as the current security/deployment status where later findings supersede them.
+
+### Newly verified repository security work
+- `amfi-nav-sync` now fails closed when `CRON_SECRET` is absent and accepts only the dedicated cron bearer credential; the service-role key is not a cron fallback.
+- `send-push` now resolves normal authenticated callers to their own user ID and reserves cross-user targeting for an exact service-role request.
+- Focused tests cover the cron authorization and push target-resolution cases.
+- GitHub Actions run #155 (ID `52458970680`, source SHA `146ecc0683e1ff6368bd014694bc5525a423a6dc`) completed successfully: dependency install, full unit suite, production build, high-severity npm audit, secret scan, and Supabase CLI machine-state guard.
+
+### Latest live Test and deployment checks
+- Expensa-Test advisor checks for security, performance, and health all completed. Findings: leaked-password protection disabled; two authenticated SECURITY DEFINER RPCs intentionally callable and ownership-checked; service-only `telegram_processed_updates` has RLS and no policies; two unused-index informational notices.
+- Expensa-Test currently has only `delete-account` v5 deployed with gateway JWT verification enabled. Repository Telegram function source does not establish deployment; Telegram functions remain unavailable in Test.
+- Retrieved the deployed Test `delete-account` source and compared it to repository source. Both verify the gateway-authenticated subject, confirm the Auth user, remove only that user's media objects from the private bucket, then delete that Auth user. No live account or object was changed.
+- Production remains read-only. Production still has `amfi-nav-sync` v6 with `verify_jwt=false` and its old permissive authorization logic; the repository fix is not deployed there.
+
+### Remaining release gates — not complete
+- Exact Expensa-Test app URL and authenticated browser E2E.
+- Deploy and test the complete Telegram function set after securely confirming required project secrets.
+- Two-user Storage API lifecycle and isolation E2E.
+- Financial concurrency, retry/idempotency, and rollback E2E.
+- Secure database export and isolated restore drill, plus separate Storage object backup.
+- Production-specific migration/security plan and separate explicit approval before any Production change.
+- Product privacy/retention, account deletion/export cascade, device/accessibility/performance, operational readiness, and release authorization.
+
+**Current authoritative classification: Phase 1 NOT COMPLETE. v1.0.0 NOT READY.** No Production change, account deletion, orphan-object cleanup, or backup/restore operation was performed in this pass.
