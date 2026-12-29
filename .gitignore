@@ -28,4 +28,6 @@ coverage/
 .DS_Store
 Thumbs.db
 
-
+# Supabase CLI machine-local state (never commit linked project metadata)
+supabase/.temp/
+supabase/.branches/
