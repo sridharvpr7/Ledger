@@ -18,9 +18,9 @@ export function PrivateMediaImage({ src, alt, className, style, fallback = null 
   const [retried, setRetried] = useState(false);
   const [failed, setFailed] = useState(false);
   const sourceRef = useRef(src);
+  sourceRef.current = src;
 
   useEffect(() => {
-    sourceRef.current = src;
     setCurrentSrc(src);
     setRetried(false);
     setFailed(false);
