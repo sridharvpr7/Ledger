@@ -125,17 +125,26 @@ Deno.serve(async (request: Request) => {
     const parsed = parseNavAll(rawText);
     if (parsed.length === 0) throw new Error('No valid AMFI NAV rows parsed');
 
-    // Fetch existing latest_nav_date map to ensure we never overwrite newer NAVs with older data
-    const { data: existingRows, error: existingRowsError } = await admin
-      .from('mutual_fund_schemes')
-      .select('scheme_code, latest_nav_date');
-    if (existingRowsError) {
-      throw new Error(`Could not verify existing NAV dates; sync aborted: ${existingRowsError.message}`);
+    // Read every existing scheme date. Supabase/PostgREST responses are capped,
+    // so a single select can silently omit schemes beyond the configured row limit.
+    const existingRows: Array<{ scheme_code: string; latest_nav_date: string | null }> = [];
+    const READ_PAGE_SIZE = 1000;
+    for (let offset = 0; ; offset += READ_PAGE_SIZE) {
+      const { data: page, error: existingRowsError } = await admin
+        .from('mutual_fund_schemes')
+        .select('scheme_code, latest_nav_date')
+        .order('scheme_code', { ascending: true })
+        .range(offset, offset + READ_PAGE_SIZE - 1);
+      if (existingRowsError) {
+        throw new Error(`Could not verify existing NAV dates; sync aborted: ${existingRowsError.message}`);
+      }
+      existingRows.push(...(page ?? []));
+      if (!page || page.length < READ_PAGE_SIZE) break;
     }
     const existingDates = new Map<string, string>(
-      (existingRows ?? [])
+      existingRows
         .filter((r) => r.latest_nav_date)
-        .map((r) => [r.scheme_code, r.latest_nav_date]),
+        .map((r) => [r.scheme_code, r.latest_nav_date as string]),
     );
 
     const toUpsert = parsed.filter((s) => {
