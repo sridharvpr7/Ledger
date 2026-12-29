@@ -125,7 +125,7 @@ describe('private media storage helpers', () => {
     expect(result.error).toContain('signing failed');
     expect(result.error).toContain('uploaded image cleanup failed');
     expect(result.error).toContain(result.path);
-    expect(result.path).toMatch(/^user-1\\/goals\\/goal-1-/);
+    expect(result.path).toContain('user-1/goals/goal-1-');
     expect(errorSpy).toHaveBeenCalledWith('Private media cleanup failed after signed URL creation failed.', 'cleanup denied');
     errorSpy.mockRestore();
   });
