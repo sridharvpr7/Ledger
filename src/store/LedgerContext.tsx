@@ -539,6 +539,12 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       } else {
         setAuthRestoring(false);
       }
+    }).catch(() => {
+      // A newer auth event owns restoration state; never let this stale failure
+      // overwrite the state established by SIGNED_IN or SIGNED_OUT.
+      if (!active || authEventVersion !== initialAuthEventVersion) return;
+      setAuthRestoring(false);
+      showToast('Could not restore your session. Please sign in again.', 'error');
     });
 
     const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
