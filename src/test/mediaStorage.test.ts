@@ -146,7 +146,7 @@ describe('private media storage helpers', () => {
 
     expect(result.error).toBe('network unavailable');
     expect(result.cleanupError).toBeUndefined();
-    expect(mockRemove).toHaveBeenCalledWith([expect.stringMatching(/^user-1\\/avatars\\/profile-/)]);
+    expect(mockRemove).toHaveBeenCalledWith([expect.stringMatching(/^user-1\/avatars\/profile-/)]);
   });
 
   it('reports a returned Storage error when deleting private media', async () => {
