@@ -99,8 +99,8 @@ describe('Supabase dataset hydration', () => {
     const first = fetchOrSeedUserDataset('user-concurrent', 'test@example.com', 'Test User');
     const second = fetchOrSeedUserDataset('user-concurrent', 'test@example.com', 'Test User');
 
-    // Both callers share one in-flight promise and one 24-table read fan-out.
-    expect(second).toBe(first);
+    // Async callers may receive distinct wrapper promises, but only one
+    // underlying 24-table read fan-out should start for this user.
     expect(mockFrom).toHaveBeenCalledTimes(24);
 
     const [firstDataset, secondDataset] = await Promise.all([first, second]);
