@@ -8,12 +8,16 @@ export interface InvestmentTrackingSettings {
   mutualFundsEnabled: boolean;
   nseEnabled: boolean;
   bseEnabled: boolean;
+  tradingViewEnabled?: boolean;
+  marketApiEnabled?: boolean;
 }
 
 export const DEFAULT_INVESTMENT_TRACKING_SETTINGS: InvestmentTrackingSettings = {
   mutualFundsEnabled: true,
-  nseEnabled: false,
-  bseEnabled: false,
+  nseEnabled: true,
+  bseEnabled: true,
+  tradingViewEnabled: true,
+  marketApiEnabled: false,
 };
 
 export interface MarketQuote {
