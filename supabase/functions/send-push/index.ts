@@ -46,16 +46,22 @@ Deno.serve(async (req) => {
 
     const supabase = createClient(supabaseUrl, serviceKey);
 
-    // Authenticate caller via JWT unless invoked with service role
+    // A signed-in caller may only send to their own subscriptions. Only the
+    // service-role path may select another user's target (for trusted jobs).
     const authHeader = req.headers.get('Authorization') ?? '';
-    const token = authHeader.replace('Bearer ', '');
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
     const payload = (await req.json()) as PushRequest;
+    const isServiceRoleRequest = Boolean(token && token === serviceKey);
 
-    let targetUserId = payload.userId;
-    if (!targetUserId && token) {
-      const { data: userRes } = await supabase.auth.getUser(token);
-      targetUserId = userRes.user?.id;
+    let authenticatedUserId: string | null = null;
+    if (!isServiceRoleRequest && token) {
+      const { data: userRes, error: userError } = await supabase.auth.getUser(token);
+      if (!userError) authenticatedUserId = userRes.user?.id ?? null;
     }
+
+    const targetUserId = isServiceRoleRequest
+      ? payload.userId?.trim() || null
+      : authenticatedUserId;
 
     if (!targetUserId) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), {
