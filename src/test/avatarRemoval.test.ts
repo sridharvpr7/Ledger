@@ -4,7 +4,7 @@ import { removeAvatarForCurrentUser } from '../lib/avatarRemoval';
 describe('removeAvatarForCurrentUser', () => {
   it('does not change the profile or delete media when the active account differs', async () => {
     const updateProfile = vi.fn();
-    const deleteMedia = vi.fn().mockResolvedValue(undefined);
+    const deleteMedia = vi.fn().mockResolvedValue(true);
 
     const result = await removeAvatarForCurrentUser({
       getAuthenticatedUser: vi.fn().mockResolvedValue({
@@ -24,7 +24,7 @@ describe('removeAvatarForCurrentUser', () => {
 
   it('does not change the profile when authentication lookup fails', async () => {
     const updateProfile = vi.fn();
-    const deleteMedia = vi.fn().mockResolvedValue(undefined);
+    const deleteMedia = vi.fn().mockResolvedValue(true);
 
     const result = await removeAvatarForCurrentUser({
       getAuthenticatedUser: vi.fn().mockResolvedValue({
@@ -45,7 +45,7 @@ describe('removeAvatarForCurrentUser', () => {
   it('clears the matching profile avatar and then deletes its media', async () => {
     const calls: string[] = [];
     const updateProfile = vi.fn(() => calls.push('profile'));
-    const deleteMedia = vi.fn(async () => { calls.push('media'); });
+    const deleteMedia = vi.fn(async () => { calls.push('media'); return true; });
 
     const result = await removeAvatarForCurrentUser({
       getAuthenticatedUser: vi.fn().mockResolvedValue({
@@ -61,12 +61,32 @@ describe('removeAvatarForCurrentUser', () => {
     expect(result).toBe('removed');
     expect(updateProfile).toHaveBeenCalledWith({ avatarUrl: null });
     expect(deleteMedia).toHaveBeenCalledWith('https://storage.example/expensa-media/matching/avatar.jpg');
-    expect(calls).toEqual(['profile', 'media']);
+    expect(calls).toEqual(['media', 'profile']);
+  });
+
+  it('preserves the profile avatar when Storage deletion fails', async () => {
+    const updateProfile = vi.fn();
+    const deleteMedia = vi.fn().mockResolvedValue(false);
+
+    const result = await removeAvatarForCurrentUser({
+      getAuthenticatedUser: vi.fn().mockResolvedValue({
+        data: { user: { id: 'matching-account' } },
+        error: null,
+      }),
+      profileUserId: 'matching-account',
+      avatarUrl: 'https://storage.example/expensa-media/matching/avatar.jpg',
+      updateProfile,
+      deleteMedia,
+    });
+
+    expect(result).toBe('storage-error');
+    expect(deleteMedia).toHaveBeenCalledOnce();
+    expect(updateProfile).not.toHaveBeenCalled();
   });
 
   it('does nothing when the matching profile has no avatar', async () => {
     const updateProfile = vi.fn();
-    const deleteMedia = vi.fn().mockResolvedValue(undefined);
+    const deleteMedia = vi.fn().mockResolvedValue(true);
 
     const result = await removeAvatarForCurrentUser({
       getAuthenticatedUser: vi.fn().mockResolvedValue({
