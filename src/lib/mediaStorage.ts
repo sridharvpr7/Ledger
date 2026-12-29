@@ -70,7 +70,7 @@ export async function uploadUserMedia(params: {
   folder: 'avatars' | 'goals';
   entityId: string;
   file: File;
-}): Promise<{ url?: string; path?: string; error?: string }> {
+}): Promise<{ url?: string; path?: string; error?: string; cleanupError?: string }> {
   const validationError = validateMediaFile(params.file);
   if (validationError) return { error: validationError };
 
@@ -83,6 +83,18 @@ export async function uploadUserMedia(params: {
     }
   }
 
+  // The caller-supplied folder prefix must never be trusted as proof of
+  // ownership. Enforce the active Supabase identity at the shared upload
+  // boundary so every caller (avatars and goal images) gets the same guard.
+  try {
+    const { data: authState, error: authError } = await supabase.auth.getUser();
+    if (authError || !authState.user || authState.user.id !== params.userId) {
+      return { error: 'Your account is still switching. Please wait for your profile to finish loading, then try again.' };
+    }
+  } catch {
+    return { error: 'Could not verify your signed-in account before uploading. Please retry.' };
+  }
+
   const ext = extFromMime(params.file.type);
   const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
@@ -92,6 +104,7 @@ export async function uploadUserMedia(params: {
       });
   const path = `${params.userId}/${params.folder}/${params.entityId}-${id}.${ext}`;
 
+  let uploaded = false;
   try {
     const { error: uploadErr } = await supabase.storage
       .from(MEDIA_BUCKET)
@@ -103,53 +116,51 @@ export async function uploadUserMedia(params: {
     if (uploadErr) {
       return { error: uploadErr.message };
     }
+    uploaded = true;
 
     const { data: signed, error: signErr } = await supabase.storage
       .from(MEDIA_BUCKET)
       .createSignedUrl(path, 24 * 60 * 60);
     if (signErr || !signed?.signedUrl) {
-      const signFailure = signErr?.message ?? 'Could not create a private image link.';
-      try {
-        const { error: cleanupError } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
-        if (cleanupError) {
-          console.error('Private media cleanup failed after signed URL creation failed.', cleanupError.message);
-          return {
-            error: `${signFailure}; uploaded image cleanup failed (${path}): ${cleanupError.message}`,
-            path,
-          };
-        }
-      } catch (cleanupError) {
-        const cleanupMessage = cleanupError instanceof Error ? cleanupError.message : 'unknown Storage error';
-        console.error('Private media cleanup failed after signed URL creation failed.', cleanupMessage);
-        return {
-          error: `${signFailure}; uploaded image cleanup failed (${path}): ${cleanupMessage}`,
-          path,
-        };
-      }
-      return { error: signFailure };
+      throw new Error(signErr?.message ?? 'Could not create a private image link.');
     }
     return { url: signed.signedUrl, path };
   } catch (err) {
-    return { error: err instanceof Error ? err.message : 'Image upload failed.' };
+    const message = err instanceof Error ? err.message : 'Image upload failed.';
+    if (!uploaded) return { error: message };
+
+    try {
+      const { error: cleanupError } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
+      if (cleanupError) {
+        console.error('Private media cleanup failed after upload could not be finalized.', cleanupError.message);
+        return { error: message, cleanupError: cleanupError.message, path };
+      }
+    } catch (cleanupError) {
+      const cleanupMessage = cleanupError instanceof Error ? cleanupError.message : 'unknown error';
+      console.error('Private media cleanup failed after upload could not be finalized.', cleanupMessage);
+      return { error: message, cleanupError: cleanupMessage, path };
+    }
+    return { error: message };
   }
 }
 
-export async function deleteUserMedia(urlOrPath?: string): Promise<void> {
-  if (!supabase || !urlOrPath) return;
+export async function deleteUserMedia(urlOrPath?: string): Promise<boolean> {
+  if (!urlOrPath) return true;
   const path = extractStoragePath(urlOrPath);
-  if (!path) return;
-
+  if (!path) return true;
+  if (!supabase) {
+    console.error('Private media cleanup failed.', 'Supabase is not configured.');
+    return false;
+  }
   try {
     const { error } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
     if (error) {
       console.error('Private media cleanup failed.', error.message);
-      throw new Error(`Could not remove private media: ${error.message}`);
+      return false;
     }
+    return true;
   } catch (error) {
-    if (error instanceof Error && error.message.startsWith('Could not remove private media:')) {
-      throw error;
-    }
     console.error('Private media cleanup failed.', error instanceof Error ? error.message : 'unknown error');
-    throw error;
+    return false;
   }
 }

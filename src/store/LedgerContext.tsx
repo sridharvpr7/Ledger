@@ -35,7 +35,7 @@ import type {
   WatchlistItem,
 } from '../features/investments/types/market';
 import { createBlankUserData, createDemoDataset } from '../data/defaultData';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { clearPersistedSupabaseSession, isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   fetchOrSeedUserDataset,
   flushOfflineQueue,
@@ -62,7 +62,8 @@ import {
   computeTriggerTimestamp,
 } from '../lib/reminders';
 import { subscribeToWebPush, unsubscribeFromWebPush } from '../lib/pushNotifications';
-import { storageValueForMedia } from '../lib/mediaStorage';
+import { deleteUserMedia, storageValueForMedia } from '../lib/mediaStorage';
+import { deleteGoalAndCleanupMedia } from '../lib/goalMediaLifecycle';
 import { createPinVerifier, verifyPinVerifier } from '../lib/pinSecurity';
 import {
   enqueueOfflineMutation,
@@ -127,10 +128,10 @@ interface LedgerContextValue {
   updateBudget: (budget: Budget) => void;
   deleteBudget: (id: string) => void;
 
-  addGoal: (goal: Omit<Goal, 'id'>) => void;
-  updateGoal: (goal: Goal) => void;
+  addGoal: (goal: Omit<Goal, 'id'>) => boolean;
+  updateGoal: (goal: Goal) => Promise<boolean>;
   addMoneyToGoal: (goalId: string, amount: number, walletId?: string, options?: { allowNegative?: boolean; note?: string }) => void;
-  deleteGoal: (id: string) => void;
+  deleteGoal: (id: string) => Promise<boolean>;
 
   addAssetLiability: (item: Omit<AssetLiability, 'id'>) => void;
   deleteAssetLiability: (id: string) => void;
@@ -201,7 +202,7 @@ interface LedgerContextValue {
     transactionId?: string,
   ) => void;
 
-  updateProfile: (patch: Partial<Profile>) => void;
+  updateProfile: (patch: Partial<Profile>, options?: { persist?: boolean }) => void;
   updateInvestmentTrackingSettings: (patch: Partial<InvestmentTrackingSettings>) => void;
   addInvestmentTransaction: (tx: Omit<InvestmentTxRecord, 'id'>) => void;
   addToWatchlist: (item: Omit<WatchlistItem, 'id' | 'addedAt'>) => void;
@@ -840,15 +841,39 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    let revokeWarning = false;
+    let localCleanupFailed = false;
     if (supabase) {
-      await supabase.auth.signOut();
+      try {
+        const { error } = await supabase.auth.signOut();
+        if (error) throw error;
+      } catch {
+        // A global sign-out can fail when offline. Still revoke this device's
+        // persisted session so a reload cannot silently restore the workspace.
+        revokeWarning = true;
+        try {
+          const { error } = await supabase.auth.signOut({ scope: 'local' });
+          if (error) throw error;
+        } catch {
+          // If the SDK cannot clear its local session, remove Supabase's
+          // documented default localStorage token as a last-resort fallback.
+          localCleanupFailed = !clearPersistedSupabaseSession();
+        }
+      }
     }
     localStorage.removeItem(STORAGE_KEY_SESSION);
     setIsLocked(false);
     setSessionMode('unauthenticated');
     setData(createBlankUserData());
     setAuthScreen('welcome');
-    showToast('Signed out', 'info');
+    showToast(
+      localCleanupFailed
+        ? 'Workspace cleared, but the saved sign-in could not be removed. Close this app and clear its site data before sharing this device.'
+        : revokeWarning
+          ? 'Signed out on this device. Server session revocation could not be confirmed.'
+          : 'Signed out',
+      revokeWarning ? 'error' : 'info',
+    );
   }, [showToast]);
 
   const unlockWithPin = useCallback(async (pin: string) => {
@@ -1409,35 +1434,40 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
   // Goals
   const addGoal = useCallback(
-    (goal: Omit<Goal, 'id'>) => {
+    (goal: Omit<Goal, 'id'>): boolean => {
       const id = makeId('goal');
+      if (sessionMode === 'supabase' && !supabase) {
+        showToast('Could not create goal: cloud connection is unavailable.', 'error');
+        return false;
+      }
       if (sessionMode === 'supabase' && supabase && !queueFinancialMutation(data.profile.id, 'goals', 'upsert', {
         id, user_id: data.profile.id, name: goal.name, icon: goal.icon, color: goal.color,
         target_amount: goal.targetAmount, current_amount: goal.currentAmount, target_date: goal.targetDate ?? null,
         image_url: storageValueForMedia(goal.imageUrl) ?? null, description: goal.description ?? null,
-      }, isOnline, msg => showToast(`Sync error: ${msg}`, 'error'))) return;
+      }, isOnline, msg => showToast(`Sync error: ${msg}`, 'error'))) return false;
       setData((prev) => ({ ...prev, goals: [...prev.goals, { ...goal, id }] }));
       showToast(`Goal "${goal.name}" created`, 'success');
+      return true;
     },
     [data.profile.id, isOnline, sessionMode, showToast],
   );
 
   const updateGoal = useCallback(
-    (goal: Goal) => {
-      if (!goal.name.trim() || !Number.isFinite(goal.targetAmount) || goal.targetAmount <= 0) return;
+    async (goal: Goal): Promise<boolean> => {
+      if (!goal.name.trim() || !Number.isFinite(goal.targetAmount) || goal.targetAmount <= 0) return false;
       const clean: Goal = {
         ...goal,
         name: goal.name.trim(),
         description: goal.description?.trim() || undefined,
       };
-      setData((prev) => ({
-        ...prev,
-        goals: prev.goals.map((g) => (g.id === clean.id ? clean : g)),
-      }));
-      showToast('Goal updated', 'success');
-      if (sessionMode === 'supabase' && supabase) {
-        void runSupabaseSync(
-          supabase
+
+      if (sessionMode === 'supabase') {
+        if (!supabase) {
+          showToast('Could not save goal: cloud connection is unavailable.', 'error');
+          return false;
+        }
+        try {
+          const { data: saved, error } = await supabase
             .from('goals')
             .update({
               name: clean.name,
@@ -1449,10 +1479,25 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
               image_url: storageValueForMedia(clean.imageUrl) ?? null,
             })
             .eq('id', clean.id)
-            .eq('user_id', data.profile.id),
-          (msg) => showToast(`Sync error: ${msg}`, 'error'),
-        );
+            .eq('user_id', data.profile.id)
+            .select('id')
+            .maybeSingle();
+          if (error || !saved?.id) {
+            showToast(`Could not save goal: ${error?.message ?? 'goal was not found or could not be updated'}`, 'error');
+            return false;
+          }
+        } catch (err) {
+          showToast(`Could not save goal: ${err instanceof Error ? err.message : 'network error'}`, 'error');
+          return false;
+        }
       }
+
+      setData((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) => (g.id === clean.id ? clean : g)),
+      }));
+      showToast('Goal updated', 'success');
+      return true;
     },
     [data.profile.id, sessionMode, showToast],
   );
@@ -1551,16 +1596,56 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const deleteGoal = useCallback(
-    (id: string) => {
+    async (id: string): Promise<boolean> => {
       const goal = data.goals.find(g => g.id === id);
-      if (!goal) return;
-      if (goal.currentAmount !== 0) { showToast('Funded goals cannot be deleted.', 'error'); return; }
-      if (sessionMode === 'supabase' && supabase && !queueFinancialMutation(data.profile.id, 'goals', 'delete',
-        { id, user_id: data.profile.id }, isOnline, msg => showToast(`Sync error: ${msg}`, 'error'))) return;
+      if (!goal) return false;
+      if (goal.currentAmount !== 0) {
+        showToast('Funded goals cannot be deleted.', 'error');
+        return false;
+      }
+
+      if (sessionMode === 'supabase') {
+        const client = supabase;
+        if (!client) {
+          showToast('Could not delete goal: cloud connection is unavailable.', 'error');
+          return false;
+        }
+        const result = await deleteGoalAndCleanupMedia({
+          deleteGoal: async () => {
+            const { data: deleted, error } = await client
+              .from('goals')
+              .delete()
+              .eq('id', id)
+              .eq('user_id', data.profile.id)
+              .select('id')
+              .maybeSingle();
+            if (error) throw error;
+            return Boolean(deleted?.id);
+          },
+          imageUrl: goal.imageUrl,
+          deleteMedia: async (urlOrPath) =>
+            urlOrPath ? deleteUserMedia(urlOrPath) : true,
+        });
+        if (!result.deleted) {
+          showToast('Could not delete goal. Your goal and image were kept; please retry.', 'error');
+          return false;
+        }
+        setData((prev) => ({ ...prev, goals: prev.goals.filter((g) => g.id !== id) }));
+        showToast(
+          result.cleanupPending
+            ? 'Goal deleted, but its private image needs cleanup.'
+            : 'Goal deleted',
+          result.cleanupPending ? 'error' : 'info',
+        );
+        return true;
+      }
+
       setData((prev) => ({ ...prev, goals: prev.goals.filter((g) => g.id !== id) }));
+      if (goal.imageUrl) await deleteUserMedia(goal.imageUrl);
       showToast('Goal deleted', 'info');
+      return true;
     },
-    [data.goals, data.profile.id, isOnline, sessionMode, showToast],
+    [data.goals, data.profile.id, sessionMode, showToast],
   );
 
   // Assets & Liabilities
@@ -2826,13 +2911,13 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
   // Profile & Backup
   const updateProfile = useCallback(
-    (patch: Partial<Profile>) => {
+    (patch: Partial<Profile>, options?: { persist?: boolean }) => {
       setData((prev) => ({
         ...prev,
         profile: { ...prev.profile, ...patch },
       }));
-      if (sessionMode === 'supabase') {
-        syncProfilePatch(data.profile.id, patch, (msg) =>
+      if (sessionMode === 'supabase' && options?.persist !== false) {
+        void syncProfilePatch(data.profile.id, patch, (msg) =>
           showToast(`Sync error: ${msg}`, 'error'),
         );
       }

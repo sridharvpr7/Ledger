@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockUpload, mockCreateSignedUrl, mockRemove, mockFrom } = vi.hoisted(() => ({
+const { mockUpload, mockCreateSignedUrl, mockRemove, mockFrom, mockGetUser } = vi.hoisted(() => ({
   mockUpload: vi.fn(),
   mockCreateSignedUrl: vi.fn(),
   mockRemove: vi.fn(),
   mockFrom: vi.fn(),
+  mockGetUser: vi.fn(),
 }));
 
 vi.mock('../lib/supabase', () => ({
   supabase: {
+    auth: { getUser: mockGetUser },
     storage: { from: mockFrom },
   },
 }));
@@ -28,6 +30,7 @@ import {
 describe('private media storage helpers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
     mockFrom.mockReturnValue({
       upload: mockUpload,
       createSignedUrl: mockCreateSignedUrl,
@@ -70,6 +73,36 @@ describe('private media storage helpers', () => {
     expect(url).toContain('/object/sign/expensa-media/');
   });
 
+  it('rejects an upload when the active authenticated user does not own the requested folder', async () => {
+    mockGetUser.mockResolvedValueOnce({
+      data: { user: { id: 'different-user' } },
+      error: null,
+    });
+    const result = await uploadUserMedia({
+      userId: 'user-1',
+      folder: 'goals',
+      entityId: 'goal-1',
+      file: new File(['image'], 'goal.png', { type: 'image/png' }),
+    });
+
+    expect(result.error).toMatch(/account is still switching/i);
+    expect(mockUpload).not.toHaveBeenCalled();
+    expect(mockCreateSignedUrl).not.toHaveBeenCalled();
+  });
+
+  it('rejects an upload when active-user verification fails', async () => {
+    mockGetUser.mockRejectedValueOnce(new Error('network unavailable'));
+    const result = await uploadUserMedia({
+      userId: 'user-1',
+      folder: 'avatars',
+      entityId: 'profile',
+      file: new File(['image'], 'avatar.png', { type: 'image/png' }),
+    });
+
+    expect(result.error).toMatch(/could not verify your signed-in account/i);
+    expect(mockUpload).not.toHaveBeenCalled();
+  });
+
   it('uploads to the user-owned folder and signs the uploaded object', async () => {
     const file = new File(['image'], 'avatar.png', { type: 'image/png' });
     const result = await uploadUserMedia({
@@ -106,35 +139,54 @@ describe('private media storage helpers', () => {
     expect(mockRemove).toHaveBeenCalledWith([expect.stringMatching(/^user-1\/goals\/goal-1-/)]);
   });
 
-  it('surfaces an orphaned upload path when cleanup fails after URL signing fails', async () => {
+  it('reports when an uploaded object cannot be cleaned up after signing fails', async () => {
     mockCreateSignedUrl.mockResolvedValueOnce({
       data: null,
       error: { message: 'signing failed' },
     });
-    mockRemove.mockResolvedValueOnce({ data: null, error: { message: 'cleanup denied' } });
+    mockRemove.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'cleanup denied' },
+    });
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const file = new File(['image'], 'goal.webp', { type: 'image/webp' });
 
     const result = await uploadUserMedia({
       userId: 'user-1',
       folder: 'goals',
       entityId: 'goal-1',
-      file,
+      file: new File(['image'], 'goal.webp', { type: 'image/webp' }),
     });
 
-    expect(result.error).toContain('signing failed');
-    expect(result.error).toContain('uploaded image cleanup failed');
-    expect(result.error).toContain(result.path);
-    expect(result.path).toContain('user-1/goals/goal-1-');
-    expect(errorSpy).toHaveBeenCalledWith('Private media cleanup failed after signed URL creation failed.', 'cleanup denied');
+    expect(result.error).toBe('signing failed');
+    expect(result.cleanupError).toBe('cleanup denied');
+    expect(result.path).toMatch(/^user-1\/goals\/goal-1-/);
+    expect(errorSpy).toHaveBeenCalledWith(
+      'Private media cleanup failed after upload could not be finalized.',
+      'cleanup denied',
+    );
     errorSpy.mockRestore();
+  });
+
+  it('attempts cleanup when signed URL creation throws after upload', async () => {
+    mockCreateSignedUrl.mockRejectedValueOnce(new Error('network unavailable'));
+
+    const result = await uploadUserMedia({
+      userId: 'user-1',
+      folder: 'avatars',
+      entityId: 'profile',
+      file: new File(['image'], 'avatar.png', { type: 'image/png' }),
+    });
+
+    expect(result.error).toBe('network unavailable');
+    expect(result.cleanupError).toBeUndefined();
+    expect(mockRemove).toHaveBeenCalledWith([expect.stringMatching(/^user-1\/avatars\/profile-/)]);
   });
 
   it('reports a returned Storage error when deleting private media', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mockRemove.mockResolvedValueOnce({ data: null, error: { message: 'permission denied' } });
 
-    await expect(deleteUserMedia('user-1/avatars/a.png')).rejects.toThrow('Could not remove private media: permission denied');
+    await expect(deleteUserMedia('user-1/avatars/a.png')).resolves.toBe(false);
 
     expect(errorSpy).toHaveBeenCalledWith('Private media cleanup failed.', 'permission denied');
     errorSpy.mockRestore();
@@ -144,16 +196,16 @@ describe('private media storage helpers', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mockRemove.mockRejectedValueOnce(new Error('network unavailable'));
 
-    await expect(deleteUserMedia('user-1/avatars/a.png')).rejects.toThrow('network unavailable');
+    await expect(deleteUserMedia('user-1/avatars/a.png')).resolves.toBe(false);
 
     expect(errorSpy).toHaveBeenCalledWith('Private media cleanup failed.', 'network unavailable');
     errorSpy.mockRestore();
   });
 
   it('deletes only the object path extracted from a private media URL', async () => {
-    await deleteUserMedia(
+    await expect(deleteUserMedia(
       'https://test.supabase.co/storage/v1/object/sign/expensa-media/user-1/avatars/a.png?token=abc',
-    );
+    )).resolves.toBe(true);
 
     expect(mockFrom).toHaveBeenCalledWith(MEDIA_BUCKET);
     expect(mockRemove).toHaveBeenCalledWith(['user-1/avatars/a.png']);

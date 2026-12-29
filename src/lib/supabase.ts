@@ -18,3 +18,17 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
       },
     })
   : null;
+
+
+/** Last-resort removal of the default persisted Supabase session token. */
+export function clearPersistedSupabaseSession(): boolean {
+  if (!supabaseUrl || typeof window === 'undefined') return false;
+  try {
+    const projectRef = new URL(supabaseUrl).hostname.split('.')[0];
+    if (!projectRef) return false;
+    window.localStorage.removeItem(`sb-${projectRef}-auth-token`);
+    return true;
+  } catch {
+    return false;
+  }
+}

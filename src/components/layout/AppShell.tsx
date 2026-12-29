@@ -33,6 +33,7 @@ import { useLedger } from '../../store/LedgerContext';
 import type { AppRoute } from '../../types/ledger';
 import { formatMonthLabel, getGreeting } from '../../lib/format';
 import { ExpensaLogo } from '../ui/Logo';
+import { PrivateMediaImage } from '../ui/PrivateMediaImage';
 
 interface NavItem {
   id: AppRoute;
@@ -211,10 +212,11 @@ export function AppShell({
               style={{ background: 'var(--accent-solid)' }}
             >
               {data.profile.avatarUrl ? (
-                <img
+                <PrivateMediaImage
                   src={data.profile.avatarUrl}
                   alt={data.profile.fullName}
                   className="w-full h-full object-cover"
+                  fallback={<span>{data.profile.fullName.charAt(0).toUpperCase()}</span>}
                 />
               ) : (
                 data.profile.fullName.charAt(0).toUpperCase()
@@ -302,10 +304,11 @@ export function AppShell({
             style={{ background: 'var(--accent-solid)' }}
           >
             {data.profile.avatarUrl ? (
-              <img
+              <PrivateMediaImage
                 src={data.profile.avatarUrl}
                 alt={data.profile.fullName}
                 className="w-full h-full object-cover"
+                fallback={<span>{data.profile.fullName.charAt(0).toUpperCase()}</span>}
               />
             ) : (
               data.profile.fullName.charAt(0).toUpperCase()

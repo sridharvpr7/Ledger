@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { PrivateMediaImage } from '../components/ui/PrivateMediaImage';
 import {
   Bell,
   Camera,
@@ -33,6 +34,7 @@ import type { AppRoute, CurrencyCode, Profile, ThemeMode } from '../types/ledger
 import { Modal } from '../components/ui/Modal';
 import { supabase } from '../lib/supabase';
 import { clearUserLocalData } from '../lib/syncEngine';
+import { syncProfilePatch } from '../lib/supabaseRepo';
 import { removeAvatarForCurrentUser } from '../lib/avatarRemoval';
 
 export function SettingsPage() {
@@ -58,8 +60,6 @@ export function SettingsPage() {
     mutualFundsEnabled: true,
     nseEnabled: false,
     bseEnabled: false,
-    tradingViewEnabled: true,
-    marketApiEnabled: false,
   };
   const marketMode = getConfiguredMarketDataMode();
   const marketProvider = getMarketDataProvider();
@@ -168,7 +168,11 @@ export function SettingsPage() {
         file: avatarPreview.file,
       });
       if (res.error || !res.url) {
-        setAvatarError(res.error || 'Could not upload profile picture.');
+        setAvatarError(
+          res.cleanupError
+            ? `${res.error || 'Could not upload profile picture.'} The uploaded file may remain in private Storage and needs cleanup.`
+            : res.error || 'Could not upload profile picture.',
+        );
         return;
       }
 
@@ -179,11 +183,29 @@ export function SettingsPage() {
         return;
       }
 
-      updateProfile({ avatarUrl: res.url });
+      const profileSaved = await syncProfilePatch(
+        authenticatedUserId,
+        { avatarUrl: res.url },
+        (message) => setAvatarError(`Could not save profile picture: ${message}`),
+      );
+      if (!profileSaved) {
+        const cleanupSucceeded = await deleteUserMedia(res.url);
+        setAvatarError(
+          cleanupSucceeded
+            ? 'Could not save the profile picture. The new upload was cleaned up; your previous picture is unchanged.'
+            : 'Could not save the profile picture, and the new upload could not be cleaned up. Please contact support.',
+        );
+        return;
+      }
+
+      updateProfile({ avatarUrl: res.url }, { persist: false });
       if (oldUrl && oldUrl !== res.url) {
-        void deleteUserMedia(oldUrl).catch((error) => {
-          console.error('Old avatar cleanup failed.', error);
-        });
+        const oldMediaDeleted = await deleteUserMedia(oldUrl);
+        if (!oldMediaDeleted) {
+          setAvatarPreview(null);
+          showToast('Profile picture updated, but the previous image could not be cleaned up.', 'error');
+          return;
+        }
       }
       setAvatarPreview(null);
       showToast('Profile picture updated', 'success');
@@ -209,7 +231,12 @@ export function SettingsPage() {
         getAuthenticatedUser: () => supabaseClient.auth.getUser(),
         profileUserId: data.profile.id,
         avatarUrl: data.profile.avatarUrl,
-        updateProfile,
+        persistProfile: (patch) => syncProfilePatch(
+          data.profile.id,
+          patch,
+          (message) => setAvatarError(`Could not update profile picture: ${message}`),
+        ),
+        updateProfile: (patch) => updateProfile(patch, { persist: false }),
         deleteMedia: deleteUserMedia,
       });
       if (result === 'account-mismatch') {
@@ -217,6 +244,15 @@ export function SettingsPage() {
         return;
       }
       if (result === 'no-avatar') return;
+      if (result === 'profile-error') {
+        setAvatarError('Could not save the profile change. Your existing profile picture was kept; please retry.');
+        return;
+      }
+      if (result === 'storage-error') {
+        setAvatarPreview(null);
+        showToast('Profile picture removed, but its old Storage object could not be cleaned up.', 'error');
+        return;
+      }
       setAvatarPreview(null);
       showToast('Profile picture removed', 'info');
     } catch (err) {
@@ -230,23 +266,37 @@ export function SettingsPage() {
     if (deleteAccountBusy || deleteAccountText !== 'DELETE' || sessionMode !== 'supabase' || !supabase) return;
     setDeleteAccountBusy(true);
     setDeleteAccountError(null);
-    const { data: result, error } = await supabase.functions.invoke('delete-account', { body: {} });
-    if (error || result?.deleted !== true) {
-      setDeleteAccountError(error?.message ?? result?.error ?? 'Account deletion could not be confirmed.');
-      setDeleteAccountBusy(false);
-      return;
-    }
-
-    let localCleanupFailed = false;
     try {
-      clearUserLocalData(data.profile.id);
-    } catch {
-      localCleanupFailed = true;
+      const { data: result, error } = await supabase.functions.invoke('delete-account', { body: {} });
+      if (error || result?.deleted !== true) {
+        setDeleteAccountError(error?.message ?? result?.error ?? 'Account deletion could not be confirmed.');
+        return;
+      }
+
+      let localCleanupFailed = false;
+      try {
+        clearUserLocalData(data.profile.id);
+      } catch {
+        localCleanupFailed = true;
+      }
+      setDeleteAccountOpen(false);
+      await signOut();
+
+      if (result.storageCleanupPending) {
+        showToast(
+          'Account deleted. Some private image files could not be removed yet and require administrator cleanup.',
+          'error',
+        );
+      } else if (localCleanupFailed) {
+        showToast('Account deleted. Clear this browser’s site data to remove its remaining local cache.', 'error');
+      } else {
+        showToast('Account and cloud data deleted.', 'success');
+      }
+    } catch (err) {
+      setDeleteAccountError(err instanceof Error ? err.message : 'Account deletion could not be completed. Please retry.');
+    } finally {
+      setDeleteAccountBusy(false);
     }
-    setDeleteAccountOpen(false);
-    setDeleteAccountBusy(false);
-    await signOut();
-    if (localCleanupFailed) showToast('Account deleted. Clear this browser’s site data to remove its remaining local cache.', 'error');
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -279,10 +329,11 @@ export function SettingsPage() {
               style={{ background: 'var(--accent-solid)' }}
             >
               {avatarPreview?.previewUrl || data.profile.avatarUrl ? (
-                <img
+                <PrivateMediaImage
                   src={avatarPreview?.previewUrl ?? data.profile.avatarUrl ?? undefined}
                   alt={data.profile.fullName}
                   className="w-full h-full object-cover"
+                  fallback={<span>{data.profile.fullName.charAt(0).toUpperCase()}</span>}
                 />
               ) : (
                 data.profile.fullName.charAt(0).toUpperCase()
@@ -796,61 +847,93 @@ export function SettingsPage() {
         <section className="ledger-card p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2>Indian market charts</h2>
+              <h2>Investments · Market tracking</h2>
               <p className="text-[12px]" style={{ color: 'var(--muted)' }}>
-                Choose how NSE and BSE market information is displayed on your dashboard.
+                Independent ON/OFF controls for AMFI mutual funds and NSE/BSE equities.
               </p>
             </div>
-            <span className="text-[11px] font-medium px-2.5 py-1 rounded-full shrink-0"
-              style={{ background: marketProvider.isConfigured ? 'var(--pos-soft)' : 'var(--field)', color: marketProvider.isConfigured ? 'var(--pos)' : 'var(--muted)' }}>
-              {marketMode === 'live' ? 'API live' : marketMode === 'delayed' ? 'API delayed' : marketMode === 'eod' ? 'API EOD' : 'API not configured'}
+            <span
+              className="text-[11px] font-medium px-2.5 py-1 rounded-full shrink-0"
+              style={{
+                background: marketProvider.isConfigured ? 'var(--pos-soft)' : 'var(--field)',
+                color: marketProvider.isConfigured ? 'var(--pos)' : 'var(--muted)',
+              }}
+            >
+              {marketMode === 'delayed'
+                ? '15-minute delayed'
+                : marketMode === 'live'
+                  ? 'Live'
+                  : marketMode === 'eod'
+                    ? 'End of day'
+                    : 'Not configured'}
             </span>
           </div>
-          <label className="flex items-center justify-between gap-4 cursor-pointer">
+
+          <label className="flex items-start justify-between gap-3 cursor-pointer">
             <div>
               <div className="text-[14px] font-medium">Mutual Fund Tracking</div>
               <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
-                Use official AMFI NAV data independently of NSE/BSE charts.
+                Data source: Official AMFI NAV (works independently of stock exchanges)
               </div>
             </div>
-            <input type="checkbox" aria-label="Mutual Fund Tracking"
+            <input
+              type="checkbox"
+              aria-label="Mutual Fund Tracking"
               checked={invTracking.mutualFundsEnabled}
-              onChange={(e) => updateInvestmentTrackingSettings({ mutualFundsEnabled: e.target.checked })}
-              className="w-4 h-4 accent-[#6447dc] shrink-0" />
+              onChange={(e) =>
+                updateInvestmentTrackingSettings({ mutualFundsEnabled: e.target.checked })
+              }
+              className="w-4 h-4 mt-1 accent-[#6447dc]"
+            />
           </label>
-          <label className="flex items-center justify-between gap-4 cursor-pointer">
+
+          <label className="flex items-start justify-between gap-3 cursor-pointer">
             <div>
-              <div className="text-[14px] font-medium">TradingView charts</div>
+              <div className="text-[14px] font-medium">NSE Stock Tracking</div>
               <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
-                Embed NIFTY 50 (NSE) and SENSEX (BSE) charts on the dashboard.
+                Data source: TrueData (only when authorized and configured)
               </div>
             </div>
-            <input type="checkbox" role="switch" aria-label="TradingView charts"
-              checked={invTracking.tradingViewEnabled !== false}
-              onChange={(e) => updateInvestmentTrackingSettings({ tradingViewEnabled: e.target.checked })}
-              className="appearance-none w-11 h-6 rounded-full bg-[var(--field)] border border-[var(--edge)] cursor-pointer transition-colors checked:bg-[#6447dc] checked:border-[#6447dc] relative after:content-[''] after:absolute after:top-1 after:left-1 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform checked:after:translate-x-5 shrink-0" />
+            <input
+              type="checkbox"
+              aria-label="NSE Stock Tracking"
+              checked={invTracking.nseEnabled}
+              onChange={(e) =>
+                updateInvestmentTrackingSettings({ nseEnabled: e.target.checked })
+              }
+              className="w-4 h-4 mt-1 accent-[#6447dc]"
+            />
           </label>
-          <label className="flex items-center justify-between gap-4 cursor-pointer">
+
+          <label className="flex items-start justify-between gap-3 cursor-pointer">
             <div>
-              <div className="text-[14px] font-medium">Market data API</div>
+              <div className="text-[14px] font-medium">BSE Stock Tracking</div>
               <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
-                Use an authorized NSE/BSE API provider when credentials and redistribution rights are configured.
+                Data source: TrueData (only when authorized and configured)
               </div>
             </div>
-            <input type="checkbox" role="switch" aria-label="Market data API"
-              checked={invTracking.marketApiEnabled === true}
-              onChange={(e) => updateInvestmentTrackingSettings({ marketApiEnabled: e.target.checked })}
-              className="appearance-none w-11 h-6 rounded-full bg-[var(--field)] border border-[var(--edge)] cursor-pointer transition-colors checked:bg-[#6447dc] checked:border-[#6447dc] relative after:content-[''] after:absolute after:top-1 after:left-1 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform checked:after:translate-x-5 shrink-0" />
+            <input
+              type="checkbox"
+              aria-label="BSE Stock Tracking"
+              checked={invTracking.bseEnabled}
+              onChange={(e) =>
+                updateInvestmentTrackingSettings({ bseEnabled: e.target.checked })
+              }
+              className="w-4 h-4 mt-1 accent-[#6447dc]"
+            />
           </label>
-          {invTracking.marketApiEnabled && !marketProvider.isConfigured && (
-            <div className="rounded-xl p-3 text-[12px]"
-              style={{ background: 'var(--warn-soft)', color: 'var(--warn)' }}>
-              API preference is enabled, but no authorized provider is configured. No live prices will be requested or displayed until backend credentials and licensing approval are in place.
+
+          {(invTracking.nseEnabled || invTracking.bseEnabled) && !marketProvider.isConfigured && (
+            <div
+              className="rounded-xl p-3 text-[12px]"
+              style={{
+                background: 'var(--warn-soft)',
+                color: 'var(--warn)',
+              }}
+            >
+              Market data provider is not configured or licensed. Live/delayed NSE/BSE quotes will remain unavailable until TrueData API access and licensing are enabled on the backend.
             </div>
           )}
-          <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
-            TradingView controls chart visibility only. Its embedded data availability and delay are determined by TradingView; this does not enable Expensa API access or guarantee real-time exchange prices.
-          </p>
         </section>
 
         <section className="ledger-card p-5 space-y-3">
