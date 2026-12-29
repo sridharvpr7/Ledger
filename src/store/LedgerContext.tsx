@@ -542,7 +542,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       if (!active) return;
       // INITIAL_SESSION is the SDK's initial snapshot, not a newer auth transition.
       // Let getSession() complete for that snapshot; real auth changes invalidate it.
-      if (event !== 'INITIAL_SESSION') authEventVersion += 1;
+      const handledAuthTransition = event === 'SIGNED_OUT'
+        || ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && Boolean(session?.user));
+      if (handledAuthTransition) authEventVersion += 1;
       if (event === 'SIGNED_OUT') {
         hydrationGeneration += 1;
         localStorage.removeItem(STORAGE_KEY_SESSION);
