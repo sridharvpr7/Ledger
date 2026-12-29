@@ -133,3 +133,14 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - No Production or Supabase resources were changed. Documentation-only commits are not represented as passing application CI.
 
 **Phase 1 remains IN PROGRESS / NOT COMPLETE. v1.0.0 remains NOT READY.** Remaining gates are controlled authenticated E2E, Telegram, Storage API two-user lifecycle, financial concurrency/retry, backup and isolated restore, Production-specific review/approval, and outstanding operational/privacy/accessibility/performance checks.
+
+## 2026-12-29 — Telegram Test deployment readiness runbook
+
+- Inspected the current Telegram function source and shared security helper. `telegram-link` and `telegram-disconnect` authenticate the bearer JWT with Supabase `auth.getUser`; `telegram-webhook` rejects non-POST requests and fails closed unless the Telegram secret header matches `TELEGRAM_WEBHOOK_SECRET`.
+- Identified the required Test-side secret names: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`; `TELEGRAM_BOT_USERNAME` is optional for deep links. Platform-provided Supabase URL/service-role environment values are used by the shared helper.
+- Important deployment hazard: tracked `supabase/config.toml` currently names the Production project ID. The runbook therefore requires explicit `--project-ref regakrllhpzmoqcpkild` on every deployment command and explicitly prohibits relying on the config default. The webhook alone uses `--no-verify-jwt`, because it validates Telegram's secret header itself.
+- Added `docs/phase1/test-telegram-deployment-runbook-2026-12-29.md` with secret-presence gate, safe deployment sequence, webhook registration, and post-deployment security/E2E checks.
+- The connected Supabase tools do not expose a safe secret-presence check. No secret values were read or changed; no function was deployed. Test currently remains with `delete-account` v5 only. Telegram deployment is blocked until an authorized administrator verifies required secret names/presence in the Expensa-Test Dashboard.
+- Production remains read-only; no Production functions, secrets, database, Auth, or Storage resources were changed.
+
+**Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
