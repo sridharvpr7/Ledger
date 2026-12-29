@@ -20,11 +20,11 @@ The current repository contains the later application migrations, but Production
 
 Direct `information_schema.columns` comparison found:
 - Production: 31 public tables and 306 columns.
-- Test: 33 public tables and 352 columns.
-- 46 Test columns are absent from Production; no Production-only public columns were found in this comparison.
+- Test: 33 public tables and 354 columns.
+- 48 Test columns are absent from Production; no Production-only public columns were found in this comparison.
 
 The absent items include:
-- Entire `goal_transactions` and `loan_transactions` tables (14 and 11 columns respectively).
+- Entire `goal_transactions` and `loan_transactions` tables (11 and 13 columns respectively).
 - `goals`: `contribution_receipts`, `challenge_data`, `challenge_wallet_id`, `image_url`, `description`.
 - `loans`: interest rate/calculation fields, duration, start/next-payment dates and description.
 - `budgets`: overall flag and date range.
