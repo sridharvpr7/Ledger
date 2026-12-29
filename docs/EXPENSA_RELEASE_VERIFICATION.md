@@ -53,3 +53,14 @@
 - Production remains read-only. No Production schema, data, Auth, Storage, or migration changes were performed.
 
 **Current verdict remains NOT READY FOR PRODUCTION. Phase 1 is not complete until the remaining evidence-based gates are closed.**
+
+## 2026-12-29 continuation verification
+
+- Public desktop smoke test against the confirmed Expensa-Test Render deployment passed for landing, sign-in/sign-up panel, tab switching, and visible form validation attributes. OAuth was not activated; no credentials or forms were submitted.
+- Test API telemetry shows successful authenticated resource reads and successful profile/wallet/category inserts, profile updates, and financial RPC calls. Treat as supporting telemetry only; controlled authenticated browser E2E and cross-user isolation are still unverified.
+- Profile POST HTTP 409 and some Auth 400/401/403 plus admin collation-check 404 events remain unclassified; no matching duplicate-key PostgreSQL log was found. No speculative fix was applied.
+- Test currently deploys only `delete-account` v5 with gateway JWT verification. Telegram functions remain undeployed pending secure confirmation of required secrets.
+- GitHub open issue and PR searches returned zero results.
+- No Production resources were modified.
+
+**Verdict remains NOT READY FOR PRODUCTION. Phase 1 is not complete.**
