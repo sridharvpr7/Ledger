@@ -28,7 +28,7 @@ export function GoalsPage({
   onOpenAdd: () => void;
   onCloseAdd: () => void;
 }) {
-  const { data, addGoal, updateGoal, addMoneyToGoal, deleteGoal } = useLedger();
+  const { data, addGoal, updateGoal, addMoneyToGoal, deleteGoal, showToast } = useLedger();
 
   const [name, setName] = useState('');
   const [goalIcon, setGoalIcon] = useState('target');
@@ -189,7 +189,10 @@ export function GoalsPage({
     });
 
     if (oldImageUrl && oldImageUrl !== nextImageUrl) {
-      void deleteUserMedia(oldImageUrl);
+      const oldMediaDeleted = await deleteUserMedia(oldImageUrl);
+      if (!oldMediaDeleted) {
+        showToast('Goal saved, but the previous image could not be cleaned up.', 'error');
+      }
     }
 
     setSavingEdit(false);
