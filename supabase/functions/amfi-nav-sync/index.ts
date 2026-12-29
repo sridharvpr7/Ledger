@@ -179,7 +179,7 @@ Deno.serve(async (request: Request) => {
       toUpsert[0]?.latest_nav_date ?? '',
     );
 
-    await admin.from('amfi_sync_status').upsert(
+    const { error: successStatusError } = await admin.from('amfi_sync_status').upsert(
       {
         id: 'default',
         last_success_at: nowIso,
@@ -190,6 +190,9 @@ Deno.serve(async (request: Request) => {
       },
       { onConflict: 'id' },
     );
+    if (successStatusError) {
+      throw new Error(`NAV data was written but sync status could not be recorded: ${successStatusError.message}`);
+    }
 
     return new Response(
       JSON.stringify({
@@ -202,7 +205,7 @@ Deno.serve(async (request: Request) => {
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : 'AMFI sync failed';
-    await admin.from('amfi_sync_status').upsert(
+    const { error: failureStatusError } = await admin.from('amfi_sync_status').upsert(
       {
         id: 'default',
         last_error: message,
@@ -210,6 +213,10 @@ Deno.serve(async (request: Request) => {
       },
       { onConflict: 'id' },
     );
-    return new Response(JSON.stringify({ ok: false, error: message }), { status: 502, headers });
+    const reportedError = failureStatusError
+      ? `${message}; additionally failed to record sync status: ${failureStatusError.message}`
+      : message;
+    if (failureStatusError) console.error(reportedError);
+    return new Response(JSON.stringify({ ok: false, error: reportedError }), { status: 502, headers });
   }
 });
