@@ -200,3 +200,11 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - Six Telegram SECURITY DEFINER functions remain service_role-only with pinned search_paths and no anon/authenticated EXECUTE.
 - Prepared minimal Production-only SQL draft at `docs/phase1/production-security-remediation-review-2026-12-29.sql`: revoke transfer EXECUTE from PUBLIC/anon, preserve authenticated/service_role, pin transfer search_path, and pin `handle_updated_at` search_path. Draft is outside `supabase/migrations`.
 - No Production SQL was executed. Production remains read-only; explicit approval is required before any Production change.
+
+## 2026-12-29 — Test profile HTTP 409 root-cause correlation
+
+- Correlated all seven `POST /rest/v1/profiles` HTTP 409 Edge API entries in the observed 12-minute window with seven PostgreSQL errors at matching timestamps.
+- Every database error was SQLSTATE `23503`: `profiles_id_fkey` violation. No duplicate-key `23505` was found. All seven requests were authenticated and shared one distinct Auth subject (identifier omitted from documentation).
+- This establishes a missing Auth parent row at write time, not a normal duplicate-profile conflict. A stale/invalid session referencing a deleted Auth identity is plausible but not proven by logs alone.
+- Added `docs/phase1/test-profile-conflict-409-diagnosis-2026-12-29.md`. No Auth user, profile, schema, constraint, policy, or Storage data was changed.
+- A same-user hydration deduplication regression test is in PR #29; its first CI run failed because the test asserted Promise object identity even though the async wrapper returns a distinct promise. The assertion was corrected to check a single underlying 24-table read fan-out; rerun CI is pending.
