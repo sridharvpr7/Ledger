@@ -44,3 +44,35 @@ The current repository also contains explicitly Production-oriented migration fi
 ## Conclusion
 
 Migration parity is **not established**. The latest inventory is 55 executable repository SQL files, 50 Test history records, and 13 Production history records. Counts alone are not a safe basis for replay: the legacy baseline, renamed Test migrations, missing Test source, and live schema drift require content-level reconciliation.
+
+
+## Content-level reconciliation of the three timestamp mismatches
+
+The source files were compared with the merged PRs that introduced them and the current Test catalog. The migration history records the applied versions below; the source filenames were later timestamped differently. The evidence supports a content mapping, but Supabase migration history stores no SQL checksum, so this is not a byte-for-byte proof of the SQL originally submitted to the database.
+
+| Test history version | Recorded name | Current source file | Corroborating PR / live evidence |
+|---|---|---|---|
+| `20261229125132` | `upgrade_atomic_telegram_receipt_rpc` | `20261229133000_upgrade_atomic_telegram_receipt_rpc.sql` | [PR #44](https://github.com/sridharvpr7/Ledger/pull/44) contains both the atomic 10-argument implementation and safe 9-argument compatibility wrapper. Current Test catalog has both overloads, both SECURITY DEFINER with pinned `pg_catalog, public` search_path, EXECUTE denied to anon/authenticated and allowed to service_role. |
+| `20261229125222` | `normalize_telegram_rpc_role_checks_and_search_path` | `20261229140000_normalize_telegram_rpc_role_checks_and_search_path.sql` | [PR #45](https://github.com/sridharvpr7/Ledger/pull/45) documents the guarded migration and Test no-op validation. Current Test catalog reports zero remaining `auth.role()` references across the six target RPC names. |
+| `20261229130759` | `market_chart_provider_preferences` | `20261229190000_market_chart_provider_preferences.sql` | [PR #47](https://github.com/sridharvpr7/Ledger/pull/47) includes the additive two-column migration. Current Test catalog confirms both `tradingview_enabled` and `market_api_enabled` columns. |
+
+**Decision:** classify these three as *reconciled by PR/source/catalog evidence*, not as exact checksum-verified historical source. Preserve the original applied version strings; do not rename or repair migration history.
+
+## Unrecovered Test migration `20261229082733`
+
+The source recovery search covered the current repository branch, searchable GitHub commit/PR history, and available Library files. No trusted original SQL artifact was found. The existing recovery note is only a catalog-derived description of effects and must not be converted into a replacement migration.
+
+**Decision:** remains source-missing. This item cannot be honestly marked complete until the original SQL is supplied from a trusted local backup, deployment artifact, or authoring environment. No migration history edits or speculative SQL replay.
+
+## Production reconciliation plan (read-only preparation)
+
+Production remains untouched. The current inventory establishes material differences (two missing public tables, 46 missing Test-side columns, ten required current-app RPC names absent in the checked set, trigger/constraint/index drift, and no `expensa-media` bucket). The following is the safe deployment sequence, not authorization to execute it:
+
+1. **Recovery gate:** create a fresh full Production backup including database, Storage metadata/objects, Auth/configuration, Edge Function source/configuration, secrets inventory, schedules and webhooks; verify archive integrity and perform an isolated restore. The existing archive without a successful restore does not satisfy this gate.
+2. **Compatibility inventory:** freeze the exact production frontend commit and environment binding; capture full table/column/type/default/nullability, constraint, index, trigger, policy, function signature/body/owner/grant/search_path, extension, bucket and Edge Function inventories.
+3. **Migration design:** map legacy Production versions `0001`–`0011` to source files by SQL/catalog evidence; create new forward-only, additive migrations for confirmed missing objects. Do not replay the entire Test migration chain or edit applied history.
+4. **Isolated rehearsal:** restore Production into an isolated project, apply the proposed sequence there, verify preservation of existing rows and Telegram/AMFI runtime contracts, run financial negative-path/idempotency tests, two-user RLS CRUD, Storage owner isolation, signed URL expiry/refresh, and Edge Function integration tests.
+5. **Staged cutover:** only after rehearsal passes and explicit rollout authorization, apply the reviewed migrations in dependency order, then deploy coordinated Edge Functions and frontend. Run smoke tests and keep a tested rollback/restore path ready.
+6. **Post-deploy verification:** re-run schema/RPC/grant/RLS/Storage/advisor inventories and confirm existing Production records remain unchanged except for explicitly intended writes.
+
+No step above has been run against Production. The current Production schema must not be changed until the recovery and isolated-restore gates pass.
