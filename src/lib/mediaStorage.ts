@@ -70,7 +70,7 @@ export async function uploadUserMedia(params: {
   folder: 'avatars' | 'goals';
   entityId: string;
   file: File;
-}): Promise<{ url?: string; path?: string; error?: string }> {
+}): Promise<{ url?: string; path?: string; error?: string; cleanupError?: string }> {
   const validationError = validateMediaFile(params.file);
   if (validationError) return { error: validationError };
 
@@ -92,6 +92,7 @@ export async function uploadUserMedia(params: {
       });
   const path = `${params.userId}/${params.folder}/${params.entityId}-${id}.${ext}`;
 
+  let uploaded = false;
   try {
     const { error: uploadErr } = await supabase.storage
       .from(MEDIA_BUCKET)
@@ -103,20 +104,31 @@ export async function uploadUserMedia(params: {
     if (uploadErr) {
       return { error: uploadErr.message };
     }
+    uploaded = true;
 
     const { data: signed, error: signErr } = await supabase.storage
       .from(MEDIA_BUCKET)
       .createSignedUrl(path, 24 * 60 * 60);
     if (signErr || !signed?.signedUrl) {
-      const { error: cleanupError } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
-      if (cleanupError) {
-        console.error('Private media cleanup failed after signed URL creation failed.', cleanupError.message);
-      }
-      return { error: signErr?.message ?? 'Could not create a private image link.' };
+      throw new Error(signErr?.message ?? 'Could not create a private image link.');
     }
     return { url: signed.signedUrl, path };
   } catch (err) {
-    return { error: err instanceof Error ? err.message : 'Image upload failed.' };
+    const message = err instanceof Error ? err.message : 'Image upload failed.';
+    if (!uploaded) return { error: message };
+
+    try {
+      const { error: cleanupError } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
+      if (cleanupError) {
+        console.error('Private media cleanup failed after upload could not be finalized.', cleanupError.message);
+        return { error: message, cleanupError: cleanupError.message, path };
+      }
+    } catch (cleanupError) {
+      const cleanupMessage = cleanupError instanceof Error ? cleanupError.message : 'unknown error';
+      console.error('Private media cleanup failed after upload could not be finalized.', cleanupMessage);
+      return { error: message, cleanupError: cleanupMessage, path };
+    }
+    return { error: message };
   }
 }
 
