@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { isAuthorizedCronRequest } from '../_shared/cronAuthorization.ts';
+import { latestNavDateFromRows } from '../_shared/amfiNav.ts';
 
 const SOURCE = 'https://portal.amfiindia.com/spages/NAVAll.txt';
 
@@ -125,14 +126,26 @@ Deno.serve(async (request: Request) => {
     const parsed = parseNavAll(rawText);
     if (parsed.length === 0) throw new Error('No valid AMFI NAV rows parsed');
 
-    // Fetch existing latest_nav_date map to ensure we never overwrite newer NAVs with older data
-    const { data: existingRows } = await admin
-      .from('mutual_fund_schemes')
-      .select('scheme_code, latest_nav_date');
+    // Read every existing scheme date. Supabase/PostgREST responses are capped,
+    // so a single select can silently omit schemes beyond the configured row limit.
+    const existingRows: Array<{ scheme_code: string; latest_nav_date: string | null }> = [];
+    const READ_PAGE_SIZE = 1000;
+    for (let offset = 0; ; offset += READ_PAGE_SIZE) {
+      const { data: page, error: existingRowsError } = await admin
+        .from('mutual_fund_schemes')
+        .select('scheme_code, latest_nav_date')
+        .order('scheme_code', { ascending: true })
+        .range(offset, offset + READ_PAGE_SIZE - 1);
+      if (existingRowsError) {
+        throw new Error(`Could not verify existing NAV dates; sync aborted: ${existingRowsError.message}`);
+      }
+      existingRows.push(...(page ?? []));
+      if (!page || page.length < READ_PAGE_SIZE) break;
+    }
     const existingDates = new Map<string, string>(
-      (existingRows ?? [])
+      existingRows
         .filter((r) => r.latest_nav_date)
-        .map((r) => [r.scheme_code, r.latest_nav_date]),
+        .map((r) => [r.scheme_code, r.latest_nav_date as string]),
     );
 
     const toUpsert = parsed.filter((s) => {
@@ -162,12 +175,9 @@ Deno.serve(async (request: Request) => {
       if (error) throw error;
     }
 
-    const latestNavDate = toUpsert.reduce(
-      (max, s) => (s.latest_nav_date > max ? s.latest_nav_date : max),
-      toUpsert[0]?.latest_nav_date ?? '',
-    );
+    const latestNavDate = latestNavDateFromRows(parsed);
 
-    await admin.from('amfi_sync_status').upsert(
+    const { error: successStatusError } = await admin.from('amfi_sync_status').upsert(
       {
         id: 'default',
         last_success_at: nowIso,
@@ -178,6 +188,9 @@ Deno.serve(async (request: Request) => {
       },
       { onConflict: 'id' },
     );
+    if (successStatusError) {
+      throw new Error(`NAV data was written but sync status could not be recorded: ${successStatusError.message}`);
+    }
 
     return new Response(
       JSON.stringify({
@@ -190,7 +203,7 @@ Deno.serve(async (request: Request) => {
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : 'AMFI sync failed';
-    await admin.from('amfi_sync_status').upsert(
+    const { error: failureStatusError } = await admin.from('amfi_sync_status').upsert(
       {
         id: 'default',
         last_error: message,
@@ -198,6 +211,10 @@ Deno.serve(async (request: Request) => {
       },
       { onConflict: 'id' },
     );
-    return new Response(JSON.stringify({ ok: false, error: message }), { status: 502, headers });
+    const reportedError = failureStatusError
+      ? `${message}; additionally failed to record sync status: ${failureStatusError.message}`
+      : message;
+    if (failureStatusError) console.error(reportedError);
+    return new Response(JSON.stringify({ ok: false, error: reportedError }), { status: 502, headers });
   }
 });
