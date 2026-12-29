@@ -141,3 +141,45 @@ Storage differs materially: Production currently has **no** `expensa-media` buck
 ## Hard safety boundary
 
 Production remains read-only during this assessment. No Production migration, SQL write, data cleanup, account deletion, or deployment is authorized by this document.
+
+
+## 2026-12-29 verification addendum
+
+This addendum supersedes the earlier 42-entry Test migration count above. The earlier count was accurate at the time of that snapshot; the current Phase 1 branch and Test database now contain 43 timestamped migrations.
+
+### Migration inventory and source alignment
+
+- Enumerated the complete `supabase/migrations` directory on `phase1-migration-history-alignment`: 43 executable `.sql` files.
+- Expensa-Test reports 43 applied migration records.
+- Compared the 14-digit source filename versions against Test's recorded migration versions: 43/43 exact matches, zero missing versions, zero extra versions, and zero duplicate versions on either side.
+- Two backup/incomplete files have non-`.sql` suffixes and are excluded from the executable migration set.
+- Migration execution order is determined by the timestamp version, not the human-readable numeric prefix. In particular, the `0026` Telegram restriction file has a later timestamp than `0031`; this is not a duplicate version.
+- The complete migration branch is still PR #19, open and draft. It has not been merged. GitHub Actions run #77 for its current head completed successfully. This does not authorize a merge or Production deployment.
+
+### Additional Expensa-Test access-control verification
+
+- All 33 public tables remain RLS-enabled.
+- Under a simulated `authenticated` database role with a Test user's JWT subject, the visible wallet and category rows were exclusively that user's rows: 1 wallet and 16 categories visible; 0 foreign rows visible.
+- The same authenticated-context query returned 0 foreign rows across 21 user-owned tables. Some tables have sparse or no records, so empty-table results are not treated as meaningful adversarial coverage.
+- Four Test auth users and four distinct wallet owners and category owners exist, providing multiple tenant identities in the Test dataset.
+- Effective function privilege inspection found 13 SECURITY DEFINER functions, all with pinned search paths; zero are executable by `anon` or `PUBLIC`. Two authenticated-callable SECURITY DEFINER RPCs remain intentional and have already passed the previously recorded negative ownership checks.
+- The security advisor still reports the intentional service-role-only `telegram_processed_updates` table with RLS but no policy, the two authenticated SECURITY DEFINER RPCs, and disabled leaked-password protection. The password-protection setting was not changed.
+- The performance advisor reports two unused indexes. No index was removed because the Test dataset is too small to establish that they are unnecessary.
+
+### Latest Production security blockers
+
+A fresh read-only Production security-advisor check still reports:
+- Six public functions using deprecated `auth.role()` checks.
+- `transfer_between_wallets` remains SECURITY DEFINER and executable by both `anon` and `authenticated`.
+- `handle_updated_at` remains executable by `anon` and has a mutable search path; it is intended to be a trigger helper, not a public RPC.
+- Production has seven SECURITY DEFINER functions; none lacks a configured search path, but several Telegram functions use a broader `public, pg_temp` search path.
+
+The Test migration that replaces Telegram `auth.role()` checks has a hard precondition requiring exactly seven matching functions. Production currently has six, so this migration must not be applied unchanged. The legacy transfer RPC revocation also needs Production-specific review because the Test migration only revokes authenticated EXECUTE while Production currently exposes it to anon as well.
+
+### Remaining gates — unchanged
+
+- Authenticated Storage upload/download, signed URL expiry/refresh, public URL denial, and cross-user Storage isolation have not been exercised through the Storage API.
+- Full authenticated financial retry/idempotency, concurrency, deletion/reversal, and challenge-trigger-bypass E2E remain open.
+- Server backup configuration and a disposable restore drill remain unverified.
+- Production migration reconciliation, reviewed forward-only migration plan, and approved execution/rollback plan remain open.
+- PR #19 and the dependent app/security PRs remain unmerged. No Production changes were made.
