@@ -32,7 +32,7 @@ The `send-push` function is not present in the current Test or Production deploy
 ## Current deployment observations
 
 - Expensa-Test currently lists only `delete-account` v5 (`verify_jwt=true`).
-- Production currently lists 10 Edge Functions, including `amfi-nav-sync` v6 (`verify_jwt=false`) and `telegram-webhook` v7 (`verify_jwt=false`).
+- Production currently lists 9 Edge Functions, including `amfi-nav-sync` v6 (`verify_jwt=false`) and `telegram-webhook` v7 (`verify_jwt=false`).
 - Test/Production Edge Function inventories are not interchangeable; source presence in Git does not prove deployment.
 - No secret values were retrieved, displayed, or changed.
 
