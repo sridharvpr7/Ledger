@@ -119,3 +119,12 @@ Earlier sections above preserve the original project baseline and should not be 
 - Production remains read-only.
 
 **Backup/restore is still an open release gate. Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
+
+## 2026-12-29 continuation — private authorization-table ACL verification
+
+- Full Test inventory flagged two `expensa_private` authorization tables as RLS-disabled. Read-only ACL checks confirmed anon/authenticated have neither schema USAGE nor table CRUD privileges; only postgres owner privileges were present. Both tables were empty.
+- Added `docs/phase1/test-private-authorization-table-rls-review-2026-12-29.md` with evidence and optional ENABLE RLS statements. No remediation SQL was run; FORCE RLS and client policies are not recommended without separate review of privileged SECURITY DEFINER execution.
+- Test advisors still report leaked-password protection disabled and the two intentionally authenticated-callable SECURITY DEFINER RPCs. Telegram functions remain undeployed.
+- Production unchanged.
+
+**Phase 1 remains NOT COMPLETE; v1.0.0 remains NOT READY.**
