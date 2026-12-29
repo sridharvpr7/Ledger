@@ -62,7 +62,8 @@ import {
   computeTriggerTimestamp,
 } from '../lib/reminders';
 import { subscribeToWebPush, unsubscribeFromWebPush } from '../lib/pushNotifications';
-import { storageValueForMedia } from '../lib/mediaStorage';
+import { deleteUserMedia, storageValueForMedia } from '../lib/mediaStorage';
+import { deleteGoalAndCleanupMedia } from '../lib/goalMediaLifecycle';
 import { createPinVerifier, verifyPinVerifier } from '../lib/pinSecurity';
 import {
   enqueueOfflineMutation,
@@ -130,7 +131,7 @@ interface LedgerContextValue {
   addGoal: (goal: Omit<Goal, 'id'>) => boolean;
   updateGoal: (goal: Goal) => Promise<boolean>;
   addMoneyToGoal: (goalId: string, amount: number, walletId?: string, options?: { allowNegative?: boolean; note?: string }) => void;
-  deleteGoal: (id: string) => void;
+  deleteGoal: (id: string) => Promise<boolean>;
 
   addAssetLiability: (item: Omit<AssetLiability, 'id'>) => void;
   deleteAssetLiability: (id: string) => void;
@@ -1595,16 +1596,54 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const deleteGoal = useCallback(
-    (id: string) => {
+    async (id: string): Promise<boolean> => {
       const goal = data.goals.find(g => g.id === id);
-      if (!goal) return;
-      if (goal.currentAmount !== 0) { showToast('Funded goals cannot be deleted.', 'error'); return; }
-      if (sessionMode === 'supabase' && supabase && !queueFinancialMutation(data.profile.id, 'goals', 'delete',
-        { id, user_id: data.profile.id }, isOnline, msg => showToast(`Sync error: ${msg}`, 'error'))) return;
+      if (!goal) return false;
+      if (goal.currentAmount !== 0) {
+        showToast('Funded goals cannot be deleted.', 'error');
+        return false;
+      }
+
+      if (sessionMode === 'supabase') {
+        if (!supabase) {
+          showToast('Could not delete goal: cloud connection is unavailable.', 'error');
+          return false;
+        }
+        const result = await deleteGoalAndCleanupMedia({
+          deleteGoal: async () => {
+            const { data: deleted, error } = await supabase
+              .from('goals')
+              .delete()
+              .eq('id', id)
+              .eq('user_id', data.profile.id)
+              .select('id')
+              .maybeSingle();
+            if (error) throw error;
+            return Boolean(deleted?.id);
+          },
+          imageUrl: goal.imageUrl,
+          deleteMedia: deleteUserMedia,
+        });
+        if (!result.deleted) {
+          showToast('Could not delete goal. Your goal and image were kept; please retry.', 'error');
+          return false;
+        }
+        setData((prev) => ({ ...prev, goals: prev.goals.filter((g) => g.id !== id) }));
+        showToast(
+          result.cleanupPending
+            ? 'Goal deleted, but its private image needs cleanup.'
+            : 'Goal deleted',
+          result.cleanupPending ? 'error' : 'info',
+        );
+        return true;
+      }
+
       setData((prev) => ({ ...prev, goals: prev.goals.filter((g) => g.id !== id) }));
+      if (goal.imageUrl) await deleteUserMedia(goal.imageUrl);
       showToast('Goal deleted', 'info');
+      return true;
     },
-    [data.goals, data.profile.id, isOnline, sessionMode, showToast],
+    [data.goals, data.profile.id, sessionMode, showToast],
   );
 
   // Assets & Liabilities
