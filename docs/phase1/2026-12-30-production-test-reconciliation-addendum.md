@@ -93,3 +93,11 @@ The current PR head remains `a17aa432125ac680abc4227bf3ff4811c051bf3f`; CI run #
 - Corrected only the Expensa-Test function by replacing that parser with `/^Bearer\\s+(.+)$/i`, preserving `verify_jwt=true` and all other v7 behavior. Supabase reports the function ACTIVE at version 8; a subsequent read-back confirms the single-escaped regex.
 - Production `delete-account` v1 was read-only inspected and already has the correct Bearer parser. No Production deployment or data mutation was performed.
 - No account was deleted and no Storage object was changed. Authenticated account-deletion E2E remains pending until the disposable Test identity and uploaded-object proof are available.
+
+
+## Production account-deletion implementation drift (read-only review)
+
+- Production `delete-account` remains ACTIVE at version 1 with `verify_jwt=true` and a correctly parsed Bearer header.
+- Its implementation removes Storage objects before calling Auth user deletion. If Auth deletion fails, the user's media has already been removed. Test v8 instead preflights object listing, deletes the Auth user first, then performs post-delete Storage cleanup and reports pending cleanup.
+- This is a confirmed implementation difference, not an observed production incident. No Production deployment was attempted because the isolated restore gate is still not satisfied and Production remains read-only.
+- The source-controlled PR implementation follows the safer Test v8 order. A controlled Production rollout should happen only after restore proof and a reviewed deployment/rollback plan.
