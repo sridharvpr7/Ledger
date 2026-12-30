@@ -41,6 +41,10 @@ export function TradingViewMarketChart({ symbol, title, exchange }: TradingViewM
     chart.style.display = 'block';
     chart.style.width = '100%';
     chart.style.height = '360px';
+    const placeholder = document.createElement('div');
+    placeholder.className = 'flex h-full items-center justify-center text-xs';
+    placeholder.textContent = `Loading ${title} chart…`;
+    chart.appendChild(placeholder);
 
     host.replaceChildren(chart);
 
