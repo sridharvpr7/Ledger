@@ -35,7 +35,7 @@ import { availableChallengeBalance, savedCents } from '../lib/savingChallenges';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { CashFlowAreaChart, DonutChart } from '../components/ui/Charts';
 import { DEFAULT_INVESTMENT_TRACKING_SETTINGS } from '../features/investments/types/market';
-import { TradingViewMarketChart } from '../components/market/TradingViewMarketChart';
+import { HighchartsMarketChart } from '../components/market/HighchartsMarketChart';
 import type { TransactionType } from '../types/ledger';
 
 export function OverviewPage({
@@ -409,8 +409,8 @@ export function OverviewPage({
             </button>
           </div>
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            <TradingViewMarketChart symbol="NSE:NIFTY" title="NIFTY 50" exchange="NSE" />
-            <TradingViewMarketChart symbol="BSE:SENSEX" title="SENSEX" exchange="BSE" />
+            <HighchartsMarketChart symbol="NSE:NIFTY" title="NIFTY 50" exchange="NSE" />
+            <HighchartsMarketChart symbol="BSE:SENSEX" title="SENSEX" exchange="BSE" />
           </div>
           <p className="text-[10.5px]" style={{ color: 'var(--muted)' }}>
             Charts are hosted by TradingView. Exchange data availability and any delay are determined by TradingView; charts are not an Expensa-verified real-time API feed.

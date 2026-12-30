@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { PrivateMediaImage } from '../components/ui/PrivateMediaImage';
 import { History, ImagePlus, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { formatDateShort, formatMoney, formatTimeShort } from '../lib/format';
@@ -28,7 +29,7 @@ export function GoalsPage({
   onOpenAdd: () => void;
   onCloseAdd: () => void;
 }) {
-  const { data, addGoal, updateGoal, addMoneyToGoal, deleteGoal } = useLedger();
+  const { data, addGoal, updateGoal, addMoneyToGoal, deleteGoal, showToast } = useLedger();
 
   const [name, setName] = useState('');
   const [goalIcon, setGoalIcon] = useState('target');
@@ -122,13 +123,17 @@ export function GoalsPage({
       });
       if (up.error) {
         setSavingAdd(false);
-        setError(up.error);
+        setError(
+          up.cleanupError
+            ? `${up.error} The uploaded file may remain in private Storage and needs cleanup.`
+            : up.error,
+        );
         return;
       }
       imageUrl = up.url;
     }
 
-    addGoal({
+    const goalCreated = addGoal({
       name: name.trim(),
       icon: goalIcon,
       color: goalColor,
@@ -138,6 +143,17 @@ export function GoalsPage({
       description: description.trim() || undefined,
       imageUrl,
     });
+    if (!goalCreated) {
+      if (imageUrl) {
+        const cleanupSucceeded = await deleteUserMedia(imageUrl);
+        if (!cleanupSucceeded) {
+          showToast('Goal was not created, and its uploaded image could not be cleaned up.', 'error');
+        }
+      }
+      setSavingAdd(false);
+      setError('Could not create the goal. Please retry.');
+      return;
+    }
     setName('');
     setGoalIcon('target');
     setGoalColor('#A791FF');
@@ -175,23 +191,39 @@ export function GoalsPage({
       });
       if (up.error) {
         setSavingEdit(false);
-        setEditError(up.error);
+        setEditError(
+          up.cleanupError
+            ? `${up.error} The uploaded file may remain in private Storage and needs cleanup.`
+            : up.error,
+        );
         return;
       }
       nextImageUrl = up.url;
     }
 
-    updateGoal({
+    const goalSaved = await updateGoal({
       ...editingGoal,
       name: editingGoal.name.trim(),
       description: editingGoal.description?.trim() || undefined,
       imageUrl: nextImageUrl,
     });
+    if (!goalSaved) {
+      if (editImageDraft && nextImageUrl) {
+        const cleanupSucceeded = await deleteUserMedia(nextImageUrl);
+        if (!cleanupSucceeded) {
+          showToast('Goal was not saved, and its new image could not be cleaned up.', 'error');
+        }
+      }
+      setSavingEdit(false);
+      setEditError('Could not save the goal. Your previous goal details and image were kept; please retry.');
+      return;
+    }
 
     if (oldImageUrl && oldImageUrl !== nextImageUrl) {
-      void deleteUserMedia(oldImageUrl).catch((error) => {
-        console.error('Old goal image cleanup failed.', error);
-      });
+      const oldMediaDeleted = await deleteUserMedia(oldImageUrl);
+      if (!oldMediaDeleted) {
+        showToast('Goal saved, but the previous image could not be cleaned up.', 'error');
+      }
     }
 
     setSavingEdit(false);
@@ -262,16 +294,13 @@ export function GoalsPage({
               <section key={g.id} className="ledger-card p-5 space-y-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3 min-w-0">
-                    {g.imageUrl ? (
-                      <img
-                        src={g.imageUrl}
-                        alt={g.name}
-                        className="w-11 h-11 rounded-xl object-cover shrink-0 border"
-                        style={{ borderColor: 'var(--edge)' }}
-                      />
-                    ) : (
-                      <CategoryIcon icon={g.icon} color={g.color} />
-                    )}
+                    <PrivateMediaImage
+                      src={g.imageUrl}
+                      alt={g.name}
+                      className="w-11 h-11 rounded-xl object-cover shrink-0 border"
+                      style={{ borderColor: 'var(--edge)' }}
+                      fallback={<CategoryIcon icon={g.icon} color={g.color} />}
+                    />
                     {g.description && (
                       <p className="text-[12px] line-clamp-2" style={{ color: 'var(--muted)' }}>
                         {g.description}
@@ -505,11 +534,12 @@ export function GoalsPage({
                   style={{ borderColor: 'var(--edge)' }}
                 />
               ) : !editImageRemoved && editingGoal.imageUrl ? (
-                <img
+                <PrivateMediaImage
                   src={editingGoal.imageUrl}
                   alt={editingGoal.name}
                   className="w-14 h-14 rounded-xl object-cover border"
                   style={{ borderColor: 'var(--edge)' }}
+                  fallback={<CategoryIcon icon={editingGoal.icon} color={editingGoal.color} boxSize={56} size={22} />}
                 />
               ) : (
                 <CategoryIcon icon={editingGoal.icon} color={editingGoal.color} boxSize={56} size={22} />

@@ -1,18 +1,18 @@
-interface TradingViewMarketChartProps {
+interface MarketIndex {
   symbol: 'NSE:NIFTY' | 'BSE:SENSEX';
   title: 'NIFTY 50' | 'SENSEX';
   exchange: 'NSE' | 'BSE';
 }
 
 /**
- * Embed the selected TradingView symbol in an isolated hosted chart iframe.
- * TradingView controls instrument availability and whether quotes are real-time
- * or delayed; this embed does not provide an independent market-data feed.
+ * TradingView-hosted iframe for NSE NIFTY 50 and BSE SENSEX.
+ * Quote timing and availability are controlled by TradingView and its
+ * exchange-data arrangements; this embed does not create a separate feed.
  */
-export function TradingViewMarketChart({ symbol, title, exchange }: TradingViewMarketChartProps) {
+export function HighchartsMarketChart({ symbol, title, exchange }: MarketIndex) {
   const params = new URLSearchParams({
     symbol,
-    interval: 'D',
+    interval: '5',
     timezone: 'Asia/Kolkata',
     theme: 'dark',
     style: '1',
@@ -29,10 +29,11 @@ export function TradingViewMarketChart({ symbol, title, exchange }: TradingViewM
     calendar: '0',
     show_popup_button: '0',
   });
-  const embedUrl = `https://www.tradingview.com/widgetembed/?${params.toString()}`;
+  const chartUrl = `https://www.tradingview.com/widgetembed/?${params.toString()}`;
+  const fullChartUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`;
 
   return (
-    <section className="ledger-card overflow-hidden p-3 sm:p-4" aria-label={`${title} ${exchange} chart`}>
+    <section className="ledger-card overflow-hidden p-3 sm:p-4" aria-label={`${title} ${exchange} market chart`}>
       <div className="flex items-center justify-between gap-2 mb-3">
         <div>
           <h3 className="text-[14px] font-semibold">{title}</h3>
@@ -40,28 +41,31 @@ export function TradingViewMarketChart({ symbol, title, exchange }: TradingViewM
         </div>
         <span className="text-[10px] rounded-md px-2 py-1"
           style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-          Embedded chart
+          5-minute chart
         </span>
       </div>
       <iframe
         title={`${title} ${exchange} TradingView market chart`}
-        src={embedUrl}
+        src={chartUrl}
         className="block w-full rounded-lg"
-        style={{ height: 360, minHeight: 320, border: 0, background: 'var(--field)' }}
+        style={{ height: 420, minHeight: 360, border: 0, background: 'var(--field)' }}
         loading="lazy"
         referrerPolicy="strict-origin-when-cross-origin"
         allow="clipboard-write; fullscreen"
         allowFullScreen
       />
-      <div className="flex justify-end pt-2">
+      <div className="flex items-start justify-between gap-2 pt-2">
+        <p className="text-[10px] leading-4" style={{ color: 'var(--muted)' }}>
+          Market quotes may be delayed or require a TradingView account or eligible exchange-data subscription.
+        </p>
         <a
-          href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`}
+          href={fullChartUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-[11px] font-medium hover:underline"
+          className="shrink-0 text-[11px] font-medium hover:underline"
           style={{ color: 'var(--accent)' }}
         >
-          Open full chart on TradingView
+          Open full chart
         </a>
       </div>
     </section>

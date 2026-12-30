@@ -33,6 +33,7 @@ import { useLedger } from '../../store/LedgerContext';
 import type { AppRoute } from '../../types/ledger';
 import { formatMonthLabel, getGreeting } from '../../lib/format';
 import { ExpensaLogo } from '../ui/Logo';
+import { PrivateMediaImage } from '../ui/PrivateMediaImage';
 
 interface NavItem {
   id: AppRoute;
@@ -211,10 +212,11 @@ export function AppShell({
               style={{ background: 'var(--accent-solid)' }}
             >
               {data.profile.avatarUrl ? (
-                <img
+                <PrivateMediaImage
                   src={data.profile.avatarUrl}
                   alt={data.profile.fullName}
                   className="w-full h-full object-cover"
+                  fallback={<span>{data.profile.fullName.charAt(0).toUpperCase()}</span>}
                 />
               ) : (
                 data.profile.fullName.charAt(0).toUpperCase()
@@ -239,6 +241,7 @@ export function AppShell({
         style={{
           background: 'var(--side)',
           borderBottom: '1px solid var(--edge)',
+          paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))',
         }}
       >
         <div className="flex items-center gap-2.5">
@@ -302,10 +305,11 @@ export function AppShell({
             style={{ background: 'var(--accent-solid)' }}
           >
             {data.profile.avatarUrl ? (
-              <img
+              <PrivateMediaImage
                 src={data.profile.avatarUrl}
                 alt={data.profile.fullName}
                 className="w-full h-full object-cover"
+                fallback={<span>{data.profile.fullName.charAt(0).toUpperCase()}</span>}
               />
             ) : (
               data.profile.fullName.charAt(0).toUpperCase()
@@ -367,7 +371,10 @@ export function AppShell({
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 px-4 md:px-7 py-5 md:py-6 pb-24 lg:pb-10">
+      <main
+        className="flex-1 min-w-0 px-4 md:px-7 py-5 md:py-6 pb-24 lg:pb-10"
+        style={{ paddingBottom: 'calc(6rem + env(safe-area-inset-bottom, 0px))' }}
+      >
         <div className="max-w-[1220px] mx-auto">
           {/* Page Header */}
           <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
@@ -478,8 +485,8 @@ export function AppShell({
           type="button"
           onClick={onOpenAddTransaction}
           aria-label="Add transaction"
-          className="lg:hidden fixed right-4 bottom-20 z-30 w-13 h-13 rounded-2xl text-white shadow-xl"
-          style={{ background: 'var(--accent-solid)' }}
+          className="lg:hidden fixed right-4 z-30 w-13 h-13 rounded-2xl text-white shadow-xl"
+          style={{ background: 'var(--accent-solid)', bottom: 'calc(5rem + env(safe-area-inset-bottom, 0px))' }}
         >
           <Plus size={22} />
         </button>
@@ -487,10 +494,11 @@ export function AppShell({
 
       {/* Mobile Bottom Navigation */}
       <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 px-2 py-1.5"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 px-2 pt-1.5"
         style={{
           background: 'var(--side)',
           borderTop: '1px solid var(--edge)',
+          paddingBottom: 'calc(0.375rem + env(safe-area-inset-bottom, 0px))',
         }}
         aria-label="Mobile navigation"
       >
@@ -510,11 +518,11 @@ export function AppShell({
               key={tab.id}
               type="button"
               onClick={() => setRoute(tab.id)}
-              className="flex-col gap-1 min-h-[52px] rounded-xl text-[11px]"
+              className="w-full min-w-0 flex-col gap-1 min-h-[52px] px-0 rounded-xl text-[10px]"
               style={{ color: active ? 'var(--accent)' : 'var(--muted)' }}
             >
               <Icon size={18} />
-              <span>{tab.label}</span>
+              <span className="max-w-full truncate">{tab.label}</span>
             </button>
           );
         })}

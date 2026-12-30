@@ -22,6 +22,12 @@ jobs:
       - name: Fetch base branch history for secret scan
         run: git fetch origin main --no-tags
 
+      # The base branch may have moved or been rewritten since the PR event.
+      # Fetch the exact event SHA so Gitleaks' range endpoint is always present.
+      - name: Fetch exact pull request base commit for secret scan
+        if: github.event_name == 'pull_request'
+        run: git fetch origin "${{ github.event.pull_request.base.sha }}" --no-tags
+
       # Gitleaks scans the PR commit range; explicitly fetch the head SHA as
       # well so rapid branch updates cannot leave the range endpoint missing.
       - name: Fetch pull request head history for secret scan
@@ -49,7 +55,12 @@ jobs:
         run: python3 scripts/verify_financial_postgres.py "$(pg_config --bindir)"
 
       - run: npm test
-      - run: npm run build
+      - name: Build for root-hosted deployments
+        run: npm run build
+      - name: Build for GitHub Pages project path
+        run: npm run build
+        env:
+          VITE_BASE_PATH: /Ledger/
       - run: npm audit --audit-level=high
 
       - name: Scan repository for secrets

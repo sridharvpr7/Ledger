@@ -1,4 +1,9 @@
-export type AvatarRemovalResult = 'removed' | 'account-mismatch' | 'no-avatar';
+export type AvatarRemovalResult =
+  | 'removed'
+  | 'account-mismatch'
+  | 'no-avatar'
+  | 'profile-error'
+  | 'storage-error';
 
 type RemoveAvatarParams = {
   getAuthenticatedUser: () => Promise<{
@@ -7,14 +12,16 @@ type RemoveAvatarParams = {
   }>;
   profileUserId: string;
   avatarUrl: string | null | undefined;
+  persistProfile: (patch: { avatarUrl: null }) => Promise<boolean>;
   updateProfile: (patch: { avatarUrl: null }) => void;
-  deleteMedia: (url: string) => Promise<void>;
+  deleteMedia: (url: string) => Promise<boolean>;
 };
 
 export async function removeAvatarForCurrentUser({
   getAuthenticatedUser,
   profileUserId,
   avatarUrl,
+  persistProfile,
   updateProfile,
   deleteMedia,
 }: RemoveAvatarParams): Promise<AvatarRemovalResult> {
@@ -25,9 +32,15 @@ export async function removeAvatarForCurrentUser({
   }
   if (!avatarUrl) return 'no-avatar';
 
-  // Keep the profile reference until Storage confirms removal. If cleanup fails,
-  // the caller can retry and the user does not lose the only object path.
-  await deleteMedia(avatarUrl);
+  // Persist the reference removal before deleting the object. If the database
+  // write fails, keep the existing image intact; if Storage cleanup fails,
+  // the profile remains valid and the leftover object can be cleaned later.
+  const persisted = await persistProfile({ avatarUrl: null });
+  if (!persisted) return 'profile-error';
+
   updateProfile({ avatarUrl: null });
+  const deleted = await deleteMedia(avatarUrl);
+  if (!deleted) return 'storage-error';
+
   return 'removed';
 }
