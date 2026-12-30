@@ -104,7 +104,7 @@ create table transactions(
  amount numeric(14,2) not null check(amount > 0), description text not null,
  category_id uuid, wallet_id uuid not null references wallets(id), to_wallet_id uuid references wallets(id),
  occurred_at timestamptz not null, memo text, is_recurring boolean not null default false,
- recurring_interval text, receipt_url text, is_reversed boolean not null default false
+ recurring_interval text, receipt_url text, is_reversed boolean not null default false, reversed_at timestamptz
 );
 create table bills(id uuid primary key, user_id uuid not null, name text not null,
  amount numeric(14,2) not null, due_date date not null, status text not null,
@@ -119,7 +119,7 @@ create table goals(id uuid primary key, user_id uuid not null, name text not nul
 
 def tests():
     query(FIXTURE)
-    for migration in ("20261228083416_atomic_ledger_transactions.sql",
+    for migration in ("20261228083416_atomic_ledger_transactions.sql",\n                      "20261231003000_phase1_preserve_transaction_reversal_history.sql",
                       "20261228083440_atomic_financial_payments.sql",
                       "20261228083455_financial_record_edits.sql",
                       "20261228083500_atomic_goal_contributions.sql",
@@ -158,6 +158,8 @@ def tests():
     query(apply(edited, True, edited))
     query(apply(edited, True, edited))
     check(balance(A) == 85, "delete and delete retry restore balance once")
+    check(query(f"select count(*) from transactions where id='{edited['id']}' and is_reversed and reversed_at is not null")[0][0] == "1",
+          "transaction deletion preserves an immutable reversal-history row")
     query(f"insert into bills values ('{BILL}','{USER}','Bill',8,'2026-01-01','upcoming',1,null,'{A}',null)")
     query(f"insert into loans values ('{LOAN}','{USER}','Loan','Person','owed_by_me',50,50,null,'{A}')")
     bill_tx, loan_tx = tx(5, 8), tx(6, 10)
