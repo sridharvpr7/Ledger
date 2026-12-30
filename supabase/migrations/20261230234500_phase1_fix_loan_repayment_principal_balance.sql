@@ -141,3 +141,6 @@ begin
   );
 end;
 $$;
+
+revoke all on function expensa_private.apply_financial_payment_impl(text, uuid, jsonb, jsonb)
+  from public, anon, authenticated, service_role;
