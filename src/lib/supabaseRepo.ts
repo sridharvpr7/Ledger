@@ -661,6 +661,15 @@ async function flushQueueSnapshot(userId: string): Promise<number> {
           p_kind: item.table === 'bills' ? 'bill' : 'loan', p_row: item.payload,
         });
         err = res.error;
+      } else if (item.table === 'loan_adjustment') {
+        const res = await supabase.rpc('apply_loan_adjustment', {
+          p_id: item.payload.id,
+          p_loan: item.payload.loan_id,
+          p_tx_type: item.payload.tx_type,
+          p_amount: item.payload.amount,
+          p_description: item.payload.description ?? null,
+        });
+        err = res.error;
       } else if (item.table === 'financial_payment') {
         const res = await supabase.rpc('apply_financial_payment', {
           p_kind: item.payload.kind, p_record_id: item.payload.record_id,
