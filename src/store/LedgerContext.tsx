@@ -2103,23 +2103,41 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
   const recordLoanAdjustment = useCallback(
     (loanId: string, txType: 'interest' | 'adjustment', amount: number, description?: string) => {
-      if (!Number.isFinite(amount) || amount <= 0) return;
+      if (!Number.isFinite(amount) || amount === 0
+        || Math.abs(amount) > 999999999999.99
+        || Number(amount.toFixed(2)) !== amount
+        || (txType === 'interest' && amount < 0)) {
+        showToast(txType === 'interest'
+          ? 'Interest must be a positive amount with at most two decimals.'
+          : 'Adjustment must be non-zero and have at most two decimals.', 'error');
+        return;
+      }
       const loan = data.loans.find((l) => l.id === loanId);
-      if (!loan) return;
-      const cleanAmt = Math.round(amount * 100) / 100;
+      if (!loan) { showToast('Loan not found.', 'error'); return; }
+      const cleanAmt = amount;
       const nextRemaining = addMoney(loan.remainingAmount, cleanAmt);
+      if (nextRemaining < 0) {
+        showToast('Adjustment cannot reduce the remaining balance below zero.', 'error');
+        return;
+      }
       const nowIso = new Date().toISOString();
       const entry: LoanTransaction = {
         id: makeId('ltx'),
         loanId,
         txType,
-        amount: cleanAmt,
+        amount: Math.abs(cleanAmt),
         principalAmount: txType === 'adjustment' ? cleanAmt : 0,
         interestAmount: txType === 'interest' ? cleanAmt : 0,
         remainingBalance: nextRemaining,
         description: description?.trim() || (txType === 'interest' ? 'Interest charge' : 'Balance adjustment'),
         occurredAt: nowIso,
       };
+      if (sessionMode === 'supabase' && supabase && !queueFinancialMutation(
+        data.profile.id, 'loan_adjustment', 'upsert',
+        { id: entry.id, loan_id: loanId, tx_type: txType, amount: cleanAmt,
+          description: entry.description ?? null },
+        isOnline, (msg) => showToast(`Sync error: ${msg}`, 'error'),
+      )) return;
       setData((prev) => ({
         ...prev,
         loans: prev.loans.map((l) =>
@@ -2128,25 +2146,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         loanTransactions: [entry, ...(prev.loanTransactions ?? [])],
       }));
       showToast(txType === 'interest' ? 'Interest entry recorded' : 'Loan adjustment recorded', 'info');
-      if (sessionMode === 'supabase' && supabase) {
-        void runSupabaseSync(
-          supabase.from('loan_transactions').insert({
-            id: entry.id,
-            user_id: data.profile.id,
-            loan_id: loanId,
-            tx_type: txType,
-            amount: cleanAmt,
-            principal_amount: entry.principalAmount,
-            interest_amount: entry.interestAmount,
-            remaining_balance: nextRemaining,
-            description: entry.description ?? null,
-            occurred_at: nowIso,
-          }),
-          (msg) => showToast(`Sync error: ${msg}`, 'error'),
-        );
-      }
     },
-    [data.loans, data.profile.id, sessionMode, showToast],
+    [data.loans, data.profile.id, isOnline, sessionMode, showToast],
   );
 
   const deleteLoan = useCallback(
