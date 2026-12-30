@@ -206,7 +206,8 @@ export function mergeCloudWithPendingOffline(
       if (key === 'bills') result.bills = result.bills.map(b => b.id === recordId
         ? { ...b, status: 'paid', paidAt: tx.occurredAt } : b);
       else result.loans = result.loans.map(l => l.id === recordId ? { ...l,
-        remainingAmount: (Math.round(l.remainingAmount * 100) - Math.round(tx.amount * 100)) / 100 } : l);
+        remainingAmount: (Math.round(l.remainingAmount * 100) -
+          Math.round(Number((mutation.payload.loan_history as Record<string, unknown> | undefined)?.principal_amount ?? tx.amount) * 100)) / 100 } : l);
       continue;
     }
     const key = tables[mutation.table as keyof typeof tables];
