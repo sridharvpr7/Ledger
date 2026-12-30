@@ -125,3 +125,19 @@ $$;
 
 comment on function expensa_private.apply_financial_payment_impl(text, uuid, jsonb, jsonb) is
   'Atomically applies bill/loan payments; loan outstanding balance is reduced by principal only.';
+
+-- Keep the public RPC as a thin, pinned-search-path entry point in every
+-- environment; all validation and writes remain in the private implementation.
+create or replace function public.apply_financial_payment(
+  p_kind text, p_record_id uuid, p_transaction jsonb, p_loan_history jsonb
+) returns void
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+begin
+  perform expensa_private.apply_financial_payment_impl(
+    p_kind, p_record_id, p_transaction, p_loan_history
+  );
+end;
+$$;
