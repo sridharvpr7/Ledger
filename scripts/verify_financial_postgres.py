@@ -119,7 +119,8 @@ create table goals(id uuid primary key, user_id uuid not null, name text not nul
 
 def tests():
     query(FIXTURE)
-    for migration in ("20261228083416_atomic_ledger_transactions.sql",\n                      "20261231003000_phase1_preserve_transaction_reversal_history.sql",
+    for migration in ("20261228083416_atomic_ledger_transactions.sql",
+                      "20261231003000_phase1_preserve_transaction_reversal_history.sql",
                       "20261228083440_atomic_financial_payments.sql",
                       "20261228083455_financial_record_edits.sql",
                       "20261228083500_atomic_goal_contributions.sql",
