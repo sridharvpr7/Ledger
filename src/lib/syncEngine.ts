@@ -171,6 +171,29 @@ export function mergeCloudWithPendingOffline(
       if (local) Object.assign(result, { [key]: result[key].map(row => row.id === local.id ? local : row) });
       continue;
     }
+    if (mutation.table === 'loan_adjustment') {
+      const adjustmentId = String(mutation.payload.id);
+      if ((result.loanTransactions ?? []).some(entry => entry.id === adjustmentId)) continue;
+      const loanId = String(mutation.payload.loan_id);
+      const loan = result.loans.find(entry => entry.id === loanId);
+      if (!loan) continue;
+      const signedAmount = Number(mutation.payload.amount);
+      const nextRemaining = (Math.round(loan.remainingAmount * 100) + Math.round(signedAmount * 100)) / 100;
+      result.loans = result.loans.map(entry => entry.id === loanId
+        ? { ...entry, remainingAmount: nextRemaining } : entry);
+      result.loanTransactions = [{
+        id: adjustmentId,
+        loanId,
+        txType: mutation.payload.tx_type as 'interest' | 'adjustment',
+        amount: Math.abs(signedAmount),
+        principalAmount: mutation.payload.tx_type === 'adjustment' ? signedAmount : 0,
+        interestAmount: mutation.payload.tx_type === 'interest' ? signedAmount : 0,
+        remainingBalance: nextRemaining,
+        description: mutation.payload.description ? String(mutation.payload.description) : undefined,
+        occurredAt: mutation.queuedAt,
+      }, ...(result.loanTransactions ?? [])];
+      continue;
+    }
     if (mutation.table === 'financial_payment') {
       const txId = String(mutation.payload.id);
       const recordId = String(mutation.payload.record_id);
