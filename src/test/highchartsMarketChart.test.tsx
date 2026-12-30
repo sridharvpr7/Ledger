@@ -10,7 +10,7 @@ describe('HighchartsMarketChart', () => {
     render(<HighchartsMarketChart symbol={symbol} title={title} exchange={exchange} />);
 
     expect(screen.getByRole('region', { name: `${title} ${exchange} Highcharts Stock chart` })).toBeInTheDocument();
-    expect(screen.getByText(/Highcharts Stock/)).toBeInTheDocument();
+    expect(screen.getByText(`${exchange} · Highcharts Stock`)).toBeInTheDocument();
     expect(screen.getByText('Stock chart')).toBeInTheDocument();
     expect(screen.getByText('Highcharts license setup required')).toBeInTheDocument();
     expect(document.querySelector('tv-advanced-chart')).toBeNull();
