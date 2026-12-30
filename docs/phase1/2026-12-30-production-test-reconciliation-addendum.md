@@ -85,3 +85,11 @@ A fresh read-only catalog comparison was performed against Expensa-Test (`regakr
 - No Test or Production rows, functions, policies, migrations, or Storage objects were modified during this follow-up.
 
 The current PR head remains `a17aa432125ac680abc4227bf3ff4811c051bf3f`; CI run #376 and Android APK run #23 passed. These build results do not substitute for authenticated Storage/account E2E or isolated Production restore evidence.
+
+
+## Test account-deletion function hotfix (2026-12-30)
+
+- A direct read of the deployed Expensa-Test `delete-account` Edge Function v7 found its Authorization parser used a double-escaped whitespace token (`Bearer\\\\s+`) rather than the intended whitespace matcher. This could reject ordinary `Authorization: Bearer <JWT>` requests before account-deletion logic ran.
+- Corrected only the Expensa-Test function by replacing that parser with `/^Bearer\\s+(.+)$/i`, preserving `verify_jwt=true` and all other v7 behavior. Supabase reports the function ACTIVE at version 8; a subsequent read-back confirms the single-escaped regex.
+- Production `delete-account` v1 was read-only inspected and already has the correct Bearer parser. No Production deployment or data mutation was performed.
+- No account was deleted and no Storage object was changed. Authenticated account-deletion E2E remains pending until the disposable Test identity and uploaded-object proof are available.
