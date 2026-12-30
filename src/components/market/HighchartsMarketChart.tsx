@@ -23,7 +23,7 @@ function loadHighstock(): Promise<void> {
   if (window.Highcharts?.stockChart) return Promise.resolve();
   if (highstockLoad) return highstockLoad;
 
-  highstockLoad = new Promise((resolve, reject) => {
+  const pending = new Promise<void>((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>(`script[src="${HIGHSTOCK_SCRIPT}"]`);
     const script = existing ?? document.createElement('script');
     const onLoad = () => window.Highcharts?.stockChart
@@ -37,7 +37,9 @@ function loadHighstock(): Promise<void> {
       script.async = true;
       document.head.appendChild(script);
     }
-  }).catch((error) => {
+  });
+
+  highstockLoad = pending.catch((error: unknown) => {
     highstockLoad = null;
     throw error;
   });
