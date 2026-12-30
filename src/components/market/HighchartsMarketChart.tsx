@@ -4,12 +4,15 @@ interface MarketIndex {
   exchange: 'NSE' | 'BSE';
 }
 
+const INVESTING_NIFTY_EMBED_URL =
+  'https://tvc4.forexpros.com/init.php?family_prefix=tvc4&pair_ID=17940&interval=300&width=900&height=480&lang_ID=1&timezone_ID=20';
+
 /**
- * TradingView-hosted iframe for NSE NIFTY 50 and BSE SENSEX.
- * Quote timing and availability are controlled by TradingView and its
- * exchange-data arrangements; this embed does not create a separate feed.
+ * Uses Investing.com's verified legacy chart embed for the NIFTY 50 cash
+ * index. The BSE SENSEX continues to use its existing TradingView embed.
  */
 export function HighchartsMarketChart({ symbol, title, exchange }: MarketIndex) {
+  const isNifty = exchange === 'NSE';
   const params = new URLSearchParams({
     symbol,
     interval: '5',
@@ -29,15 +32,19 @@ export function HighchartsMarketChart({ symbol, title, exchange }: MarketIndex) 
     calendar: '0',
     show_popup_button: '0',
   });
-  const chartUrl = `https://www.tradingview.com/widgetembed/?${params.toString()}`;
-  const fullChartUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`;
+  const tradingViewUrl = `https://www.tradingview.com/widgetembed/?${params.toString()}`;
+  const chartUrl = isNifty ? INVESTING_NIFTY_EMBED_URL : tradingViewUrl;
+  const fullChartUrl = isNifty
+    ? 'https://in.investing.com/indices/s-p-cnx-nifty-chart'
+    : `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`;
+  const provider = isNifty ? 'Investing.com' : 'TradingView';
 
   return (
     <section className="ledger-card overflow-hidden p-3 sm:p-4" aria-label={`${title} ${exchange} market chart`}>
       <div className="flex items-center justify-between gap-2 mb-3">
         <div>
           <h3 className="text-[14px] font-semibold">{title}</h3>
-          <p className="text-[11px]" style={{ color: 'var(--muted)' }}>{exchange} · TradingView</p>
+          <p className="text-[11px]" style={{ color: 'var(--muted)' }}>{exchange} · {provider}</p>
         </div>
         <span className="text-[10px] rounded-md px-2 py-1"
           style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
@@ -45,7 +52,7 @@ export function HighchartsMarketChart({ symbol, title, exchange }: MarketIndex) 
         </span>
       </div>
       <iframe
-        title={`${title} ${exchange} TradingView market chart`}
+        title={`${title} ${exchange} ${provider} market chart`}
         src={chartUrl}
         className="block w-full rounded-lg"
         style={{ height: 420, minHeight: 360, border: 0, background: 'var(--field)' }}
@@ -56,7 +63,9 @@ export function HighchartsMarketChart({ symbol, title, exchange }: MarketIndex) 
       />
       <div className="flex items-start justify-between gap-2 pt-2">
         <p className="text-[10px] leading-4" style={{ color: 'var(--muted)' }}>
-          Market quotes may be delayed or require a TradingView account or eligible exchange-data subscription.
+          {isNifty
+            ? 'Investing.com market data may be delayed or indicative. The legacy embed timezone was observed as UTC-5 in browser verification; check the chart timezone control for local display.'
+            : 'Market quotes may be delayed or require a TradingView account or eligible exchange-data subscription.'}
         </p>
         <a
           href={fullChartUrl}
