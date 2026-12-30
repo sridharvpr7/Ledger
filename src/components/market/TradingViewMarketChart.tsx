@@ -1,35 +1,63 @@
+import { useEffect, useRef } from 'react';
+
 interface TradingViewMarketChartProps {
   symbol: 'NSE:NIFTY' | 'BSE:SENSEX';
   title: 'NIFTY 50' | 'SENSEX';
   exchange: 'NSE' | 'BSE';
 }
 
+const TRADINGVIEW_ADVANCED_CHART_SCRIPT =
+  'https://www.tradingview-widget.com/w/en/tv-advanced-chart.js';
+
 /**
- * Embed the selected TradingView symbol in an isolated hosted chart iframe.
- * TradingView controls instrument availability and whether quotes are real-time
- * or delayed; this embed does not provide an independent market-data feed.
+ * Use TradingView's current Advanced Chart web component rather than the legacy
+ * /widgetembed/ endpoint. The legacy embed currently rejects NSE:NIFTY even
+ * though the full TradingView chart supports it.
  */
 export function TradingViewMarketChart({ symbol, title, exchange }: TradingViewMarketChartProps) {
-  const params = new URLSearchParams({
-    symbol,
-    interval: 'D',
-    timezone: 'Asia/Kolkata',
-    theme: 'dark',
-    style: '1',
-    locale: 'en',
-    hidesidetoolbar: '0',
-    symboledit: '0',
-    saveimage: '0',
-    hideideas: '1',
-    hide_top_toolbar: '0',
-    allow_symbol_change: '0',
-    withdateranges: '1',
-    details: '0',
-    hotlist: '0',
-    calendar: '0',
-    show_popup_button: '0',
-  });
-  const embedUrl = `https://www.tradingview.com/widgetembed/?${params.toString()}`;
+  const chartHostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const host = chartHostRef.current;
+    if (!host) return;
+
+    const chart = document.createElement('tv-advanced-chart');
+    const attributes: Record<string, string> = {
+      symbol,
+      interval: 'D',
+      timezone: 'Asia/Kolkata',
+      theme: 'dark',
+      style: '1',
+      locale: 'en',
+      'allow-symbol-change': 'false',
+      withdateranges: 'true',
+      'hide-side-toolbar': 'false',
+      'hide-top-toolbar': 'false',
+      'hide-volume': 'false',
+      autosize: 'true',
+    };
+
+    Object.entries(attributes).forEach(([name, value]) => chart.setAttribute(name, value));
+    chart.style.display = 'block';
+    chart.style.width = '100%';
+    chart.style.height = '360px';
+
+    host.replaceChildren(chart);
+
+    let script = document.querySelector<HTMLScriptElement>(
+      `script[src="${TRADINGVIEW_ADVANCED_CHART_SCRIPT}"]`,
+    );
+    if (!script) {
+      script = document.createElement('script');
+      script.type = 'module';
+      script.src = TRADINGVIEW_ADVANCED_CHART_SCRIPT;
+      document.head.appendChild(script);
+    }
+
+    return () => {
+      host.replaceChildren();
+    };
+  }, [symbol]);
 
   return (
     <section className="ledger-card overflow-hidden p-3 sm:p-4" aria-label={`${title} ${exchange} chart`}>
@@ -43,16 +71,16 @@ export function TradingViewMarketChart({ symbol, title, exchange }: TradingViewM
           Embedded chart
         </span>
       </div>
-      <iframe
-        title={`${title} ${exchange} TradingView market chart`}
-        src={embedUrl}
-        className="block w-full rounded-lg"
-        style={{ height: 360, minHeight: 320, border: 0, background: 'var(--field)' }}
-        loading="lazy"
-        referrerPolicy="strict-origin-when-cross-origin"
-        allow="clipboard-write; fullscreen"
-        allowFullScreen
-      />
+      <div
+        ref={chartHostRef}
+        className="w-full overflow-hidden rounded-lg"
+        style={{ height: 360, minHeight: 320, background: 'var(--field)' }}
+        aria-label={`${title} ${exchange} TradingView chart`}
+      >
+        <div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--muted)' }}>
+          Loading {title} chart…
+        </div>
+      </div>
       <div className="flex justify-end pt-2">
         <a
           href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`}
