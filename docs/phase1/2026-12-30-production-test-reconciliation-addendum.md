@@ -73,3 +73,15 @@ SQL inspection of database settings did not return PostgREST exposed-schema conf
 - Highcharts licence and approved market-data OHLCV feed.
 
 Production remained unchanged during this audit.
+
+## Follow-up verification — Telegram RPC drift and Data API exposure (2026-12-30)
+
+A fresh read-only catalog comparison was performed against Expensa-Test (`regakrllhpzmoqcpkild`) and Expensa Production (`mjtibponumrybuddbtph`).
+
+- Test: all seven audited service-only Telegram SECURITY DEFINER RPCs use `auth.jwt() ->> 'role'`; none contain `auth.role()`. All seven pin `search_path=pg_catalog, public`.
+- Production: all seven still contain `auth.role()`. Six use `search_path=public, pg_temp`; the 10-argument `confirm_telegram_receipt` overload pins `pg_catalog, public`.
+- The function-definition fingerprints differ for all seven. Therefore this is not a mechanical text substitution or safe bulk migration: Production function bodies have drifted from Test and need function-by-function semantic review. No Production function was modified.
+- Supabase's current Data API documentation confirms custom schemas are exposed through Dashboard > Integrations > Data API > Exposed schemas, not via a dependable SQL setting. SQL catalog inspection returning no rows cannot prove `expensa_private` is excluded. The Dashboard/API configuration remains unverified.
+- No Test or Production rows, functions, policies, migrations, or Storage objects were modified during this follow-up.
+
+The current PR head remains `a17aa432125ac680abc4227bf3ff4811c051bf3f`; CI run #376 and Android APK run #23 passed. These build results do not substitute for authenticated Storage/account E2E or isolated Production restore evidence.
