@@ -30,7 +30,7 @@ declare
   v_existing public.loan_transactions%rowtype;
 begin
   if v_user is null or p_id is null or p_loan is null
-     or p_tx_type not in ('interest','adjustment')
+     or p_tx_type is null or p_tx_type not in ('interest','adjustment')
      or p_amount is null or p_amount = 'NaN'::numeric
      or abs(p_amount) > 999999999999.99
      or round(p_amount,2) <> p_amount
