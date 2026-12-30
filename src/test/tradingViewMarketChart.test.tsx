@@ -3,35 +3,27 @@ import { render, screen } from '@testing-library/react';
 import { TradingViewMarketChart } from '../components/market/TradingViewMarketChart';
 
 describe('TradingViewMarketChart', () => {
-  it('renders the BSE SENSEX chart in a TradingView iframe', () => {
-    render(<TradingViewMarketChart symbol="BSE:SENSEX" title="SENSEX" exchange="BSE" />);
+  it.each([
+    ['BSE:SENSEX', 'SENSEX', 'BSE'],
+    ['NSE:NIFTY', 'NIFTY 50', 'NSE'],
+  ] as const)('renders %s in a hosted TradingView iframe', (symbol, title, exchange) => {
+    render(<TradingViewMarketChart symbol={symbol} title={title} exchange={exchange} />);
 
-    const frame = screen.getByTitle('SENSEX BSE TradingView market chart') as HTMLIFrameElement;
+    const frame = screen.getByTitle(`${title} ${exchange} TradingView market chart`) as HTMLIFrameElement;
     const url = new URL(frame.src);
 
     expect(url.origin).toBe('https://www.tradingview.com');
     expect(url.pathname).toBe('/widgetembed/');
-    expect(url.searchParams.get('symbol')).toBe('BSE:SENSEX');
+    expect(url.searchParams.get('symbol')).toBe(symbol);
     expect(url.searchParams.get('interval')).toBe('D');
     expect(url.searchParams.get('timezone')).toBe('Asia/Kolkata');
+    expect(url.searchParams.get('theme')).toBe('dark');
     expect(frame).toHaveAttribute('loading', 'lazy');
     expect(frame).toHaveAttribute('allowfullscreen');
     expect(screen.getByText('Embedded chart')).toBeInTheDocument();
-    expect(screen.getByText('BSE · TradingView')).toBeInTheDocument();
-  });
-
-  it('embeds the NSE NIFTY technical chart through Quantsapp', () => {
-    render(<TradingViewMarketChart symbol="NSE:NIFTY" title="NIFTY 50" exchange="NSE" />);
-
-    const frame = screen.getByTitle('NIFTY 50 NSE Quantsapp market chart') as HTMLIFrameElement;
-    expect(frame.src).toBe('https://iframe.quantsapp.com/technical-chart/NIFTY');
-    expect(frame).toHaveAttribute('loading', 'lazy');
-    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
-    expect(screen.getByText('Embedded chart')).toBeInTheDocument();
-    expect(screen.getByText('NSE · Quantsapp')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open full chart on Quantsapp' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open full chart on TradingView' })).toHaveAttribute(
       'href',
-      'https://www.quantsapp.com/',
+      `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`,
     );
   });
 });
