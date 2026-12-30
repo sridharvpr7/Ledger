@@ -272,6 +272,9 @@ def challenge_tests():
         pass
     check((balance(A), balance(wallet)) == (45, 13), "unrelated transaction blocks deletion without balance changes")
     query(apply(unrelated, True, unrelated))
+    # The reversed transaction is retained for audit, so remove this isolated
+    # test fixture row explicitly before asserting challenge-wallet cleanup.
+    query(f"delete from transactions where id='{unrelated['id']}'")
     query(f"select delete_saving_challenge('{cid}','{USER}');")
     query(f"select delete_saving_challenge('{cid}','{USER}');")
     check(balance(A) == 58, "deletion restores source balance once")
