@@ -121,7 +121,8 @@ export function HighchartsMarketChart({ symbol, title, exchange }: MarketIndex) 
     };
   }, [licenseConfirmed, symbol, title]);
 
-  const dataReady = import.meta.env.VITE_MARKET_DATA_ENDPOINT_CONFIGURED === 'true';
+  // No approved OHLCV provider is wired yet; never hide this state via an env flag.
+  const dataReady = false;
 
   return (
     <section className="ledger-card overflow-hidden p-3 sm:p-4" aria-label={`${title} ${exchange} Highcharts Stock chart`}>
