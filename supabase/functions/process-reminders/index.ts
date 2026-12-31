@@ -19,6 +19,37 @@ const corsHeaders = {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
+  // Gateway JWT verification authenticates the token, but does not restrict
+  // this globally scoped processor to trusted scheduler callers. Require the
+  // signed JWT's service_role claim before constructing the admin client.
+  const bearer = req.headers.get('Authorization')?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  if (!bearer) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  let tokenRole = '';
+  try {
+    const payload = bearer.split('.')[1];
+    if (!payload) throw new Error('Missing JWT payload');
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    tokenRole = String(JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))).role ?? '');
+  } catch {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (tokenRole !== 'service_role') {
+    return new Response(JSON.stringify({ error: 'Forbidden' }), {
+      status: 403,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
