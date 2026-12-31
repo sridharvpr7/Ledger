@@ -79,3 +79,5 @@ GRANT EXECUTE ON FUNCTION public.apply_saving_challenge(uuid, jsonb) TO authenti
 
 COMMENT ON FUNCTION public.apply_saving_challenge(uuid, jsonb)
   IS 'Owner-checked SECURITY DEFINER wrapper for atomic saving-challenge operations.';
+
+NOTIFY pgrst, 'reload schema';
