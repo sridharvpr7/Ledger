@@ -44,6 +44,7 @@ Deno.serve(async (req) => {
   try {
     const supabase = createAdminClient();
     const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
+    if (!botToken) throw new Error('TELEGRAM_BOT_TOKEN is not configured');
     const monthKey = new Date().toISOString().slice(0, 7);
 
     const { data: connections, error: connectionsError } = await supabase
