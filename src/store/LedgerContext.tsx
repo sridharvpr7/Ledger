@@ -1024,7 +1024,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         wallets: updatedWallets,
         transactions: prev.transactions.filter((t) => t.id !== id),
       }));
-      showToast('Transaction deleted', 'info');
+      showToast('Transaction reversed; audit history retained.', 'success');
     },
     [data.profile.id, data.transactions, data.wallets, isOnline, sessionMode, showToast],
   );
