@@ -641,6 +641,7 @@ async function flushQueueSnapshot(userId: string): Promise<number> {
           p_id: item.payload.id, p_user: userId, p_goal: item.payload.goal_id,
           p_wallet: item.payload.wallet_id ?? null, p_amount: item.payload.amount,
           p_allow_negative: Boolean(item.payload.allow_negative),
+          p_note: item.payload.note ?? null,
         });
         err = res.error;
       } else if (item.table === 'goals' && item.operation === 'upsert') {
