@@ -13,7 +13,7 @@ describe('market chart iframe', () => {
     expect(url.origin).toBe('https://www.tradingview.com');
     expect(url.pathname).toBe('/widgetembed/');
     expect(url.searchParams.get('symbol')).toBe('NASDAQ:INDY');
-    expect(url.searchParams.get('interval')).toBe('5');
+    expect(url.searchParams.get('interval')).toBe('D');
     expect(url.searchParams.get('timezone')).toBe('Asia/Kolkata');
     expect(url.searchParams.get('theme')).toBe('dark');
     expect(frame).toHaveAttribute('loading', 'lazy');
