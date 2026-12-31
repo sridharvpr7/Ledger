@@ -394,13 +394,13 @@ export function OverviewPage({
 
       {/* Row 3: Indian Markets — charts only */}
       {invTracking.tradingViewEnabled !== false && (
-        <section className="space-y-3">
+        <section className="space-y-3" aria-label="Indian markets chart dashboard">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <h2>Indian markets</h2>
               <span className="text-[11px] font-medium rounded-md px-2 py-0.5"
                 style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-                TradingView charts
+                {invTracking.marketApiEnabled ? 'API chart' : 'Embedded iframe charts'}
               </span>
             </div>
             <button type="button" onClick={() => setRoute('settings')}
@@ -408,13 +408,28 @@ export function OverviewPage({
               Market settings <ArrowRight size={14} />
             </button>
           </div>
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            <HighchartsMarketChart symbol="NSE:NIFTY" title="NIFTY 50" exchange="NSE" />
-            <HighchartsMarketChart symbol="BSE:SENSEX" title="SENSEX" exchange="BSE" />
-          </div>
-          <p className="text-[10.5px]" style={{ color: 'var(--muted)' }}>
-            Charts are hosted by TradingView. Exchange data availability and any delay are determined by TradingView; charts are not an Expensa-verified real-time API feed.
-          </p>
+          {invTracking.marketApiEnabled ? (
+            <div className="ledger-card p-5" role="status">
+              <h3 className="text-[14px] font-semibold">API market chart unavailable</h3>
+              <p className="text-[12px] mt-1" style={{ color: 'var(--muted)' }}>
+                A verified and licensed NSE/BSE market-data API feed is not configured. No sample or simulated prices are shown.
+              </p>
+              <button type="button" onClick={() => setRoute('settings')}
+                className="ledger-btn-secondary mt-3 min-h-[34px] text-[12px]">
+                Review market settings
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <HighchartsMarketChart symbol="NSE:NIFTY" title="NIFTY 50" exchange="NSE" />
+                <HighchartsMarketChart symbol="BSE:SENSEX" title="SENSEX" exchange="BSE" />
+              </div>
+              <p className="text-[10.5px]" style={{ color: 'var(--muted)' }}>
+                Embedded charts are hosted by TradingView. Exchange data availability and any delay are determined by TradingView; charts are not an Expensa-verified real-time API feed.
+              </p>
+            </>
+          )}
         </section>
       )}
  
