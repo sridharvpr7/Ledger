@@ -16,6 +16,7 @@ import {
   buildDailyReport,
   buildMonthlyReport,
   evaluateBudgetAlertsForUser,
+  finalizeBudgetAlert,
   formatCurrency,
 } from '../_shared/financeReports.ts';
 import {
@@ -363,7 +364,15 @@ Deno.serve(async (req) => {
           );
 
           for (const alert of alerts) {
-            await sendTelegramMessage(botToken, chatId, alert);
+            try {
+              await sendTelegramMessage(botToken, chatId, alert.message);
+            } catch (sendError) {
+              const message = sendError instanceof Error ? sendError.message : 'Telegram delivery failed';
+              await finalizeBudgetAlert(supabase, alert, 'failed', message, 60);
+              console.error('Telegram budget alert delivery failed; retry scheduled:', message);
+              continue;
+            }
+            await finalizeBudgetAlert(supabase, alert, 'sent');
           }
         }
         return new Response('OK', { status: 200 });
