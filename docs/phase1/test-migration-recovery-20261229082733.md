@@ -125,3 +125,19 @@ This is a client-side safety/UX guard in addition to the authoritative
 Storage RLS policies; it does not replace server-side ownership enforcement.
 GitHub Actions for the updated head is still running, so the new code is not
 yet CI-verified. No Test or Production Storage object was changed by this fix.
+
+
+## Cross-environment observable-effect reconciliation — 2026-12-31
+
+The original SQL is still not recoverable from the searched GitHub commit history, open/closed PR search, or the historical branches inspected. The source-missing flag must remain; no replacement migration has been fabricated.
+
+However, a fresh read-only comparison shows that the principal observable effects documented above are present in both Test and Production:
+
+- All 33 named public `_not_nan` constraints match exactly by name.
+- Both private authorization tables (`challenge_deletion_authorizations` and `financial_payment_authorizations`) have RLS enabled and owner-only `postgres` table grants; no anon/authenticated/service_role table grants were found.
+- Both environments have the same `expensa_private.current_auth_user_exists()` helper semantics: STABLE SECURITY DEFINER, empty search_path, checks `auth.users` for `auth.uid()`, and executable by authenticated but not anon/service_role.
+- All four `expensa-media` Storage object policies match exactly, including owner-folder checks and the live-auth-user helper.
+- The `expensa-media` bucket metadata matches exactly: private, 5 MiB limit, JPEG/JPG/PNG/WebP allowlist.
+- The three linked bill/goal/loan triggers exist in both. Their helper has the same observable logic and exception behavior, but Test stores it in `public` while Production stores it in `expensa_private`; Production's helper has the additional `auth` schema in its pinned search_path.
+
+This materially narrows the current known cross-environment drift for the migration's documented effects. It does **not** recover the original SQL or prove that every statement in the missing migration has an equivalent Production effect. Keep the migration source-parity item open until the exact original is recovered from a trusted backup, deployment artifact, or original authoring environment.
