@@ -385,8 +385,8 @@ def challenge_tests():
         pass
     check((balance(A), balance(wallet)) == (45, 13), "unrelated transaction blocks deletion without balance changes")
     query(apply(unrelated, True, unrelated))
-    query(f"select delete_saving_challenge('{cid}','{USER}');")
-    query(f"select delete_saving_challenge('{cid}','{USER}');")
+    query(f"select set_config('request.jwt.claim.sub','{USER}',false); select delete_saving_challenge('{cid}','{USER}');")
+    query(f"select set_config('request.jwt.claim.sub','{USER}',false); select delete_saving_challenge('{cid}','{USER}');")
     check(balance(A) == 58, "deletion restores source balance once")
     check(query(f"select count(*) from wallets where id='{wallet}'")[0][0] == "0" and
           query(f"select count(*) from goals where id='{cid}'")[0][0] == "0" and
