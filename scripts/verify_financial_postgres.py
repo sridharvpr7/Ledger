@@ -115,6 +115,20 @@ create table loans(id uuid primary key, user_id uuid not null, name text not nul
 create table goals(id uuid primary key, user_id uuid not null, name text not null,
  icon text not null, color text not null, target_amount numeric(14,2) not null,
  current_amount numeric(14,2) not null, target_date date);
+create table goal_transactions(
+ id uuid primary key default gen_random_uuid(),
+ user_id uuid not null references auth.users(id) on delete cascade,
+ goal_id uuid not null references goals(id) on delete cascade,
+ wallet_id uuid references wallets(id) on delete set null,
+ type text not null default 'contribution' check(type in ('contribution','adjustment')),
+ amount numeric(14,2) not null check(amount > 0),
+ note text, previous_balance numeric(14,2) not null default 0,
+ new_balance numeric(14,2) not null default 0,
+ occurred_at timestamptz not null default now(), created_at timestamptz not null default now()
+);
+alter table goal_transactions enable row level security;
+create policy "Users manage own goal_transactions" on goal_transactions for all
+ using (auth.uid()=user_id) with check (auth.uid()=user_id);
 """
 
 def tests():
