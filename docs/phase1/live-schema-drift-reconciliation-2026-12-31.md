@@ -56,13 +56,13 @@ A fresh routine-definition comparison after the history-trigger rollout shows:
 
 - Production and Test both now have the goal/loan history trigger functions.
 - Test has `apply_loan_adjustment(uuid, uuid, text, numeric, text)`. A Production-specific counterpart was added in migration `20261231084250`; it is SECURITY DEFINER with pinned `search_path`, EXECUTE granted to authenticated only, and a rollback-only runtime probe verified interest addition, retry idempotency, negative principal adjustment, conflicting operation-ID rejection, and below-zero balance rejection.
-- Test has `apply_saving_challenge_impl(uuid, jsonb)` plus an owner-checked SECURITY DEFINER `apply_saving_challenge(uuid, jsonb)` wrapper. Production still has its earlier SECURITY INVOKER `apply_saving_challenge(uuid, jsonb)` implementation and has not been migrated to the private-implementation/wrapper split.
+- Both environments now have `apply_saving_challenge_impl(uuid, jsonb)` plus an owner-checked SECURITY DEFINER `apply_saving_challenge(uuid, jsonb)` wrapper. Production migration `20261231084450` applied the private-implementation/wrapper split and challenge transaction authorization.
 - The linked-record helper exists in Production under `expensa_private` and in Test under `public`; this is a namespace difference, not an absent behavior.
-- Production's `apply_goal_contribution`, `delete_empty_goal`, and `edit_financial_record` remain SECURITY INVOKER, while the corresponding Test primary entry points use SECURITY DEFINER with explicit owner checks. Review the exact function bodies, table grants and client call paths before attempting to align them.
+- Production now matches Test for the primary goal contribution and delete RPC security posture. Production `edit_financial_record` was updated in migration `20261231084726` to SECURITY DEFINER with explicit owner checks, row locking, optimistic concurrency, and pinned search_path. The linked-record helper remains the one public-routine namespace difference.
 
-Production still grants authenticated INSERT/UPDATE/DELETE on `goal_transactions` and `loan_transactions`, and direct UPDATE/DELETE on `goals` and `loans`. Test has revoked those direct history mutations and restricted parent balance writes. Do not revoke Production privileges until the matching RPC/client changes are ready and cross-account plus end-to-end tests pass.
+Production and Test now have matching authenticated grants for `goals` and `goal_transactions`: goals SELECT/INSERT plus metadata-only UPDATE; goal_transactions SELECT only. For loans, Production now grants SELECT/INSERT/DELETE on `loans` and SELECT/INSERT on `loan_transactions`; Test grants SELECT/INSERT/DELETE on loans and SELECT only on loan_transactions. The remaining Production-only direct INSERT on loan_transactions is intentionally transitional because current main still writes interest/adjustment history directly; PR #67 changes the client to `apply_loan_adjustment`. Revoke INSERT only after that client change is merged/deployed and verified.
 
-Relevant PRs #67, #69, #70, and #71 are still open/unmerged in this audit snapshot. Their Test-only migrations and CI evidence do not authorize Production rollout. The loan-history trigger is defined in PR #69 migration `20261231005500_phase1_lock_loan_balance_and_history_deletion.sql`; the goal-history trigger and saving-challenge wrapper/helper are in PR #70.
+PRs #67, #69, #70, and #71 remain open/unmerged. Production-specific counterparts have now been applied and recorded separately in PRs #77, #78, #80, #81, #82, and #83. These Production migrations are not a substitute for merging the coordinated application changes or running full browser/device E2E.
 
 ## Safe next actions
 
@@ -136,3 +136,19 @@ A synthetic transaction attempted negative fees and negative total amounts indep
 - Rollback-only SQL probe verified interest addition, idempotent retry, negative principal adjustment, conflicting operation-ID reuse rejection, and below-zero balance rejection. The transaction was rolled back and zero probe rows remained.
 
 This adds the Production RPC but does not revoke direct INSERT on `loan_transactions` or direct UPDATE/DELETE on `loans`. Current main still writes loan adjustment rows directly; PR #67 updates the client to call the RPC. Revoke those direct privileges only after the matching client change is merged/deployed and runtime E2E passes.
+
+
+## Latest Production goal/challenge/loan security reconciliation — 2026-12-31
+
+Following Production migrations `20261231084450`, `20261231084522`, `20261231084726`, and `20261231084910`:
+
+- Authenticated grants for goals and goal_transactions now match Test. Goal balance/history writes are behind owner-checked RPCs; only metadata columns remain directly updateable.
+- `apply_goal_contribution` primary overload is SECURITY DEFINER, owner checked, pinned search_path, and writes wallet balance, goal balance, receipt and history atomically.
+- `apply_saving_challenge` is an owner-checked SECURITY DEFINER wrapper around a non-client-executable implementation. The private payment-authorization contract now permits `challenge`.
+- `delete_empty_goal` is SECURITY DEFINER and rejects funded goals.
+- `edit_financial_record` is SECURITY DEFINER, owner checked, row-locked, optimistic-concurrency protected, and validates loan balance consistency.
+- Production loan table grants are reduced to the minimum needed by current main. The only remaining intentional difference is direct authenticated INSERT on `loan_transactions`, pending PR #67's client update to the new RPC.
+- Rollback-only authenticated-role SQL probes verified goal contribution atomicity/idempotency, negative-balance confirmation and credit-card exception; saving-challenge create/save/undo and idempotent retries; loan edit owner/concurrency/balance checks; and direct-write denials. All probes were rolled back and follow-up queries confirmed zero probe rows.
+- Production migration history now contains 61 records; Test has 66. Public function counts are 28 in Production and 29 in Test, primarily due to the linked-record helper namespace difference.
+
+These are PostgreSQL-level rollback probes, not real PostgREST/browser tests. Two-user REST isolation, actual UI flows, Auth account deletion cascade, and cross-device synchronization remain separate release gates.
