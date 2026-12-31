@@ -112,14 +112,21 @@ create table bills(id uuid primary key, user_id uuid not null, name text not nul
 create table loans(id uuid primary key, user_id uuid not null, name text not null,
  counterparty text not null, direction text not null, total_amount numeric(14,2) not null,
  remaining_amount numeric(14,2) not null, due_date date, wallet_id uuid);
+create table loan_transactions(
+ id uuid primary key, user_id uuid not null, loan_id uuid not null, wallet_id uuid,
+ tx_type text not null, amount numeric(14,2) not null, principal_amount numeric(14,2) not null default 0,
+ interest_amount numeric(14,2) not null default 0, remaining_balance numeric(14,2) not null,
+ description text, occurred_at timestamptz not null default now());
 create table goals(id uuid primary key, user_id uuid not null, name text not null,
  icon text not null, color text not null, target_amount numeric(14,2) not null,
  current_amount numeric(14,2) not null, target_date date);
 """
 
 def tests():
+    query("create role anon; create role authenticated;")
     query(FIXTURE)
     for migration in ("20261228083416_atomic_ledger_transactions.sql",
+                      "20261231004500_phase1_protect_loan_history_mutations.sql",
                       "20261228083440_atomic_financial_payments.sql",
                       "20261228083455_financial_record_edits.sql",
                       "20261228083500_atomic_goal_contributions.sql",
@@ -127,6 +134,12 @@ def tests():
                       "20261228083744_delete_saving_challenge.sql"):
         query((ROOT / "supabase/migrations" / migration).read_text(encoding="utf-8-sig"))
         print("APPLIED", migration, flush=True)
+    acl = query("""select
+      has_table_privilege('authenticated','public.loan_transactions','SELECT'),
+      has_table_privilege('authenticated','public.loan_transactions','INSERT'),
+      has_table_privilege('authenticated','public.loan_transactions','UPDATE'),
+      has_table_privilege('authenticated','public.loan_transactions','DELETE')""")[0]
+    check(acl == ["t", "f", "f", "f"], "authenticated users can read but cannot mutate loan history directly")
     query(f"insert into wallets values ('{A}','{USER}',100),('{B}','{USER}',20)")
     first, second = tx(1), tx(2)
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
