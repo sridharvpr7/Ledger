@@ -83,3 +83,17 @@ This is a point-in-time observation, not a guarantee that the tables will remain
 A second read-only comparison hashed the sorted full public column definitions, including data type, underlying PostgreSQL type, nullability, defaults, identity metadata, and generated-column metadata. Test and Production both returned 354 columns and the same full-definition hash: `904c7704700f1e49340fb63cc5317090`.
 
 This is stronger evidence than matching column names alone. It still does not establish parity for constraints, indexes, policies, triggers, function bodies, grants/default privileges, extensions, Edge Functions, secrets, or runtime behavior; those remain separate audit dimensions.
+
+
+## Trigger-definition comparison — 2026-12-31
+
+A read-only comparison of every non-internal trigger on `public` tables confirmed that all listed triggers are enabled in both environments. The two Test-only history-protection triggers are specifically:
+
+- `goals.keep_goal_history_intact` — BEFORE DELETE, invokes `public.keep_goal_history_intact()`, SECURITY DEFINER.
+- `loans.keep_loan_history_intact` — BEFORE DELETE, invokes `public.keep_loan_history_intact()`, SECURITY DEFINER.
+
+They are absent from Production. This corroborates the 25-vs-23 trigger count and the corresponding Test-only functions; it is not merely a naming/count artifact.
+
+The `keep_linked_bill`, `keep_linked_goal`, and `keep_linked_loan` triggers exist in both environments and are enabled. Their only observed definition difference is the helper schema: Test calls `public.keep_linked_financial_record()`; Production calls `expensa_private.keep_linked_financial_record()`. Preserve this distinction in rollout review rather than treating these three triggers as missing in Production.
+
+No trigger, function, migration, or data was changed by this comparison.
