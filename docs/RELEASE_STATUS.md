@@ -254,3 +254,12 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - No PR merged and no release published.
 
 **Phase 1 remains IN PROGRESS; v1.0.0 remains NOT READY.**
+
+
+### Additional feature and legal readiness findings — 2026-12-31
+
+- The committed `docs/FEATURE_VERIFICATION_MATRIX.md` still marks all listed feature groups Partial or Live unverified. The current offline queue tests cover retry/merge/storage failure behavior, but the atomic sync audit explicitly leaves real database idempotency after commit, concurrent-device conflicts, and transfer rollback incomplete.
+- Current `PrivateMediaImage` source retries one signed-URL refresh after image load failure, with unit tests for refresh and fallback. No live signed-URL expiry/refresh browser E2E has been recorded.
+- Backend mock market quotes are selected only when `NODE_ENV !== production`; the frontend defaults to an unavailable provider. TrueData API and licensing flags remain disabled, so live/delayed equity market data is not a verified v1.0.0 feature.
+- `docs/TERMS_OF_SERVICE.md` and `docs/PRIVACY_POLICY.md` explicitly identify themselves as drafts, not approved or legally reviewed documents. They must not be published as final terms/privacy URLs. Operator/legal review and accurate Play Store disclosures remain release gates.
+- Repository-wide TODO/FIXME/placeholder scan remains inconclusive: GitHub code search indexing is unavailable for this repository. Search results cannot be treated as proof that there are no unresolved TODOs, disabled handlers, or mocks.
