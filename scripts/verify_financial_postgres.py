@@ -142,6 +142,14 @@ def tests():
         as 'select coalesce(nullif(current_setting(''request.jwt.claims'', true), ''''), ''{}'')::jsonb';
     """)
     query(FIXTURE)
+    # Model the six- and seven-argument overloads introduced by the full
+    # master-upgrade migration, which this focused fixture intentionally omits.
+    query("""
+      create function public.apply_goal_contribution(uuid,uuid,uuid,uuid,numeric,boolean)
+      returns void language plpgsql as $stub$ begin return; end; $stub$;
+      create function public.apply_goal_contribution(uuid,uuid,uuid,uuid,numeric,boolean,text)
+      returns void language plpgsql as $stub$ begin return; end; $stub$;
+    """)
     query(f"insert into auth.users(id) values ('{USER}')")
     for migration in ("20261228083416_atomic_ledger_transactions.sql",
                       "20261228083440_atomic_financial_payments.sql",
