@@ -30,7 +30,7 @@ jobs:
         run: npm run build
 
       - name: Install pinned Capacitor Android toolchain
-        run: npm install --no-save --package-lock=false @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7
+        run: npm install --no-save --package-lock=false @capacitor/core@7.6.11 @capacitor/android@7.6.11 @capacitor/cli@7.6.11
 
       - name: Generate Android project
         run: npx cap add android
