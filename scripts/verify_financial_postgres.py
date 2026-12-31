@@ -127,7 +127,7 @@ create table goals(id uuid primary key, user_id uuid not null, name text not nul
 """
 
 def tests():
-    query("create role anon; create role authenticated;")
+    query("create role anon; create role authenticated; create role service_role;")
     query(FIXTURE)
     query(f"insert into auth.users(id) values ('{USER}')")
     for migration in ("20261228083416_atomic_ledger_transactions.sql",
