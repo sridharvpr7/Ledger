@@ -641,6 +641,7 @@ async function flushQueueSnapshot(userId: string): Promise<number> {
           p_id: item.payload.id, p_user: userId, p_goal: item.payload.goal_id,
           p_wallet: item.payload.wallet_id ?? null, p_amount: item.payload.amount,
           p_allow_negative: Boolean(item.payload.allow_negative),
+          p_note: item.payload.note ?? null,
         });
         err = res.error;
       } else if (item.table === 'goals' && item.operation === 'upsert') {
@@ -659,15 +660,6 @@ async function flushQueueSnapshot(userId: string): Promise<number> {
       } else if ((item.table === 'bills' || item.table === 'loans') && item.operation === 'upsert') {
         const res = await supabase.rpc('create_financial_record', {
           p_kind: item.table === 'bills' ? 'bill' : 'loan', p_row: item.payload,
-        });
-        err = res.error;
-      } else if (item.table === 'loan_adjustment') {
-        const res = await supabase.rpc('apply_loan_adjustment', {
-          p_id: item.payload.id,
-          p_loan: item.payload.loan_id,
-          p_tx_type: item.payload.tx_type,
-          p_amount: item.payload.amount,
-          p_description: item.payload.description ?? null,
         });
         err = res.error;
       } else if (item.table === 'financial_payment') {
