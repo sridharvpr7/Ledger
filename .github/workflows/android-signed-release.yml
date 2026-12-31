@@ -1,0 +1,138 @@
+name: Android Signed Release APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-signed-apk:
+    name: Build and verify signed production APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Build production web bundle
+        run: npm run build
+
+      - name: Install pinned Capacitor Android toolchain
+        run: npm install --no-save --package-lock=false @capacitor/core@7.6.11 @capacitor/android@7.6.11 @capacitor/cli@7.6.11
+
+      - name: Generate Android project
+        run: npx cap add android
+
+      - name: Sync Android project
+        run: npx cap sync android
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Prepare signing keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing required GitHub Actions secret: $name. Follow docs/ANDROID_RELEASE_SIGNING.md."
+              exit 1
+            fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/expensa-release.keystore"
+          test -s "$RUNNER_TEMP/expensa-release.keystore"
+          chmod 600 "$RUNNER_TEMP/expensa-release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/expensa-release.keystore" >> "$GITHUB_ENV"
+
+      - name: Configure generated Gradle release signing
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("android/app/build.gradle")
+          text = path.read_text(encoding="utf-8")
+          if "signingConfigs {" in text or "signingConfig signingConfigs.release" in text:
+              raise SystemExit("Unexpected existing signing configuration; inspect generated Gradle template.")
+          marker = re.search(r"(?m)^(\s*)buildTypes\s*\{", text)
+          if not marker:
+              raise SystemExit("Could not locate android buildTypes block.")
+          indent = marker.group(1)
+          signing = (
+              f"{indent}signingConfigs {{\n"
+              f"{indent}    release {{\n"
+              f"{indent}        storeFile file(System.getenv('ANDROID_KEYSTORE_PATH'))\n"
+              f"{indent}        storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')\n"
+              f"{indent}        keyAlias System.getenv('ANDROID_KEY_ALIAS')\n"
+              f"{indent}        keyPassword System.getenv('ANDROID_KEY_PASSWORD')\n"
+              f"{indent}    }}\n"
+              f"{indent}}}\n\n"
+          )
+          text = text[:marker.start()] + signing + text[marker.start():]
+          build_types = re.search(r"(?m)^(\s*)buildTypes\s*\{", text)
+          if not build_types:
+              raise SystemExit("Could not locate buildTypes block after signing insertion.")
+          release = re.search(r"(?m)^(\s*)release\s*\{", text[build_types.end():])
+          if not release:
+              raise SystemExit("Could not locate release build type.")
+          absolute_end = build_types.end() + release.end()
+          release_indent = release.group(1)
+          insertion = f"\n{release_indent}    signingConfig signingConfigs.release"
+          text = text[:absolute_end] + insertion + text[absolute_end:]
+          path.write_text(text, encoding="utf-8")
+          PY
+
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Verify APK signature and application ID
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.expensa.app'"
+          sha256sum "$APK" | tee android-release-sha256.txt
+
+      - name: Upload signed APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: expensa-production-signed-release-apk
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android-release-sha256.txt
+          if-no-files-found: error
+          retention-days: 30
