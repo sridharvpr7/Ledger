@@ -114,7 +114,7 @@ create table loans(id uuid primary key, user_id uuid not null, name text not nul
  remaining_amount numeric(14,2) not null, due_date date, wallet_id uuid);
 create table goals(id uuid primary key, user_id uuid not null, name text not null,
  icon text not null, color text not null, target_amount numeric(14,2) not null,
- current_amount numeric(14,2) not null, target_date date);
+ current_amount numeric(14,2) not null, target_date date, description text, image_url text);
 create table goal_transactions(
  id uuid primary key default gen_random_uuid(),
  user_id uuid not null references auth.users(id) on delete cascade,
@@ -152,7 +152,8 @@ def tests():
                       # The overload-resolution migration recreates all three signatures,
                       # so the earlier wrapper-only migration is intentionally superseded here.
                       "20261230175934_phase1_fix_goal_contribution_rpc_overload_resolution.sql",
-                      "20261231051457_phase1_protect_goal_contribution_history.sql"):
+                      "20261231051457_phase1_protect_goal_contribution_history.sql",
+                      "20261231051836_phase1_protect_goal_balances_and_delete_history.sql"):
         query((ROOT / "supabase/migrations" / migration).read_text(encoding="utf-8-sig"))
         print("APPLIED", migration, flush=True)
     query(f"insert into wallets values ('{A}','{USER}',100),('{B}','{USER}',20)")
@@ -234,6 +235,14 @@ def tests():
       (select prosecdef from pg_proc where oid='public.apply_goal_contribution(uuid,uuid,uuid,uuid,numeric,boolean,text)'::regprocedure)""")[0]
     check(acl == ["t", "f", "f", "f", "t"],
           "goal history is read-only to authenticated users and written only through SECURITY DEFINER RPC")
+    goal_acl = query("""select
+      has_column_privilege('authenticated','public.goals','current_amount','UPDATE'),
+      has_column_privilege('authenticated','public.goals','name','UPDATE'),
+      has_table_privilege('authenticated','public.goals','DELETE'),
+      (select prosecdef from pg_proc where oid='public.apply_saving_challenge(uuid,jsonb)'::regprocedure),
+      (select prosecdef from pg_proc where oid='public.delete_empty_goal(uuid,uuid)'::regprocedure)""")[0]
+    check(goal_acl == ["f", "t", "f", "t", "t"],
+          "goal balance/delete writes are restricted while safe goal edits remain available")
     query(f"""
       SET ROLE authenticated;
       SELECT set_config('request.jwt.claim.sub','{USER}',false);
@@ -255,12 +264,25 @@ def tests():
           RAISE EXCEPTION 'direct DELETE unexpectedly succeeded';
         EXCEPTION WHEN insufficient_privilege THEN NULL;
         END;
+        BEGIN
+          UPDATE public.goals SET current_amount=99 WHERE id='{goal}';
+          RAISE EXCEPTION 'direct goal balance UPDATE unexpectedly succeeded';
+        EXCEPTION WHEN insufficient_privilege THEN NULL;
+        END;
+        BEGIN
+          DELETE FROM public.goals WHERE id='{goal}';
+          RAISE EXCEPTION 'direct goal DELETE unexpectedly succeeded';
+        EXCEPTION WHEN insufficient_privilege THEN NULL;
+        END;
       END;
       $goal_history_guard$;
       RESET ROLE;
     """)
     check(query(f"select count(*) from goal_transactions where id='{op}'")[0][0] == "1",
           "authenticated direct INSERT, UPDATE and DELETE are rejected")
+    query(f"SET ROLE authenticated; UPDATE public.goals SET name='Renamed goal' WHERE id='{goal}'; RESET ROLE;")
+    check(query(f"select name from goals where id='{goal}'")[0][0] == "Renamed goal",
+          "safe goal metadata edits remain available")
     query(f"insert into goals(id,user_id,name,icon,color,target_amount,current_amount) values ('60000000-0000-0000-0000-000000000002','{USER}','Goal 2','target','green',100,0),('60000000-0000-0000-0000-000000000003','{USER}','Goal 3','target','green',100,0)")
     six_id = "70000000-0000-0000-0000-000000000002"
     seven_id = "70000000-0000-0000-0000-000000000003"
@@ -277,6 +299,20 @@ def tests():
         pass
     check(float(query(f"select current_amount from goals where id='60000000-0000-0000-0000-000000000002'")[0][0]) == 0,
           "reused contribution IDs cannot mutate another goal")
+    empty_goal = "60000000-0000-0000-0000-000000000004"
+    query(f"insert into goals(id,user_id,name,icon,color,target_amount,current_amount) values ('{empty_goal}','{USER}','Empty goal','target','green',100,0)")
+    query(f"select set_config('request.jwt.claim.sub','{USER}',false); select delete_empty_goal('{empty_goal}','{USER}');")
+    check(query(f"select count(*) from goals where id='{empty_goal}'")[0][0] == "0",
+          "owner-checked delete RPC removes an empty goal")
+    query(f"update goals set current_amount=0 where id='{goal}'")
+    try:
+        query(f"select set_config('request.jwt.claim.sub','{USER}',false); select delete_empty_goal('{goal}','{USER}');")
+        raise AssertionError("goal with contribution history unexpectedly deleted")
+    except RuntimeError as exc:
+        if "Goal contribution history cannot be deleted" not in str(exc):
+            raise
+    check(query(f"select count(*) from goal_transactions where id='{op}'")[0][0] == "1",
+          "goal deletion preserves existing contribution history")
     challenge_tests()
 
 def challenge_tests():
@@ -286,7 +322,7 @@ def challenge_tests():
     op = "80000000-0000-0000-0000-000000000004"
     reverse = "80000000-0000-0000-0000-000000000005"
     def action(payload):
-        return f"select apply_saving_challenge('{USER}',{literal(payload)});"
+        return f"select set_config('request.jwt.claim.sub','{USER}',false); select apply_saving_challenge('{USER}',{literal(payload)});"
     c = dict(id=cid, walletId=wallet, name="Challenge", currency="INR", targetCents=1000,
              startDate="2026-01-01", description="", status="active",
              boxes=[dict(id=box, cents=1000)], contributions=[], milestones=[], version=1)
