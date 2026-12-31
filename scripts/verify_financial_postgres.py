@@ -233,6 +233,33 @@ def tests():
       (select prosecdef from pg_proc where oid='public.apply_goal_contribution(uuid,uuid,uuid,uuid,numeric,boolean,text)'::regprocedure)""")[0]
     check(acl == ["t", "f", "f", "f", "t"],
           "goal history is read-only to authenticated users and written only through SECURITY DEFINER RPC")
+    query(f"""
+      SET ROLE authenticated;
+      SELECT set_config('request.jwt.claim.sub','{USER}',false);
+      DO $goal_history_guard$
+      BEGIN
+        BEGIN
+          INSERT INTO public.goal_transactions(id,user_id,goal_id,amount)
+          VALUES ('70000000-0000-0000-0000-000000000099','{USER}','{goal}',1);
+          RAISE EXCEPTION 'direct INSERT unexpectedly succeeded';
+        EXCEPTION WHEN insufficient_privilege THEN NULL;
+        END;
+        BEGIN
+          UPDATE public.goal_transactions SET amount=99 WHERE id='{op}';
+          RAISE EXCEPTION 'direct UPDATE unexpectedly succeeded';
+        EXCEPTION WHEN insufficient_privilege THEN NULL;
+        END;
+        BEGIN
+          DELETE FROM public.goal_transactions WHERE id='{op}';
+          RAISE EXCEPTION 'direct DELETE unexpectedly succeeded';
+        EXCEPTION WHEN insufficient_privilege THEN NULL;
+        END;
+      END;
+      $goal_history_guard$;
+      RESET ROLE;
+    """)
+    check(query(f"select count(*) from goal_transactions where id='{op}'")[0][0] == "1",
+          "authenticated direct INSERT, UPDATE and DELETE are rejected")
     query(f"insert into goals(id,user_id,name,icon,color,target_amount,current_amount) values ('60000000-0000-0000-0000-000000000002','{USER}','Goal 2','target','green',100,0),('60000000-0000-0000-0000-000000000003','{USER}','Goal 3','target','green',100,0)")
     six_id = "70000000-0000-0000-0000-000000000002"
     seven_id = "70000000-0000-0000-0000-000000000003"
