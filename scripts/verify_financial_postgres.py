@@ -375,7 +375,7 @@ def challenge_tests():
             raise
     check(query(f"select financial_record_id is null and financial_record_kind is null from transactions where id='{collision_op}'")[0][0] == "t",
           "challenge cannot claim an existing unrelated transaction")
-    query(f"select set_config('request.jwt.claim.sub','{USER}',false); select apply_ledger_transaction(jsonb_build_object('id','{collision_op}','user_id','{USER}'),true,null)")
+    query(f"select set_config('request.jwt.claim.sub','{USER}',false); " + apply(collision, True, collision))
     save = dict(kind="save", id=cid, boxId=box, walletId=A, cents=1000, operationId=op, at="2026-01-02T00:00:00Z")
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         list(pool.map(query, [action(save), action(save)]))
