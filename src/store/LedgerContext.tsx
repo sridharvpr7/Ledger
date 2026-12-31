@@ -1612,15 +1612,12 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         }
         const result = await deleteGoalAndCleanupMedia({
           deleteGoal: async () => {
-            const { data: deleted, error } = await client
-              .from('goals')
-              .delete()
-              .eq('id', id)
-              .eq('user_id', data.profile.id)
-              .select('id')
-              .maybeSingle();
+            const { error } = await client.rpc('delete_empty_goal', {
+              p_goal: id,
+              p_user: data.profile.id,
+            });
             if (error) throw error;
-            return Boolean(deleted?.id);
+            return true;
           },
           imageUrl: goal.imageUrl,
           deleteMedia: async (urlOrPath) =>
