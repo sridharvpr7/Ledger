@@ -272,3 +272,13 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - A rollback-only SQL probe verified interest addition, idempotent retry, negative principal adjustment, conflicting operation-ID rejection, and below-zero balance rejection. All probe writes were rolled back; follow-up confirmed zero probe rows remain.
 - Production migration history now has 57 records; Test has 66.
 - The RPC is available in Production, but the current main client still inserts loan adjustment history directly. PR #67 must be merged/deployed before direct loan-history INSERT and loan UPDATE/DELETE privileges are revoked.
+
+
+### Production goal/challenge/loan hardening follow-up — 2026-12-31
+
+- Applied Production migrations `20261231084450` (goal contribution/challenge wrapper and authorization), `20261231084522` (minimal goal grants), `20261231084726` (owner-checked financial edit RPC), and `20261231084910` (minimal loan grants).
+- Production goal and goal-history authenticated grants now match Test. The main goal contribution RPC, challenge wrapper, and delete-empty-goal RPC are SECURITY DEFINER with owner checks and pinned search paths; the challenge implementation is no longer directly executable by authenticated/service_role.
+- Production edit_financial_record is SECURITY DEFINER with owner validation, row locking, optimistic concurrency and loan balance checks.
+- Production loans now retain SELECT/INSERT/DELETE; loan_transactions retains SELECT/INSERT. Direct loan_transactions INSERT is temporarily retained because current main still uses it for interest/adjustment entries. PR #67 changes the client to the atomic RPC; revoke INSERT only after the client update is merged/deployed and verified.
+- Rollback-only authenticated-role SQL probes verified goal contribution atomicity/idempotency, negative wallet confirmation and credit-card exception, challenge create/save/undo/idempotent retries, loan edit owner/concurrency/balance checks, and direct goal-history/balance write denials. All probe rows were rolled back.
+- Production migration history now has 61 records; Test has 66. Public function counts are 28 vs 29, with the linked-record helper namespace difference accounting for the remaining visible routine discrepancy.
