@@ -94,33 +94,16 @@ A second read-only comparison hashed the sorted full public column definitions, 
 This is stronger evidence than matching column names alone. It still does not establish parity for constraints, indexes, policies, triggers, function bodies, grants/default privileges, extensions, Edge Functions, secrets, or runtime behavior; those remain separate audit dimensions.
 
 
-## Trigger-definition comparison — 2026-12-31
+## Latest trigger-definition comparison — 2026-12-31
 
-A read-only comparison of every non-internal trigger on `public` tables confirmed that all listed triggers are enabled in both environments. The two Test-only history-protection triggers are specifically:
+After Production migration `20261231083616`, both environments have 25 enabled public user triggers. The two history guards are now present in both:
 
-- `goals.keep_goal_history_intact` — BEFORE DELETE, invokes `public.keep_goal_history_intact()`, SECURITY DEFINER.
-- `loans.keep_loan_history_intact` — BEFORE DELETE, invokes `public.keep_loan_history_intact()`, SECURITY DEFINER.
+- `goals.keep_goal_history_intact` — BEFORE DELETE, SECURITY DEFINER, pinned `search_path = pg_catalog, public, auth`.
+- `loans.keep_loan_history_intact` — BEFORE DELETE, SECURITY DEFINER, pinned `search_path = pg_catalog, public, auth`.
 
-They are absent from Production. This corroborates the 25-vs-23 trigger count and the corresponding Test-only functions; it is not merely a naming/count artifact.
+The linked bill/goal/loan triggers exist in both environments. Their helper schema differs: Test calls `public.keep_linked_financial_record()`; Production calls `expensa_private.keep_linked_financial_record()`. Do not move the Production helper without reviewing its grants, body and dependencies.
 
-The `keep_linked_bill`, `keep_linked_goal`, and `keep_linked_loan` triggers exist in both environments and are enabled. Their only observed definition difference is the helper schema: Test calls `public.keep_linked_financial_record()`; Production calls `expensa_private.keep_linked_financial_record()`. Preserve this distinction in rollout review rather than treating these three triggers as missing in Production.
-
-No trigger, function, migration, or data was changed by this comparison.
-
-
-## Fresh Production reconciliation addendum — 2026-12-31
-
-A fresh read-only catalog pass after the additive investment migration confirms:
-
-- Production and Test each have 33 public tables, 354 public columns, 48 public foreign keys, 36 public policies, and 33 RLS-enabled public tables.
-- Public constraint counts are now 199 in both environments.
-- Public user-trigger counts remain 25 in Test and 23 in Production; the two missing Production triggers are still `goals.keep_goal_history_intact` and `loans.keep_loan_history_intact`.
-- Public index counts are 100 in Test and 118 in Production. Production reports 118 valid and ready indexes; count parity is not a correctness target, and definitions/usage must be compared before index changes.
-- The `expensa-media` bucket exists in both environments. Production currently has zero objects; Test has one object. Do not delete the Test object without confirming its owner/provenance.
-- Production migration history now has 55 records; Test has 66. These are environment-specific chains, not a linear replay list.
-- Production `user_mutual_fund_transactions`, `user_stock_transactions`, `goal_transactions`, and `loan_transactions` were empty at the read-only preflight point. This lowers data-backfill risk for additive guards/triggers but does not replace a restore drill or behavioral tests.
-
-The two history-protection triggers remain the next Production schema delta requiring a dedicated review of the current Production function/trigger dependencies, privilege changes, account-erasure cascade semantics, and a recovery plan. No trigger or RPC was changed in this pass.
+The earlier 25-vs-23 trigger snapshot is superseded by the verified Production migration and postflight above.
 
 
 ## Post-history-trigger catalog verification — 2026-12-31
