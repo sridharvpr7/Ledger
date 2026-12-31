@@ -151,7 +151,7 @@ def tests():
                       "20261228083744_delete_saving_challenge.sql",
                       "20261230175847_phase1_harden_legacy_goal_contribution_overload.sql",
                       "20261230175934_phase1_fix_goal_contribution_rpc_overload_resolution.sql",
-                      "20261231060000_phase1_protect_goal_contribution_history.sql"):
+                      "20261231051457_phase1_protect_goal_contribution_history.sql"):
         query((ROOT / "supabase/migrations" / migration).read_text(encoding="utf-8-sig"))
         print("APPLIED", migration, flush=True)
     query(f"insert into wallets values ('{A}','{USER}',100),('{B}','{USER}',20)")
