@@ -136,6 +136,21 @@ create table goal_transactions(
  new_balance numeric(14,2) not null default 0,
  occurred_at timestamptz not null default now(), created_at timestamptz not null default now()
 );
+create table user_mutual_fund_transactions(
+ id uuid primary key, user_id uuid not null, scheme_code text not null, scheme_name text not null,
+ tx_kind text not null check(tx_kind in ('purchase','sip','additional_purchase','redemption')),
+ units numeric(16,4) not null check(units > 0), nav numeric(14,4) not null check(nav >= 0),
+ fees numeric(14,2) not null default 0 check(fees <> 'NaN'::numeric),
+ total_amount numeric(14,2) not null check(total_amount <> 'NaN'::numeric), tx_date date not null
+);
+create table user_stock_transactions(
+ id uuid primary key, user_id uuid not null, symbol text not null, company_name text not null,
+ exchange text not null check(exchange in ('NSE','BSE')),
+ tx_kind text not null check(tx_kind in ('buy','sell')),
+ quantity numeric(16,4) not null check(quantity > 0), price numeric(14,2) not null check(price >= 0),
+ fees numeric(14,2) not null default 0 check(fees <> 'NaN'::numeric),
+ total_amount numeric(14,2) not null check(total_amount <> 'NaN'::numeric), tx_date date not null
+);
 alter table goal_transactions enable row level security;
 create policy "Users manage own goal_transactions" on goal_transactions for all
  using (auth.uid()=user_id) with check (auth.uid()=user_id);
@@ -182,9 +197,49 @@ def tests():
                       "20261231051457_phase1_protect_goal_contribution_history.sql",
                       "20261231051836_phase1_protect_goal_balances_and_delete_history.sql",
                       "20261231052511_phase1_authorize_saving_challenge_transaction_links.sql",
-                      "20261231052629_phase1_guard_challenge_transaction_id_reuse.sql"):
+                      "20261231052629_phase1_guard_challenge_transaction_id_reuse.sql",
+                      "20261231074057_phase1_guard_investment_transaction_amounts.sql"):
         query((ROOT / "supabase/migrations" / migration).read_text(encoding="utf-8-sig"))
         print("APPLIED", migration, flush=True)
+    query("""
+      DO $amount_checks$
+      BEGIN
+        BEGIN
+          INSERT INTO user_mutual_fund_transactions
+            VALUES ('60000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001',
+                    'TEST', 'Probe', 'purchase', 1, 1, -0.01, 1, '2026-12-31');
+          RAISE EXCEPTION 'negative mutual-fund fees unexpectedly accepted';
+        EXCEPTION WHEN check_violation THEN NULL; END;
+        BEGIN
+          INSERT INTO user_mutual_fund_transactions
+            VALUES ('60000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001',
+                    'TEST', 'Probe', 'purchase', 1, 1, 0, -0.01, '2026-12-31');
+          RAISE EXCEPTION 'negative mutual-fund total unexpectedly accepted';
+        EXCEPTION WHEN check_violation THEN NULL; END;
+        BEGIN
+          INSERT INTO user_stock_transactions
+            VALUES ('60000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001',
+                    'TEST', 'Probe', 'NSE', 'buy', 1, 1, -0.01, 1, '2026-12-31');
+          RAISE EXCEPTION 'negative stock fees unexpectedly accepted';
+        EXCEPTION WHEN check_violation THEN NULL; END;
+        BEGIN
+          INSERT INTO user_stock_transactions
+            VALUES ('60000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000001',
+                    'TEST', 'Probe', 'NSE', 'buy', 1, 1, 0, -0.01, '2026-12-31');
+          RAISE EXCEPTION 'negative stock total unexpectedly accepted';
+        EXCEPTION WHEN check_violation THEN NULL; END;
+      END;
+      $amount_checks$;
+      INSERT INTO user_mutual_fund_transactions
+        VALUES ('60000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000001',
+                'TEST', 'Probe', 'purchase', 1, 0, 0, 0, '2026-12-31');
+      INSERT INTO user_stock_transactions
+        VALUES ('60000000-0000-0000-0000-000000000006', '10000000-0000-0000-0000-000000000001',
+                'TEST', 'Probe', 'NSE', 'buy', 1, 0, 0, 0, '2026-12-31');
+    """)
+    check(query("select count(*) from user_mutual_fund_transactions")[0][0] == "1"
+          and query("select count(*) from user_stock_transactions")[0][0] == "1",
+          "negative investment fees/totals rejected; zero-value records accepted")
     first, second = tx(1), tx(2)
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         list(pool.map(query, [apply(first), apply(second)]))
