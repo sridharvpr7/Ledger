@@ -165,7 +165,8 @@ def tests():
                       "20261230175934_phase1_fix_goal_contribution_rpc_overload_resolution.sql",
                       "20261231051457_phase1_protect_goal_contribution_history.sql",
                       "20261231051836_phase1_protect_goal_balances_and_delete_history.sql",
-                      "20261231052511_phase1_authorize_saving_challenge_transaction_links.sql"):
+                      "20261231052511_phase1_authorize_saving_challenge_transaction_links.sql",
+                      "20261231052629_phase1_guard_challenge_transaction_id_reuse.sql"):
         query((ROOT / "supabase/migrations" / migration).read_text(encoding="utf-8-sig"))
         print("APPLIED", migration, flush=True)
     query(f"insert into wallets values ('{A}','{USER}',100),('{B}','{USER}',20)")
@@ -340,6 +341,21 @@ def challenge_tests():
              boxes=[dict(id=box, cents=1000)], contributions=[], milestones=[], version=1)
     query(action(dict(kind="create", challenge=c)))
     query(action(dict(kind="create", challenge=c)))
+    collision_op = "80000000-0000-0000-0000-000000000006"
+    collision = dict(id=collision_op, user_id=USER, type="transfer", amount=10,
+                     wallet_id=A, to_wallet_id=wallet, occurred_at="2026-01-02T00:00:00Z",
+                     description="Challenge: Challenge")
+    query(apply(collision))
+    try:
+        query(action(dict(kind="save", id=cid, boxId=box, walletId=A, cents=1000,
+                          operationId=collision_op, at="2026-01-02T00:00:00Z")))
+        raise AssertionError("challenge reused an unrelated transaction ID")
+    except RuntimeError as exc:
+        if "Transaction ID already belongs to another financial record" not in str(exc):
+            raise
+    check(query(f"select financial_record_id is null and financial_record_kind is null from transactions where id='{collision_op}'")[0][0] == "t",
+          "challenge cannot claim an existing unrelated transaction")
+    query(f"select apply_ledger_transaction(jsonb_build_object('id','{collision_op}','user_id','{USER}'),true,null)")
     save = dict(kind="save", id=cid, boxId=box, walletId=A, cents=1000, operationId=op, at="2026-01-02T00:00:00Z")
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         list(pool.map(query, [action(save), action(save)]))
