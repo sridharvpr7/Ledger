@@ -20,25 +20,30 @@ MARKET_DATA_PORT=3001
 NODE_ENV=production
 ```
 
-## Database Migrations & AMFI Scheduled Sync
-Apply the migrations in order against the linked Supabase project (`mjtibponumrybuddbtph`):
-1. `supabase/migrations/0005_investment_tracking.sql`
-2. `supabase/migrations/0006_amfi_nav_cron.sql`
+## Database migrations and Production safety
 
-### Safe Application Instructions
-```bash
-npx supabase link --project-ref mjtibponumrybuddbtph
-npx supabase db push
-```
-*(Or paste the SQL from `0005_investment_tracking.sql` and `0006_amfi_nav_cron.sql` into the Supabase Dashboard SQL Editor — both use `create table if not exists` and preserve all existing tables and RLS policies.)*
+**Do not run `supabase db push`, replay the Test migration chain, or paste the legacy migration SQL into Production based on this document.**
 
-### Deploy AMFI Edge Functions & Enable Daily Cron
-```bash
-npx supabase functions deploy amfi-nav
-npx supabase functions deploy amfi-nav-sync
-npx supabase secrets set CRON_SECRET=your-random-cron-secret
-```
-Then enable `pg_cron` and `pg_net` in the Supabase Dashboard and run the `cron.schedule(...)` block from `0006_amfi_nav_cron.sql` (`0 18 * * 1-5` UTC / 23:30 IST weekdays). Sync status is recorded in `public.amfi_sync_status` (`last_success_at`, `latest_nav_date`, `schemes_processed`, `last_error`), and `amfi-nav-sync` never overwrites newer NAV dates with older data.
+Expensa-Test and Production have environment-specific migration histories. As of 2026-12-31, Test records 66 migrations and Production records 54. Production's schema has been reconciled to 33 public tables and 354 columns, but remaining trigger/constraint and routine differences require object-by-object review. A matching table/column count is not a Production rollout plan.
+
+Before any Production DDL:
+1. Create a secure Production backup and verify a restore into a separate isolated disposable target.
+2. Compare exact migration SQL with current Production objects, grants, data and dependencies.
+3. Run data preflight and define an abort/rollback or forward-repair plan.
+4. Apply only the specifically reviewed Production migration sequence, then verify catalog and runtime behavior.
+
+Never use Production for a restore test. Do not place database URLs, passwords, service-role keys, or signing secrets in this repository or in chat.
+
+## AMFI NAV synchronization
+
+The Production `amfi-nav-sync` Edge Function currently has gateway JWT verification disabled and performs its own fail-closed authentication: it requires the exact `Authorization: Bearer <CRON_SECRET>` header. It returns an error if `CRON_SECRET` is missing and does **not** accept the Supabase service-role key as a substitute. Do not use the old placeholder `YOUR_SERVICE_ROLE_OR_CRON_KEY` in the historical `0006_amfi_nav_cron.sql` template.
+
+Production's live database currently has no `pg_cron` or `pg_net` extension, no `cron.job` table, and no AMFI sync status row. The actual scheduler/caller and successful invocation are therefore **not verified**. The following is documentation of the desired cadence, not evidence that a job exists:
+- Weekdays at 18:00 UTC (23:30 IST).
+- Caller must send the dedicated `CRON_SECRET` bearer token.
+- Verify a successful `amfi_sync_status` row after the scheduler is configured.
+
+Use an approved external scheduler or explicitly provision and review the in-database scheduler. Do not enable extensions, store secrets in cron SQL, or create a scheduled job until the caller, secret storage, retry policy, timezone, and operational owner are confirmed. Never print or commit secret values.
 
 ## TrueData Authorization & Licensing Notes
 - TrueData Workspace access does **not** automatically grant programmatic API or multi-user redistribution rights.
