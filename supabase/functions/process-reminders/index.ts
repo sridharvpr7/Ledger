@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
   // Gateway JWT verification authenticates the token, but does not restrict
   // this globally scoped processor to trusted scheduler callers. Require the
   // signed JWT's service_role claim before constructing the admin client.
-  const bearer = req.headers.get('Authorization')?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const bearer = req.headers.get('Authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!bearer) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
