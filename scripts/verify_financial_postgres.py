@@ -94,6 +94,8 @@ def balance(wallet):
     return float(query(f"select balance from wallets where id='{wallet}'")[0][0])
 
 FIXTURE = """
+create schema auth;
+create table auth.users(id uuid primary key);
 create table wallets(id uuid primary key, user_id uuid not null, balance numeric(14,2) not null,
  name text default '', type text default 'cash', currency text default 'INR',
  color text default '', icon text default '', sort_order integer default 0);
@@ -125,8 +127,10 @@ create table goals(id uuid primary key, user_id uuid not null, name text not nul
 def tests():
     query("create role anon; create role authenticated;")
     query(FIXTURE)
+    query(f"insert into auth.users(id) values ('{USER}')")
     for migration in ("20261228083416_atomic_ledger_transactions.sql",
                       "20261231004500_phase1_protect_loan_history_mutations.sql",
+                      "20261231005500_phase1_lock_loan_balance_and_history_deletion.sql",
                       "20261228083440_atomic_financial_payments.sql",
                       "20261228083455_financial_record_edits.sql",
                       "20261228083500_atomic_goal_contributions.sql",
@@ -138,8 +142,24 @@ def tests():
       has_table_privilege('authenticated','public.loan_transactions','SELECT'),
       has_table_privilege('authenticated','public.loan_transactions','INSERT'),
       has_table_privilege('authenticated','public.loan_transactions','UPDATE'),
-      has_table_privilege('authenticated','public.loan_transactions','DELETE')""")[0]
-    check(acl == ["t", "f", "f", "f"], "authenticated users can read but cannot mutate loan history directly")
+      has_table_privilege('authenticated','public.loan_transactions','DELETE'),
+      has_table_privilege('authenticated','public.loans','UPDATE')""")[0]
+    check(acl == ["t", "f", "f", "f", "f"],
+          "authenticated users can read loan history but cannot mutate history or parent balances directly")
+    history_loan = "40000000-0000-0000-0000-000000000099"
+    history_row = "50000000-0000-0000-0000-000000000099"
+    query(f"insert into loans values ('{history_loan}','{USER}','History guard','Person','owed_by_me',20,20,null,'{A}')")
+    query(f"insert into loan_transactions(id,user_id,loan_id,tx_type,amount,remaining_balance) values ('{history_row}','{USER}','{history_loan}','interest',2,22)")
+    try:
+        query(f"delete from loans where id='{history_loan}'")
+        raise AssertionError("loan with history unexpectedly deleted")
+    except RuntimeError:
+        pass
+    check(query(f"select count(*) from loans where id='{history_loan}'")[0][0] == "1" and
+          query(f"select count(*) from loan_transactions where id='{history_row}'")[0][0] == "1",
+          "loan deletion cannot cascade away repayment or adjustment history")
+    query(f"delete from loan_transactions where id='{history_row}'")
+    query(f"delete from loans where id='{history_loan}'")
     query(f"insert into wallets values ('{A}','{USER}',100),('{B}','{USER}',20)")
     first, second = tx(1), tx(2)
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
