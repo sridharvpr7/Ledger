@@ -96,9 +96,8 @@ def balance(wallet):
 FIXTURE = """
 create schema auth;
 create table auth.users(id uuid primary key);
-create function auth.uid() returns uuid language sql stable as $
-  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-$;
+create function auth.uid() returns uuid language sql stable
+  as 'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
 create table wallets(id uuid primary key, user_id uuid not null, balance numeric(14,2) not null,
  name text default '', type text default 'cash', currency text default 'INR',
  color text default '', icon text default '', sort_order integer default 0);
