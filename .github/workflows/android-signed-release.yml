@@ -93,13 +93,15 @@ jobs:
               f"{indent}}}\n\n"
           )
           text = text[:marker.start()] + signing + text[marker.start():]
-          release = re.search(r"(?m)^(\s*)release\s*\{", text[marker.end():])
+          build_types = re.search(r"(?m)^(\\s*)buildTypes\\s*\\{", text)
+          if not build_types:
+              raise SystemExit("Could not locate buildTypes block after signing insertion.")
+          release = re.search(r"(?m)^(\\s*)release\\s*\\{", text[build_types.end():])
           if not release:
               raise SystemExit("Could not locate release build type.")
-          absolute_start = marker.end() + release.start()
-          absolute_end = marker.end() + release.end()
+          absolute_end = build_types.end() + release.end()
           release_indent = release.group(1)
-          insertion = f"\n{release_indent}    signingConfig signingConfigs.release"
+          insertion = f"\\n{release_indent}    signingConfig signingConfigs.release"
           text = text[:absolute_end] + insertion + text[absolute_end:]
           path.write_text(text, encoding="utf-8")
           PY
