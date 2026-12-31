@@ -14,7 +14,7 @@ export function HighchartsMarketChart({ symbol, title, exchange }: MarketIndex) 
   const chartSymbol = isNifty ? NIFTY_EMBED_SYMBOL : symbol;
   const params = new URLSearchParams({
     symbol: chartSymbol,
-    interval: '5',
+    interval: isNifty ? '5' : 'D',
     timezone: 'Asia/Kolkata',
     theme: 'dark',
     style: '1',
@@ -46,7 +46,7 @@ export function HighchartsMarketChart({ symbol, title, exchange }: MarketIndex) 
         </div>
         <span className="text-[10px] rounded-md px-2 py-1"
           style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-          {isNifty ? '5-minute · 15m delayed' : '5-minute chart'}
+          {isNifty ? '5-minute · 15m delayed' : 'Daily chart'}
         </span>
       </div>
       <iframe
