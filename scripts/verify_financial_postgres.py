@@ -112,6 +112,12 @@ create table bills(id uuid primary key, user_id uuid not null, name text not nul
 create table loans(id uuid primary key, user_id uuid not null, name text not null,
  counterparty text not null, direction text not null, total_amount numeric(14,2) not null,
  remaining_amount numeric(14,2) not null, due_date date, wallet_id uuid);
+create table loan_transactions(
+ id uuid primary key, user_id uuid not null, loan_id uuid not null, wallet_id uuid,
+ tx_type text not null, amount numeric(14,2) not null, principal_amount numeric(14,2) not null,
+ interest_amount numeric(14,2) not null, remaining_balance numeric(14,2) not null,
+ description text, occurred_at timestamptz not null
+);
 create table goals(id uuid primary key, user_id uuid not null, name text not null,
  icon text not null, color text not null, target_amount numeric(14,2) not null,
  current_amount numeric(14,2) not null, target_date date, description text, image_url text);
@@ -210,8 +216,15 @@ def tests():
     query(f"insert into bills values ('{BILL}','{USER}','Bill',8,'2026-01-01','upcoming',1,null,'{A}',null)")
     query(f"insert into loans values ('{LOAN}','{USER}','Loan','Person','owed_by_me',50,50,null,'{A}')")
     bill_tx, loan_tx = tx(5, 8), tx(6, 10)
-    for kind, record, payment in (("bill", BILL, bill_tx), ("loan", LOAN, loan_tx)):
-        statement = f"select apply_financial_payment('{kind}','{record}',{literal(payment)});"
+    loan_history = dict(id=loan_tx["id"], user_id=USER, loan_id=LOAN, amount=10,
+                        tx_type="repayment", principal_amount=10, interest_amount=0,
+                        remaining_balance=40, wallet_id=A, description="Test repayment",
+                        occurred_at=loan_tx["occurred_at"])
+    for kind, record, payment, history in (("bill", BILL, bill_tx, None),
+                                           ("loan", LOAN, loan_tx, loan_history)):
+        statement = (f"select set_config('request.jwt.claim.sub','{USER}',false); "
+                     f"select apply_financial_payment('{kind}','{record}',{literal(payment)},"
+                     f"{literal(history) if history is not None else 'null'});")
         query(statement)
         query(statement)
     check(balance(A) == 67, "bill and loan retries debit once")
@@ -219,13 +232,13 @@ def tests():
     check(float(query(f"select remaining_amount from loans where id='{LOAN}'")[0][0]) == 40, "loan remaining updated once")
     old_loan = json.loads(query(f"select to_jsonb(l) from loans l where id='{LOAN}'")[0][0])
     new_loan = dict(old_loan, total_amount=60, remaining_amount=50)
-    edit = f"select edit_financial_record('loan',{literal(new_loan)},{literal(old_loan)});"
+    edit = f"select set_config('request.jwt.claim.sub','{USER}',false); select edit_financial_record('loan',{literal(new_loan)},{literal(old_loan)});"
     query(edit)
     query(edit)
     check(float(query(f"select remaining_amount from loans where id='{LOAN}'")[0][0]) == 50,
           "loan edit preserves repaid principal and retry is a no-op")
     try:
-        query(f"select delete_financial_record('loan',{literal(new_loan)});")
+        query(f"select set_config('request.jwt.claim.sub','{USER}',false); select delete_financial_record('loan',{literal(new_loan)});")
         raise AssertionError("paid loan deletion unexpectedly succeeded")
     except RuntimeError:
         pass
