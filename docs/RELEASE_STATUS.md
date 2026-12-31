@@ -282,3 +282,12 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - Production loans now retain SELECT/INSERT/DELETE; loan_transactions retains SELECT/INSERT. Direct loan_transactions INSERT is temporarily retained because current main still uses it for interest/adjustment entries. PR #67 changes the client to the atomic RPC; revoke INSERT only after the client update is merged/deployed and verified.
 - Rollback-only authenticated-role SQL probes verified goal contribution atomicity/idempotency, negative wallet confirmation and credit-card exception, challenge create/save/undo/idempotent retries, loan edit owner/concurrency/balance checks, and direct goal-history/balance write denials. All probe rows were rolled back.
 - Production migration history now has 61 records; Test has 66. Public function counts are 28 vs 29, with the linked-record helper namespace difference accounting for the remaining visible routine discrepancy.
+
+
+### Latest Production advisor snapshot — 2026-12-31
+
+- Security advisor: 3 INFO findings for RLS-enabled private/service-managed tables with no direct client policies (`expensa_private.challenge_deletion_authorizations`, `expensa_private.financial_payment_authorizations`, and `public.telegram_processed_updates`). These are intentional deny-by-default/service-managed tables; confirm no direct client grants.
+- Security advisor: 7 WARN findings for authenticated-callable SECURITY DEFINER RPCs (`apply_financial_payment`, `apply_goal_contribution`, `apply_loan_adjustment`, `apply_saving_challenge`, `delete_empty_goal`, `delete_saving_challenge`, `edit_financial_record`). These are intentional application RPCs; each has owner/authorization checks and pinned search_path, but each still requires continued function-body and grant review. They are not blanket-cleared solely because the advisor warning is expected.
+- Security advisor: leaked-password protection remains disabled on the current Supabase plan; owner previously deferred the paid-plan feature. It remains a documented accepted risk/pending plan upgrade, not a completed security control.
+- Performance advisor: 35 unused-index INFO findings. Do not drop indexes solely from current usage counters; the workload is still small and indexes include FK/owner-query coverage.
+- Health advisor: no findings at this snapshot.
