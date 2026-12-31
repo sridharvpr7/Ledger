@@ -31,6 +31,8 @@ Paste that value directly into the GitHub secret named `ANDROID_KEYSTORE_BASE64`
 
 Run **Actions → Android Signed Release APK → Run workflow** on the approved source branch/commit after all four secrets are configured. A `v*` tag also triggers a signed build, but this workflow does not publish a GitHub Release or deploy the Web app.
 
+The workflow uses the exact matching Capacitor `7.6.11` versions for `@capacitor/core`, `@capacitor/android`, and `@capacitor/cli` (rather than floating major-only ranges).
+
 The workflow:
 1. Builds the production web bundle and generates/syncs the Capacitor Android project.
 2. Configures Gradle signing from runner environment variables.
