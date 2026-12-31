@@ -163,6 +163,9 @@ def tests():
       returns void language plpgsql as $stub$ begin return; end; $stub$;
     """)
     query(f"insert into auth.users(id) values ('{USER}')")
+    query(f"insert into wallets values ('{A}','{USER}',100),('{B}','{USER}',20)")
+    query(f"insert into bills values ('{BILL}','{USER}','Bill',8,'2026-01-01','upcoming',1,null,'{A}',null)")
+    query(f"insert into loans values ('{LOAN}','{USER}','Loan','Person','owed_by_me',50,50,null,'{A}')")
     for migration in ("20261228083416_atomic_ledger_transactions.sql",
                       "20261228083440_atomic_financial_payments.sql",
                       "20261228083455_financial_record_edits.sql",
@@ -182,7 +185,6 @@ def tests():
                       "20261231052629_phase1_guard_challenge_transaction_id_reuse.sql"):
         query((ROOT / "supabase/migrations" / migration).read_text(encoding="utf-8-sig"))
         print("APPLIED", migration, flush=True)
-    query(f"insert into wallets values ('{A}','{USER}',100),('{B}','{USER}',20)")
     first, second = tx(1), tx(2)
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         list(pool.map(query, [apply(first), apply(second)]))
@@ -213,8 +215,6 @@ def tests():
     query(apply(edited, True, edited))
     query(apply(edited, True, edited))
     check(balance(A) == 85, "delete and delete retry restore balance once")
-    query(f"insert into bills values ('{BILL}','{USER}','Bill',8,'2026-01-01','upcoming',1,null,'{A}',null)")
-    query(f"insert into loans values ('{LOAN}','{USER}','Loan','Person','owed_by_me',50,50,null,'{A}')")
     bill_tx, loan_tx = tx(5, 8), tx(6, 10)
     loan_history = dict(id=loan_tx["id"], user_id=USER, loan_id=LOAN, amount=10,
                         tx_type="repayment", principal_amount=10, interest_amount=0,
