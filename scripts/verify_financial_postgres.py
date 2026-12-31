@@ -280,7 +280,7 @@ def tests():
     """)
     check(query(f"select count(*) from goal_transactions where id='{op}'")[0][0] == "1",
           "authenticated direct INSERT, UPDATE and DELETE are rejected")
-    query(f"SET ROLE authenticated; UPDATE public.goals SET name='Renamed goal' WHERE id='{goal}'; RESET ROLE;")
+    query(f"SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','{USER}',false); UPDATE public.goals SET name='Renamed goal' WHERE id='{goal}'; RESET ROLE;")
     check(query(f"select name from goals where id='{goal}'")[0][0] == "Renamed goal",
           "safe goal metadata edits remain available")
     query(f"insert into goals(id,user_id,name,icon,color,target_amount,current_amount) values ('60000000-0000-0000-0000-000000000002','{USER}','Goal 2','target','green',100,0),('60000000-0000-0000-0000-000000000003','{USER}','Goal 3','target','green',100,0)")
