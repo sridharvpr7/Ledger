@@ -13,7 +13,7 @@ describe('market chart iframe', () => {
     expect(url.origin).toBe('https://www.tradingview.com');
     expect(url.pathname).toBe('/widgetembed/');
     expect(url.searchParams.get('symbol')).toBe('NASDAQ:INDY');
-    expect(url.searchParams.get('interval')).toBe('D');
+    expect(url.searchParams.get('interval')).toBe('5');
     expect(url.searchParams.get('timezone')).toBe('Asia/Kolkata');
     expect(url.searchParams.get('theme')).toBe('dark');
     expect(frame).toHaveAttribute('loading', 'lazy');
@@ -27,7 +27,7 @@ describe('market chart iframe', () => {
     );
   });
 
-  it('keeps the existing TradingView 5-minute chart for BSE SENSEX', () => {
+  it('uses the supported daily TradingView chart for BSE SENSEX', () => {
     render(<HighchartsMarketChart symbol="BSE:SENSEX" title="SENSEX" exchange="BSE" />);
 
     const frame = screen.getByTitle('SENSEX BSE TradingView market chart') as HTMLIFrameElement;
@@ -35,12 +35,13 @@ describe('market chart iframe', () => {
     expect(url.origin).toBe('https://www.tradingview.com');
     expect(url.pathname).toBe('/widgetembed/');
     expect(url.searchParams.get('symbol')).toBe('BSE:SENSEX');
-    expect(url.searchParams.get('interval')).toBe('5');
+    expect(url.searchParams.get('interval')).toBe('D');
     expect(url.searchParams.get('timezone')).toBe('Asia/Kolkata');
     expect(url.searchParams.get('theme')).toBe('dark');
     expect(frame).toHaveAttribute('loading', 'lazy');
     expect(frame).toHaveAttribute('allowfullscreen');
     expect(screen.getByText('BSE · TradingView')).toBeInTheDocument();
+    expect(screen.getByText('Daily chart')).toBeInTheDocument();
     expect(screen.getByText(/Market quotes may be delayed/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open full chart' })).toHaveAttribute(
       'href',
