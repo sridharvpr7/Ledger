@@ -1,4 +1,5 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { getBudgetAlertThreshold } from '../../../src/lib/telegramBudgetAlertPolicy.ts';
 
 export function formatCurrency(amount: number, currency = 'INR'): string {
   const locale = currency === 'INR' ? 'en-IN' : 'en-US';
@@ -202,7 +203,6 @@ export async function evaluateBudgetAlertsForUser(
     spentByCat.set(cid, (spentByCat.get(cid) ?? 0) + Number(t.amount));
   }
 
-  const thresholds = [50, 75, 90, 100, 101] as const;
   const alerts: BudgetAlertClaim[] = [];
 
   for (const budget of budgets) {
@@ -211,9 +211,7 @@ export async function evaluateBudgetAlertsForUser(
     const spent = spentByCat.get(budget.category_id as string) ?? 0;
     const pct = Math.round((spent / limit) * 100);
     const catName = catMap.get(budget.category_id as string) ?? 'Budget';
-    const crossed = [...thresholds]
-      .reverse()
-      .find((threshold) => (threshold === 101 ? pct > 100 : pct >= threshold));
+    const crossed = getBudgetAlertThreshold(spent, limit);
     if (!crossed) continue;
 
     const { data: claims, error: claimError } = await supabase.rpc('claim_telegram_budget_alert', {
