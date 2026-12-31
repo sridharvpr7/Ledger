@@ -55,7 +55,7 @@ The same four constraint names are now present in Test and Production. PR #71 re
 A fresh routine-definition comparison after the history-trigger rollout shows:
 
 - Production and Test both now have the goal/loan history trigger functions.
-- Test has `apply_loan_adjustment(uuid, uuid, text, numeric, text)`; Production does not. The atomic loan-adjustment RPC from PR #67 remains a Production feature gap.
+- Test has `apply_loan_adjustment(uuid, uuid, text, numeric, text)`. A Production-specific counterpart was added in migration `20261231084250`; it is SECURITY DEFINER with pinned `search_path`, EXECUTE granted to authenticated only, and a rollback-only runtime probe verified interest addition, retry idempotency, negative principal adjustment, conflicting operation-ID rejection, and below-zero balance rejection.
 - Test has `apply_saving_challenge_impl(uuid, jsonb)` plus an owner-checked SECURITY DEFINER `apply_saving_challenge(uuid, jsonb)` wrapper. Production still has its earlier SECURITY INVOKER `apply_saving_challenge(uuid, jsonb)` implementation and has not been migrated to the private-implementation/wrapper split.
 - The linked-record helper exists in Production under `expensa_private` and in Test under `public`; this is a namespace difference, not an absent behavior.
 - Production's `apply_goal_contribution`, `delete_empty_goal`, and `edit_financial_record` remain SECURITY INVOKER, while the corresponding Test primary entry points use SECURITY DEFINER with explicit owner checks. Review the exact function bodies, table grants and client call paths before attempting to align them.
@@ -123,3 +123,16 @@ This verifies the two parent-delete guards at the PostgreSQL runtime boundary. I
 ### Rollback-only Production investment constraint behavior probe — 2026-12-31
 
 A synthetic transaction attempted negative fees and negative total amounts independently for both mutual-fund and stock transaction tables. Each insert was rejected by its exact named non-negative CHECK constraint. The outer transaction was rolled back, and a follow-up query confirmed zero probe rows remain. This validates the four new constraints at the PostgreSQL runtime boundary without changing application data.
+
+
+## Production atomic loan adjustment rollout — 2026-12-31
+
+- Migration name: `prod_phase1_persist_loan_adjustments`
+- Recorded Production version: `20261231084250`
+- Repository migration: `supabase/migrations/20261231084250_prod_phase1_persist_loan_adjustments.sql`
+- Preflight: `loan_transactions` had zero rows.
+- The principal amount constraint now permits a negative principal component only when `tx_type = 'adjustment'`; it is validated.
+- `apply_loan_adjustment(uuid,uuid,text,numeric,text)` is SECURITY DEFINER with `search_path = pg_catalog, public, auth`; EXECUTE is granted to authenticated only (not anon, PUBLIC or service_role).
+- Rollback-only SQL probe verified interest addition, idempotent retry, negative principal adjustment, conflicting operation-ID reuse rejection, and below-zero balance rejection. The transaction was rolled back and zero probe rows remained.
+
+This adds the Production RPC but does not revoke direct INSERT on `loan_transactions` or direct UPDATE/DELETE on `loans`. Current main still writes loan adjustment rows directly; PR #67 updates the client to call the RPC. Revoke those direct privileges only after the matching client change is merged/deployed and runtime E2E passes.
