@@ -111,3 +111,10 @@ The earlier 25-vs-23 trigger snapshot is superseded by the verified Production m
 A fresh read-only catalog check after Production migrations `20261231083422` and `20261231083616` confirms Test and Production now both have 33 public tables, 354 columns, 48 foreign keys, 36 policies, 33 RLS-enabled tables, 25 public user triggers, and 199 public constraints. Production has 118 valid/ready public indexes versus 100 in Test; index names/definitions and workload suitability remain a separate review.
 
 Production migration history now contains 56 records; Test contains 66. The histories remain environment-specific. The two additive Production migrations changed schema objects only and did not change application data.
+
+
+### Rollback-only Production behavior probe — 2026-12-31
+
+A synthetic PostgreSQL transaction inserted one disposable goal plus contribution-history row and one disposable loan plus repayment-history row under an existing Auth identity. Direct parent DELETE attempts were each rejected with the expected history-guard exception. The enclosing transaction was rolled back. A follow-up query confirmed zero probe goal, loan, or history rows remain.
+
+This verifies the two parent-delete guards at the PostgreSQL runtime boundary. It does not test the Auth-user deletion cascade branch, authenticated REST authorization, or the still-open direct history-table write privileges.
