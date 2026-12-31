@@ -94,6 +94,6 @@ The latest read-only advisor scan reported:
 ### CI and open pull requests
 
 - PR #43 latest head `f46a0d0259d5e5dad8bbe1398c61fb35686f22fb` has successful Web CI run #317. The PR is still 66 commits ahead and 18 behind current `main`; its documentation includes older inventory counts. Do not merge the branch wholesale without reconciling its code and docs against current `main`.
-- PR #73 fixes the BSE SENSEX chart interval. Its first Web CI run failed because the regression test had the NIFTY and SENSEX interval expectations reversed. The test was corrected on head `30d7fb0f60d909e6f3f3029f06016ff7099f7fdf`; replacement Web CI #431 and Android run #75 were queued/running at this refresh. Do not mark PR #73 validated until both finish successfully.
+- PR #73 fixes the BSE SENSEX chart interval. Its first Web CI run failed because the regression test had the NIFTY and SENSEX interval expectations reversed. The test was corrected on head `30d7fb0f60d909e6f3f3029f06016ff7099f7fdf`. Replacement Web CI #431 passed all checks, including Vitest, both production build targets, npm audit, and Gitleaks. Android run #75 has completed the web build and Android project setup and is still building the APK; PR #73 is not fully CI-verified until that job finishes successfully.
 
 No database, Auth, Storage, Edge Function, Production, or deployment writes were performed for this refresh.
