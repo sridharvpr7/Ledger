@@ -18,7 +18,6 @@ The comparison uses PostgreSQL catalogs and `information_schema`; it does not pr
 | Public user triggers | 25 | 23 | Two Test-only history guards |
 | Public constraints | 199 | 199 | Investment amount guards now present in both environments |
 | Public indexes | 100 | 118 | Counts differ; Production indexes are all valid/ready; definitions need separate comparison |
-| Public constraints | 199 | 195 | Four Test-only investment constraints |
 | Visible public routines | 29 | 24 | Namespace/privilege differences; see below |
 
 The matching public column-set hash supersedes the earlier 2026-12-29 observation that Production lacked 46 current-app columns. That older finding is stale as of this catalog snapshot. Matching column names/counts do not prove type, default, generated expression, privilege, trigger, or behavior parity.
