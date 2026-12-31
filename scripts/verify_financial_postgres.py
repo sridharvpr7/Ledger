@@ -149,7 +149,8 @@ def tests():
                       "20261228083500_atomic_goal_contributions.sql",
                       "20261228083519_money_saving_challenges.sql",
                       "20261228083744_delete_saving_challenge.sql",
-                      "20261230175847_phase1_harden_legacy_goal_contribution_overload.sql",
+                      # The overload-resolution migration recreates all three signatures,
+                      # so the earlier wrapper-only migration is intentionally superseded here.
                       "20261230175934_phase1_fix_goal_contribution_rpc_overload_resolution.sql",
                       "20261231051457_phase1_protect_goal_contribution_history.sql"):
         query((ROOT / "supabase/migrations" / migration).read_text(encoding="utf-8-sig"))
