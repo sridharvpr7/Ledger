@@ -94,6 +94,10 @@ def balance(wallet):
     return float(query(f"select balance from wallets where id='{wallet}'")[0][0])
 
 FIXTURE = """
+create schema auth;
+create table auth.users(id uuid primary key);
+create function auth.uid() returns uuid language sql stable
+  as 'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
 create table wallets(id uuid primary key, user_id uuid not null, balance numeric(14,2) not null,
  name text default '', type text default 'cash', currency text default 'INR',
  color text default '', icon text default '', sort_order integer default 0);
@@ -112,21 +116,55 @@ create table bills(id uuid primary key, user_id uuid not null, name text not nul
 create table loans(id uuid primary key, user_id uuid not null, name text not null,
  counterparty text not null, direction text not null, total_amount numeric(14,2) not null,
  remaining_amount numeric(14,2) not null, due_date date, wallet_id uuid);
+create table loan_transactions(
+ id uuid primary key, user_id uuid not null, loan_id uuid not null, wallet_id uuid,
+ tx_type text not null, amount numeric(14,2) not null, principal_amount numeric(14,2) not null default 0,
+ interest_amount numeric(14,2) not null default 0, remaining_balance numeric(14,2) not null,
+ description text, occurred_at timestamptz not null default now());
 create table goals(id uuid primary key, user_id uuid not null, name text not null,
  icon text not null, color text not null, target_amount numeric(14,2) not null,
  current_amount numeric(14,2) not null, target_date date);
 """
 
 def tests():
+    query("create role anon; create role authenticated; create role service_role;")
     query(FIXTURE)
+    query(f"insert into auth.users(id) values ('{USER}')")
     for migration in ("20261228083416_atomic_ledger_transactions.sql",
                       "20261228083440_atomic_financial_payments.sql",
                       "20261228083455_financial_record_edits.sql",
                       "20261228083500_atomic_goal_contributions.sql",
                       "20261228083519_money_saving_challenges.sql",
-                      "20261228083744_delete_saving_challenge.sql"):
+                      "20261228083744_delete_saving_challenge.sql",
+                      "20261231004500_phase1_protect_loan_history_mutations.sql",
+                      "20261231005500_phase1_lock_loan_balance_and_history_deletion.sql",
+                      "20261231005600_phase1_secure_financial_record_edits.sql"):
         query((ROOT / "supabase/migrations" / migration).read_text(encoding="utf-8-sig"))
         print("APPLIED", migration, flush=True)
+    acl = query("""select
+      has_table_privilege('authenticated','public.loan_transactions','SELECT'),
+      has_table_privilege('authenticated','public.loan_transactions','INSERT'),
+      has_table_privilege('authenticated','public.loan_transactions','UPDATE'),
+      has_table_privilege('authenticated','public.loan_transactions','DELETE'),
+      has_table_privilege('authenticated','public.loans','UPDATE'),
+      has_function_privilege('authenticated','public.edit_financial_record(text,jsonb,jsonb)','EXECUTE'),
+      (select prosecdef from pg_proc where oid='public.edit_financial_record(text,jsonb,jsonb)'::regprocedure)""")[0]
+    check(acl == ["t", "f", "f", "f", "f", "t", "t"],
+          "authenticated users cannot mutate loan history or balances directly; secure edit RPC remains executable")
+    history_loan = "40000000-0000-0000-0000-000000000099"
+    history_row = "50000000-0000-0000-0000-000000000099"
+    query(f"insert into loans values ('{history_loan}','{USER}','History guard','Person','owed_by_me',20,20,null,'{A}')")
+    query(f"insert into loan_transactions(id,user_id,loan_id,tx_type,amount,remaining_balance) values ('{history_row}','{USER}','{history_loan}','interest',2,22)")
+    try:
+        query(f"delete from loans where id='{history_loan}'")
+        raise AssertionError("loan with history unexpectedly deleted")
+    except RuntimeError:
+        pass
+    check(query(f"select count(*) from loans where id='{history_loan}'")[0][0] == "1" and
+          query(f"select count(*) from loan_transactions where id='{history_row}'")[0][0] == "1",
+          "loan deletion cannot cascade away repayment or adjustment history")
+    query(f"delete from loan_transactions where id='{history_row}'")
+    query(f"delete from loans where id='{history_loan}'")
     query(f"insert into wallets values ('{A}','{USER}',100),('{B}','{USER}',20)")
     first, second = tx(1), tx(2)
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
@@ -170,7 +208,7 @@ def tests():
     check(float(query(f"select remaining_amount from loans where id='{LOAN}'")[0][0]) == 40, "loan remaining updated once")
     old_loan = json.loads(query(f"select to_jsonb(l) from loans l where id='{LOAN}'")[0][0])
     new_loan = dict(old_loan, total_amount=60, remaining_amount=50)
-    edit = f"select edit_financial_record('loan',{literal(new_loan)},{literal(old_loan)});"
+    edit = f"select set_config('request.jwt.claim.sub','{USER}',false); select edit_financial_record('loan',{literal(new_loan)},{literal(old_loan)});"
     query(edit)
     query(edit)
     check(float(query(f"select remaining_amount from loans where id='{LOAN}'")[0][0]) == 50,
