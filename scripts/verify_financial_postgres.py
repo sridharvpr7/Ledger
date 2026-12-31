@@ -208,7 +208,7 @@ def tests():
     check(float(query(f"select remaining_amount from loans where id='{LOAN}'")[0][0]) == 40, "loan remaining updated once")
     old_loan = json.loads(query(f"select to_jsonb(l) from loans l where id='{LOAN}'")[0][0])
     new_loan = dict(old_loan, total_amount=60, remaining_amount=50)
-    edit = f"select edit_financial_record('loan',{literal(new_loan)},{literal(old_loan)});"
+    edit = f"select set_config('request.jwt.claim.sub','{USER}',false); select edit_financial_record('loan',{literal(new_loan)},{literal(old_loan)});"
     query(edit)
     query(edit)
     check(float(query(f"select remaining_amount from loans where id='{LOAN}'")[0][0]) == 50,
