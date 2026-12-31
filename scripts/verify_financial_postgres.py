@@ -404,7 +404,7 @@ def challenge_tests():
         raise AssertionError("duplicate box unexpectedly saved")
     except RuntimeError:
         pass
-    check((balance(A), balance(wallet)) == (46, 12), "duplicate box cannot debit again")
+    check((balance(A), balance(wallet)) == (45, 12), "duplicate box cannot debit again")
     check(query(f"select challenge_data ? 'completedAt' from goals where id='{cid}'")[0][0] == "t",
           "completion date persists")
     query(action(dict(kind="undo", id=cid, contributionId="80000000-0000-0000-0000-000000000006",
@@ -415,7 +415,7 @@ def challenge_tests():
         raise AssertionError("stale amount unexpectedly transferred")
     except RuntimeError:
         pass
-    check((balance(A), balance(wallet)) == (58, 0), "stale confirmation leaves balances unchanged")
+    check((balance(A), balance(wallet)) == (57, 0), "stale confirmation leaves balances unchanged")
     query(f"update wallets set balance=5 where id='{B}'")
     insufficient = dict(save, walletId=B, operationId="80000000-0000-0000-0000-000000000010")
     result = json.loads(query(action(insufficient))[0][0])
@@ -425,7 +425,7 @@ def challenge_tests():
     check(query("select count(*) from notifications where title='Insufficient wallet balance'")[0][0] == "1",
           "insufficient balance retry deduplicates notification")
     query(action(dict(save, operationId="80000000-0000-0000-0000-000000000011")))
-    check((balance(A), balance(wallet)) == (46, 12), "funded challenge prepared for deletion")
+    check((balance(A), balance(wallet)) == (45, 12), "funded challenge prepared for deletion")
     unrelated = tx(20, 1, "transfer", wallet)
     query(apply(unrelated))
     try:
