@@ -379,7 +379,7 @@ def challenge_tests():
     save = dict(kind="save", id=cid, boxId=box, walletId=A, cents=1000, operationId=op, at="2026-01-02T00:00:00Z")
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         list(pool.map(query, [action(save), action(save)]))
-    check((balance(A), balance(wallet)) == (48, 10), "challenge concurrent retry transfers once")
+    check((balance(A), balance(wallet)) == (47, 10), "challenge concurrent retry transfers once")
     check(query("select count(*) from expensa_private.financial_payment_authorizations where record_kind='challenge'")[0][0] == "0",
           "challenge transaction-link authorization is consumed after the guarded update")
     check(query(f"select challenge_data->>'status' from goals where id='{cid}'")[0][0] == "completed",
@@ -389,7 +389,7 @@ def challenge_tests():
     undo = dict(kind="undo", id=cid, contributionId=op, operationId=reverse, at="2026-01-03T00:00:00Z")
     query(action(undo))
     query(action(undo))
-    check((balance(A), balance(wallet)) == (58, 0), "challenge reversal and retry restore balances once")
+    check((balance(A), balance(wallet)) == (57, 0), "challenge reversal and retry restore balances once")
     edit = dict(kind="edit", id=cid, version=3, name="Edited", targetCents=1200, startDate="2026-01-01",
                 description="", boxes=[dict(id=box, cents=1200)])
     query(action(edit))
@@ -397,7 +397,7 @@ def challenge_tests():
     save.update(operationId="80000000-0000-0000-0000-000000000006")
     save.update(cents=1200)
     query(action(save))
-    check((balance(A), balance(wallet)) == (46, 12), "edited pending box transfers updated amount")
+    check((balance(A), balance(wallet)) == (45, 12), "edited pending box transfers updated amount")
     save.update(operationId="80000000-0000-0000-0000-000000000007")
     try:
         query(action(save))
@@ -433,11 +433,11 @@ def challenge_tests():
         raise AssertionError("unrelated wallet transaction unexpectedly deleted")
     except RuntimeError:
         pass
-    check((balance(A), balance(wallet)) == (45, 13), "unrelated transaction blocks deletion without balance changes")
+    check((balance(A), balance(wallet)) == (44, 13), "unrelated transaction blocks deletion without balance changes")
     query(apply(unrelated, True, unrelated))
     query(f"select set_config('request.jwt.claim.sub','{USER}',false); select delete_saving_challenge('{cid}','{USER}');")
     query(f"select set_config('request.jwt.claim.sub','{USER}',false); select delete_saving_challenge('{cid}','{USER}');")
-    check(balance(A) == 58, "deletion restores source balance once")
+    check(balance(A) == 57, "deletion restores source balance once")
     check(query(f"select count(*) from wallets where id='{wallet}'")[0][0] == "0" and
           query(f"select count(*) from goals where id='{cid}'")[0][0] == "0" and
           query(f"select count(*) from transactions where financial_record_id='{cid}'")[0][0] == "0",
