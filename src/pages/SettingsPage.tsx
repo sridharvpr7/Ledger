@@ -887,6 +887,45 @@ export function SettingsPage() {
             />
           </label>
 
+          <fieldset className="space-y-2">
+            <legend className="text-[14px] font-medium">Show market chart on dashboard</legend>
+            <p className="text-[12px]" style={{ color: 'var(--muted)' }}>
+              Turn this off to hide the entire Indian markets chart section.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex items-center gap-2 rounded-xl p-3 cursor-pointer" style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}>
+                <input type="radio" name="market-chart-visibility" aria-label="Market chart ON" checked={invTracking.tradingViewEnabled !== false} onChange={() => updateInvestmentTrackingSettings({ tradingViewEnabled: true })} className="accent-[#6447dc]" />
+                <span className="text-[13px] font-medium">ON</span>
+              </label>
+              <label className="flex items-center gap-2 rounded-xl p-3 cursor-pointer" style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}>
+                <input type="radio" name="market-chart-visibility" aria-label="Market chart OFF" checked={invTracking.tradingViewEnabled === false} onChange={() => updateInvestmentTrackingSettings({ tradingViewEnabled: false })} className="accent-[#6447dc]" />
+                <span className="text-[13px] font-medium">OFF</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-2">
+            <legend className="text-[14px] font-medium">Chart data source</legend>
+            <p className="text-[12px]" style={{ color: 'var(--muted)' }}>
+              Left = API data · Right = embedded iframe chart.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex items-center gap-2 rounded-xl p-3 cursor-pointer" style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}>
+                <input type="radio" name="market-chart-source" aria-label="API chart source" checked={invTracking.marketApiEnabled === true} onChange={() => updateInvestmentTrackingSettings({ marketApiEnabled: true })} className="accent-[#6447dc]" />
+                <span className="text-[13px] font-medium">API</span>
+              </label>
+              <label className="flex items-center gap-2 rounded-xl p-3 cursor-pointer" style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}>
+                <input type="radio" name="market-chart-source" aria-label="Iframe chart source" checked={invTracking.marketApiEnabled !== true} onChange={() => updateInvestmentTrackingSettings({ marketApiEnabled: false })} className="accent-[#6447dc]" />
+                <span className="text-[13px] font-medium">Iframe</span>
+              </label>
+            </div>
+            {invTracking.marketApiEnabled && (
+              <div className="rounded-xl p-3 text-[12px]" style={{ background: 'var(--warn-soft)', color: 'var(--warn)' }}>
+                API chart selected. A verified market-data API feed and its licensing are not configured yet, so Expensa will not display fabricated prices or chart data.
+              </div>
+            )}
+          </fieldset>
+
           <label className="flex items-start justify-between gap-3 cursor-pointer">
             <div>
               <div className="text-[14px] font-medium">NSE Stock Tracking</div>
