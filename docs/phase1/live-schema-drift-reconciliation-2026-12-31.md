@@ -118,3 +118,8 @@ Production migration history now contains 56 records; Test contains 66. The hist
 A synthetic PostgreSQL transaction inserted one disposable goal plus contribution-history row and one disposable loan plus repayment-history row under an existing Auth identity. Direct parent DELETE attempts were each rejected with the expected history-guard exception. The enclosing transaction was rolled back. A follow-up query confirmed zero probe goal, loan, or history rows remain.
 
 This verifies the two parent-delete guards at the PostgreSQL runtime boundary. It does not test the Auth-user deletion cascade branch, authenticated REST authorization, or the still-open direct history-table write privileges.
+
+
+### Rollback-only Production investment constraint behavior probe — 2026-12-31
+
+A synthetic transaction attempted negative fees and negative total amounts independently for both mutual-fund and stock transaction tables. Each insert was rejected by its exact named non-negative CHECK constraint. The outer transaction was rolled back, and a follow-up query confirmed zero probe rows remain. This validates the four new constraints at the PostgreSQL runtime boundary without changing application data.
