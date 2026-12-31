@@ -263,3 +263,12 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - Backend mock market quotes are selected only when `NODE_ENV !== production`; the frontend defaults to an unavailable provider. TrueData API and licensing flags remain disabled, so live/delayed equity market data is not a verified v1.0.0 feature.
 - `docs/TERMS_OF_SERVICE.md` and `docs/PRIVACY_POLICY.md` explicitly identify themselves as drafts, not approved or legally reviewed documents. They must not be published as final terms/privacy URLs. Operator/legal review and accurate Play Store disclosures remain release gates.
 - Repository-wide TODO/FIXME/placeholder scan remains inconclusive: GitHub code search indexing is unavailable for this repository. Search results cannot be treated as proof that there are no unresolved TODOs, disabled handlers, or mocks.
+
+
+### Production loan adjustment follow-up — 2026-12-31
+
+- Applied Production migration `20261231084250_prod_phase1_persist_loan_adjustments`.
+- Added the owner-scoped `apply_loan_adjustment` SECURITY DEFINER RPC with pinned search_path and authenticated-only EXECUTE, plus a validated constraint allowing negative principal amounts only for explicit adjustment rows.
+- A rollback-only SQL probe verified interest addition, idempotent retry, negative principal adjustment, conflicting operation-ID rejection, and below-zero balance rejection. All probe writes were rolled back; follow-up confirmed zero probe rows remain.
+- Production migration history now has 57 records; Test has 66.
+- The RPC is available in Production, but the current main client still inserts loan adjustment history directly. PR #67 must be merged/deployed before direct loan-history INSERT and loan UPDATE/DELETE privileges are revoked.
