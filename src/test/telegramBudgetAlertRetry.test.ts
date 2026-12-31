@@ -7,7 +7,8 @@ import {
 
 function queryResult(data: unknown, error: unknown = null) {
   const result = { data, error };
-  const query = {
+  const query: Record<string, any> = {};
+  Object.assign(query, {
     select: () => query,
     eq: () => query,
     gte: () => query,
@@ -15,7 +16,7 @@ function queryResult(data: unknown, error: unknown = null) {
     maybeSingle: () => Promise.resolve(result),
     then: (resolve: (value: typeof result) => unknown, reject?: (reason: unknown) => unknown) =>
       Promise.resolve(result).then(resolve, reject),
-  };
+  });
   return query;
 }
 
