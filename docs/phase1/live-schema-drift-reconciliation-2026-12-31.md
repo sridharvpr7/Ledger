@@ -152,3 +152,8 @@ Following Production migrations `20261231084450`, `20261231084522`, `20261231084
 - Production migration history now contains 61 records; Test has 66. Public function counts are 28 in Production and 29 in Test, primarily due to the linked-record helper namespace difference.
 
 These are PostgreSQL-level rollback probes, not real PostgREST/browser tests. Two-user REST isolation, actual UI flows, Auth account deletion cascade, and cross-device synchronization remain separate release gates.
+
+
+### Authenticated goal deletion behavior probe — 2026-12-31
+
+A rollback-only authenticated-role probe verified `delete_empty_goal` successfully deletes an empty goal and rejects a funded goal with the expected `Funded goals cannot be deleted` exception. The enclosing transaction was rolled back; follow-up confirmed zero probe goals remain.
