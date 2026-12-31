@@ -118,13 +118,26 @@ create table goals(id uuid primary key, user_id uuid not null, name text not nul
 """
 
 def tests():
+    query("create role anon; create role authenticated; create role service_role;")
+    query("""
+      create schema auth;
+      create table auth.users(id uuid primary key);
+      create function auth.uid() returns uuid language sql stable
+        as 'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
+      create function auth.jwt() returns jsonb language sql stable
+        as 'select coalesce(nullif(current_setting(''request.jwt.claims'', true), ''''), ''{}'')::jsonb';
+    """)
     query(FIXTURE)
+    query(f"insert into auth.users(id) values ('{USER}')")
     for migration in ("20261228083416_atomic_ledger_transactions.sql",
                       "20261228083440_atomic_financial_payments.sql",
                       "20261228083455_financial_record_edits.sql",
                       "20261228083500_atomic_goal_contributions.sql",
                       "20261228083519_money_saving_challenges.sql",
-                      "20261228083744_delete_saving_challenge.sql"):
+                      "20261228083744_delete_saving_challenge.sql",
+                      "20261230175847_phase1_harden_legacy_goal_contribution_overload.sql",
+                      "20261230175934_phase1_fix_goal_contribution_rpc_overload_resolution.sql",
+                      "20261231060000_phase1_protect_goal_contribution_history.sql"):
         query((ROOT / "supabase/migrations" / migration).read_text(encoding="utf-8-sig"))
         print("APPLIED", migration, flush=True)
     query(f"insert into wallets values ('{A}','{USER}',100),('{B}','{USER}',20)")
@@ -191,12 +204,37 @@ def tests():
     goal = "60000000-0000-0000-0000-000000000001"
     op = "70000000-0000-0000-0000-000000000001"
     query(f"insert into goals(id,user_id,name,icon,color,target_amount,current_amount) values ('{goal}','{USER}','Goal','target','green',100,0)")
-    contribution = f"select apply_goal_contribution('{op}','{USER}','{goal}','{A}',5);"
+    contribution = f"select set_config('request.jwt.claim.sub','{USER}',false); select apply_goal_contribution('{op}','{USER}','{goal}','{A}',5);"
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         list(pool.map(query, [contribution, contribution]))
     check(balance(A) == 58, "concurrent contribution retries debit once")
     check(float(query(f"select current_amount from goals where id='{goal}'")[0][0]) == 5,
           "goal contribution is applied once")
+    check(query(f"select count(*) from goal_transactions where id='{op}' and user_id='{USER}' and goal_id='{goal}' and previous_balance=0 and new_balance=5")[0][0] == "1",
+          "goal contribution writes exactly one matching history row")
+    acl = query("""select has_table_privilege('authenticated','public.goal_transactions','SELECT'),
+      has_table_privilege('authenticated','public.goal_transactions','INSERT'),
+      has_table_privilege('authenticated','public.goal_transactions','UPDATE'),
+      has_table_privilege('authenticated','public.goal_transactions','DELETE'),
+      (select prosecdef from pg_proc where oid='public.apply_goal_contribution(uuid,uuid,uuid,uuid,numeric,boolean,text)'::regprocedure)""")[0]
+    check(acl == ["t", "f", "f", "f", "t"],
+          "goal history is read-only to authenticated users and written only through SECURITY DEFINER RPC")
+    query(f"insert into goals(id,user_id,name,icon,color,target_amount,current_amount) values ('60000000-0000-0000-0000-000000000002','{USER}','Goal 2','target','green',100,0),('60000000-0000-0000-0000-000000000003','{USER}','Goal 3','target','green',100,0)")
+    six_id = "70000000-0000-0000-0000-000000000002"
+    seven_id = "70000000-0000-0000-0000-000000000003"
+    query(f"select set_config('request.jwt.claim.sub','{USER}',false); select apply_goal_contribution('{six_id}','{USER}','60000000-0000-0000-0000-000000000002','{A}',2,false);")
+    query(f"select set_config('request.jwt.claim.sub','{USER}',false); select apply_goal_contribution('{seven_id}','{USER}','60000000-0000-0000-0000-000000000003','{A}',3,false,'note');")
+    check(query(f"select count(*) from goal_transactions where id in ('{six_id}','{seven_id}')")[0][0] == "2",
+          "legacy six-argument and current seven-argument goal RPCs both persist history")
+    check(query(f"select note from goal_transactions where id='{seven_id}'")[0][0] == "note",
+          "seven-argument goal RPC persists the contribution note")
+    try:
+        query(f"select set_config('request.jwt.claim.sub','{USER}',false); select apply_goal_contribution('{op}','{USER}','60000000-0000-0000-0000-000000000002','{A}',5,false);")
+        raise AssertionError("cross-goal contribution ID reuse unexpectedly succeeded")
+    except RuntimeError:
+        pass
+    check(float(query(f"select current_amount from goals where id='60000000-0000-0000-0000-000000000002'")[0][0]) == 0,
+          "reused contribution IDs cannot mutate another goal")
     challenge_tests()
 
 def challenge_tests():
