@@ -69,3 +69,10 @@ Relevant PRs #67, #69, #70, and #71 are still open/unmerged in this audit snapsh
 - No Production or Test database writes.
 - No Auth users, Storage objects, or application data changed.
 - No PR merged, deployment performed, or release created.
+
+
+## Production investment-table data preflight — 2026-12-31
+
+A separate read-only query of Production returned zero rows in both `public.user_mutual_fund_transactions` and `public.user_stock_transactions` at the time of inspection. Negative-fee, NaN-fee, negative-total, and NaN-total counts were all zero because both tables were empty.
+
+This is a point-in-time observation, not a guarantee that the tables will remain empty. It does not authorize applying PR #71's constraints to Production; the rollout still requires explicit approval and a verified recovery path.
