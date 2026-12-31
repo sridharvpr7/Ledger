@@ -247,7 +247,7 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 
 ### Current safety record
 
-- Only the two additive Production migrations above were applied after the owner's explicit authorization.
+- Seven scoped Production migrations were applied after the owner's explicit authorization: investment guards, goal/loan history guards, atomic loan adjustments, goal/challenge RPC hardening, minimal goal grants, owner-checked financial edits, and minimized loan table grants.
 - No Production user/financial rows were changed.
 - No Auth users or Storage objects were deleted.
 - No Edge Function or secret was changed; no scheduler was activated.
