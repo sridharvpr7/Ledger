@@ -164,7 +164,8 @@ def tests():
                       "20261230175847_phase1_harden_legacy_goal_contribution_overload.sql",
                       "20261230175934_phase1_fix_goal_contribution_rpc_overload_resolution.sql",
                       "20261231051457_phase1_protect_goal_contribution_history.sql",
-                      "20261231051836_phase1_protect_goal_balances_and_delete_history.sql"):
+                      "20261231051836_phase1_protect_goal_balances_and_delete_history.sql",
+                      "20261231052511_phase1_authorize_saving_challenge_transaction_links.sql"):
         query((ROOT / "supabase/migrations" / migration).read_text(encoding="utf-8-sig"))
         print("APPLIED", migration, flush=True)
     query(f"insert into wallets values ('{A}','{USER}',100),('{B}','{USER}',20)")
@@ -343,6 +344,8 @@ def challenge_tests():
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         list(pool.map(query, [action(save), action(save)]))
     check((balance(A), balance(wallet)) == (48, 10), "challenge concurrent retry transfers once")
+    check(query("select count(*) from expensa_private.financial_payment_authorizations where record_kind='challenge'")[0][0] == "0",
+          "challenge transaction-link authorization is consumed after the guarded update")
     check(query(f"select challenge_data->>'status' from goals where id='{cid}'")[0][0] == "completed",
           "challenge completion persisted")
     check(query(f"select count(*) from notifications where action_route='saving-challenges'")[0][0] == "5",
