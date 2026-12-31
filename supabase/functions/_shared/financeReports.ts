@@ -235,7 +235,7 @@ export async function evaluateBudgetAlertsForUser(
     alerts.push({
       alertId: claim.alert_id as string,
       claimToken: claim.alert_claim_token as string,
-      message: `⚠️ <b>${label} — ${catName}</b>\\nSpent ${formatCurrency(spent, currency)} of ${formatCurrency(limit, currency)} (${pct}%).`,
+      message: `⚠️ <b>${label} — ${catName}</b>\nSpent ${formatCurrency(spent, currency)} of ${formatCurrency(limit, currency)} (${pct}%).`,
     });
   }
 
