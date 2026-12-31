@@ -341,7 +341,7 @@ def challenge_tests():
              boxes=[dict(id=box, cents=1000)], contributions=[], milestones=[], version=1)
     query(action(dict(kind="create", challenge=c)))
     query(action(dict(kind="create", challenge=c)))
-    collision_op = "80000000-0000-0000-0000-000000000006"
+    collision_op = "80000000-0000-0000-0000-000000000099"
     collision = dict(id=collision_op, user_id=USER, type="transfer", amount=10,
                      wallet_id=A, to_wallet_id=wallet, occurred_at="2026-01-02T00:00:00Z",
                      description="Challenge: Challenge")
