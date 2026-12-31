@@ -141,3 +141,14 @@ However, a fresh read-only comparison shows that the principal observable effect
 - The three linked bill/goal/loan triggers exist in both. Their helper has the same observable logic and exception behavior, but Test stores it in `public` while Production stores it in `expensa_private`; Production's helper has the additional `auth` schema in its pinned search_path.
 
 This materially narrows the current known cross-environment drift for the migration's documented effects. It does **not** recover the original SQL or prove that every statement in the missing migration has an equivalent Production effect. Keep the migration source-parity item open until the exact original is recovered from a trusted backup, deployment artifact, or original authoring environment.
+
+
+## Signed-media and account-deletion source refresh — 2026-12-31
+
+The earlier note that the client had no image-error refresh path is superseded by current `main` source:
+
+- `src/components/ui/PrivateMediaImage.tsx` now detects an image load failure, extracts the stored object path, requests a fresh signed URL once, and falls back if refresh fails.
+- `src/test/PrivateMediaImage.test.tsx` covers one-time re-signing after an expired URL, fallback after refresh failure, and refusing to sign non-Storage URLs.
+- This is source/unit-test evidence only. There is still no live browser E2E proving signed URL expiry, refresh, and image rendering against real Test Storage.
+
+Current deployed account-deletion function versions differ: Test v8 and Production v3. Production v3 source performs Storage listing preflight before deleting the Auth user, then re-lists and attempts batched cleanup, returning a pending-cleanup outcome on failure. Runtime account deletion, partial cleanup retry, and cross-user object isolation remain unverified; no real account was deleted in this pass.
