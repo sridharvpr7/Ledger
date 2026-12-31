@@ -16,6 +16,8 @@ The comparison uses PostgreSQL catalogs and `information_schema`; it does not pr
 | Public policies | 36 | 36 | Same count |
 | Public RLS-enabled tables | 33 | 33 | Same count |
 | Public user triggers | 25 | 23 | Two Test-only history guards |
+| Public constraints | 199 | 199 | Investment amount guards now present in both environments |
+| Public indexes | 100 | 118 | Counts differ; Production indexes are all valid/ready; definitions need separate comparison |
 | Public constraints | 199 | 195 | Four Test-only investment constraints |
 | Visible public routines | 29 | 24 | Namespace/privilege differences; see below |
 
@@ -32,16 +34,18 @@ The corresponding trigger functions and triggers were not found in Production. T
 
 The linked-financial-record trigger behavior exists in both environments, but the function is namespaced differently: Test references `public.keep_linked_financial_record()`, while Production references `expensa_private.keep_linked_financial_record()`. Do not treat this namespace difference as a missing trigger or move the Production function without reviewing its grants, body, and dependencies.
 
-## Exact constraint differences
+## Investment constraint rollout — 2026-12-31
 
-Test has four additional validated non-negative constraints:
+The four non-negative fee/total constraints from PR #71 were initially Test-only. Following the user's explicit Production-change authorization, a Production-specific additive migration was applied:
 
-- `user_mutual_fund_transactions_fees_nonnegative`
-- `user_mutual_fund_transactions_total_amount_nonnegative`
-- `user_stock_transactions_fees_nonnegative`
-- `user_stock_transactions_total_amount_nonnegative`
+- Migration name: `prod_phase1_investment_amount_guards`
+- Recorded Production version: `20261231083422`
+- Repository migration: `supabase/migrations/20261231083422_prod_phase1_investment_amount_guards.sql`
+- Preflight: both Production investment transaction tables had zero rows; negative/NaN fees and totals were all zero.
+- Postflight: all four constraints exist and report `convalidated = true`.
+- No application rows were inserted, updated, or deleted.
 
-These reject negative fees and total amounts while preserving zero-value tracking records. They are defined by the Test-only migration in PR #71 (`20261231074057_phase1_guard_investment_transaction_amounts.sql`). Production has not received this migration. A prior read-only scan found no negative/NaN values, but that does not remove the need for a separately reviewed Production preflight and rollout.
+The same four constraint names are now present in Test and Production. PR #71 remains open/unmerged for the Test-side code/migration review; do not treat this Production-specific migration as permission to merge or replay its Test migration blindly.
 
 ## Routine differences relevant to the current PR chain
 
@@ -97,3 +101,18 @@ They are absent from Production. This corroborates the 25-vs-23 trigger count an
 The `keep_linked_bill`, `keep_linked_goal`, and `keep_linked_loan` triggers exist in both environments and are enabled. Their only observed definition difference is the helper schema: Test calls `public.keep_linked_financial_record()`; Production calls `expensa_private.keep_linked_financial_record()`. Preserve this distinction in rollout review rather than treating these three triggers as missing in Production.
 
 No trigger, function, migration, or data was changed by this comparison.
+
+
+## Fresh Production reconciliation addendum — 2026-12-31
+
+A fresh read-only catalog pass after the additive investment migration confirms:
+
+- Production and Test each have 33 public tables, 354 public columns, 48 public foreign keys, 36 public policies, and 33 RLS-enabled public tables.
+- Public constraint counts are now 199 in both environments.
+- Public user-trigger counts remain 25 in Test and 23 in Production; the two missing Production triggers are still `goals.keep_goal_history_intact` and `loans.keep_loan_history_intact`.
+- Public index counts are 100 in Test and 118 in Production. Production reports 118 valid and ready indexes; count parity is not a correctness target, and definitions/usage must be compared before index changes.
+- The `expensa-media` bucket exists in both environments. Production currently has zero objects; Test has one object. Do not delete the Test object without confirming its owner/provenance.
+- Production migration history now has 55 records; Test has 66. These are environment-specific chains, not a linear replay list.
+- Production `user_mutual_fund_transactions`, `user_stock_transactions`, `goal_transactions`, and `loan_transactions` were empty at the read-only preflight point. This lowers data-backfill risk for additive guards/triggers but does not replace a restore drill or behavioral tests.
+
+The two history-protection triggers remain the next Production schema delta requiring a dedicated review of the current Production function/trigger dependencies, privilege changes, account-erasure cascade semantics, and a recovery plan. No trigger or RPC was changed in this pass.
