@@ -143,12 +143,18 @@ export async function buildMonthlyReport(
   return lines.join('\n');
 }
 
+export interface BudgetAlertClaim {
+  message: string;
+  alertId: string;
+  claimToken: string;
+}
+
 export async function evaluateBudgetAlertsForUser(
   supabase: SupabaseClient,
   userId: string,
   monthKey: string,
   currency: string,
-): Promise<string[]> {
+): Promise<BudgetAlertClaim[]> {
   const { data: prefs, error: prefsError } = await supabase
     .from('telegram_notification_preferences')
     .select('budget_alerts_enabled')
@@ -160,7 +166,6 @@ export async function evaluateBudgetAlertsForUser(
     console.error('Unable to verify Telegram budget-alert preference:', prefsError.message);
     return [];
   }
-  // A missing row retains the documented default (enabled); an explicit opt-out is respected.
   if (prefs?.budget_alerts_enabled === false) return [];
 
   const [y, m] = monthKey.split('-').map(Number);
@@ -180,53 +185,77 @@ export async function evaluateBudgetAlertsForUser(
     supabase.from('categories').select('id, name').eq('user_id', userId),
   ]);
 
-  // Incomplete financial reads must never produce a misleading low-spend alert.
   const dataError = budgetResult.error ?? transactionResult.error ?? categoryResult.error;
   if (dataError) {
     console.error('Unable to evaluate Telegram budget alerts from complete data:', dataError.message);
     return [];
   }
+
   const budgets = budgetResult.data ?? [];
   const txs = transactionResult.data ?? [];
   const cats = categoryResult.data ?? [];
   const catMap = new Map(cats.map((c) => [c.id as string, c.name as string]));
   const spentByCat = new Map<string, number>();
-  for (const t of txs ?? []) {
+  for (const t of txs) {
     if (!t.category_id) continue;
     const cid = t.category_id as string;
     spentByCat.set(cid, (spentByCat.get(cid) ?? 0) + Number(t.amount));
   }
 
   const thresholds = [50, 75, 90, 100, 101] as const;
-  const alerts: string[] = [];
+  const alerts: BudgetAlertClaim[] = [];
 
-  for (const b of budgets ?? []) {
-    const limit = Number(b.amount);
+  for (const budget of budgets) {
+    const limit = Number(budget.amount);
     if (limit <= 0) continue;
-    const spent = spentByCat.get(b.category_id as string) ?? 0;
+    const spent = spentByCat.get(budget.category_id as string) ?? 0;
     const pct = Math.round((spent / limit) * 100);
-    const catName = catMap.get(b.category_id as string) ?? 'Budget';
-
-    // Highest crossed threshold
+    const catName = catMap.get(budget.category_id as string) ?? 'Budget';
     const crossed = [...thresholds]
       .reverse()
-      .find((th) => (th === 101 ? pct > 100 : pct >= th));
+      .find((threshold) => (threshold === 101 ? pct > 100 : pct >= threshold));
     if (!crossed) continue;
 
-    const { error: logErr } = await supabase.from('telegram_alert_logs').insert({
-      user_id: userId,
-      budget_id: b.id,
-      threshold: crossed,
-      budget_period: monthKey,
+    const { data: claims, error: claimError } = await supabase.rpc('claim_telegram_budget_alert', {
+      p_user_id: userId,
+      p_budget_id: budget.id,
+      p_threshold: crossed,
+      p_budget_period: monthKey,
+      p_lease_seconds: 300,
     });
-
-    if (!logErr) {
-      const label = crossed === 101 ? 'Budget Exceeded' : `${crossed}% Budget Used`;
-      alerts.push(
-        `⚠️ <b>${label} — ${catName}</b>\nSpent ${formatCurrency(spent, currency)} of ${formatCurrency(limit, currency)} (${pct}%).`,
-      );
+    if (claimError) {
+      console.error('Unable to claim Telegram budget alert:', claimError.message);
+      continue;
     }
+
+    const claim = claims?.[0];
+    if (!claim?.alert_id || !claim?.alert_claim_token) continue;
+
+    const label = crossed === 101 ? 'Budget Exceeded' : `${crossed}% Budget Used`;
+    alerts.push({
+      alertId: claim.alert_id as string,
+      claimToken: claim.alert_claim_token as string,
+      message: `⚠️ <b>${label} — ${catName}</b>\\nSpent ${formatCurrency(spent, currency)} of ${formatCurrency(limit, currency)} (${pct}%).`,
+    });
   }
 
   return alerts;
+}
+
+export async function finalizeBudgetAlert(
+  supabase: SupabaseClient,
+  alert: BudgetAlertClaim,
+  status: 'sent' | 'failed',
+  errorMessage: string | null = null,
+  retryAfterSeconds = 60,
+): Promise<void> {
+  const { data, error } = await supabase.rpc('finalize_telegram_budget_alert', {
+    p_alert_id: alert.alertId,
+    p_claim_token: alert.claimToken,
+    p_status: status,
+    p_error_message: errorMessage?.slice(0, 1000) ?? null,
+    p_retry_after_seconds: retryAfterSeconds,
+  });
+  if (error) throw new Error(`Could not finalize Telegram budget alert: ${error.message}`);
+  if (data !== true) throw new Error('Telegram budget alert claim expired or was replaced before finalization');
 }
