@@ -144,6 +144,8 @@ def tests():
         as 'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
       create function auth.jwt() returns jsonb language sql stable
         as 'select coalesce(nullif(current_setting(''request.jwt.claims'', true), ''''), ''{}'')::jsonb';
+      create function auth.role() returns text language sql stable
+        as 'select nullif(current_setting(''request.jwt.claim.role'', true), '''')';
     """)
     query(FIXTURE)
     # Model the six- and seven-argument overloads introduced by the full
@@ -161,6 +163,11 @@ def tests():
                       "20261228083500_atomic_goal_contributions.sql",
                       "20261228083519_money_saving_challenges.sql",
                       "20261228083744_delete_saving_challenge.sql",
+                      "20261228083840_secure_challenge_deletion.sql",
+                      "20261228154628_phase1_financial_payment_write_authorization.sql",
+                      "20261228154703_phase1_lock_bill_payment_state_transitions.sql",
+                      "20261228183143_phase1_validate_loan_repayment_remaining_balance.sql",
+                      "20261229055754_enable_rls_private_authorization_tables.sql",
                       "20261230175847_phase1_harden_legacy_goal_contribution_overload.sql",
                       "20261230175934_phase1_fix_goal_contribution_rpc_overload_resolution.sql",
                       "20261231051457_phase1_protect_goal_contribution_history.sql",
