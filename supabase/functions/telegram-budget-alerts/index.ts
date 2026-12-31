@@ -3,7 +3,7 @@
 // with deduplication via telegram_alert_logs.
 
 import { corsHeaders, createAdminClient, sendTelegramMessage } from '../_shared/telegram.ts';
-import { evaluateBudgetAlertsForUser } from '../_shared/financeReports.ts';
+import { evaluateBudgetAlertsForUser, finalizeBudgetAlert } from '../_shared/financeReports.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -72,8 +72,16 @@ Deno.serve(async (req) => {
       );
 
       if (botToken && alerts.length > 0) {
-        for (const msg of alerts) {
-          await sendTelegramMessage(botToken, conn.telegram_user_id, msg);
+        for (const alert of alerts) {
+          try {
+            await sendTelegramMessage(botToken, conn.telegram_user_id, alert.message);
+          } catch (sendError) {
+            const message = sendError instanceof Error ? sendError.message : 'Telegram delivery failed';
+            await finalizeBudgetAlert(supabase, alert, 'failed', message, 60);
+            console.error('Telegram budget alert delivery failed; retry scheduled:', message);
+            continue;
+          }
+          await finalizeBudgetAlert(supabase, alert, 'sent');
           alertsSent += 1;
         }
       }
