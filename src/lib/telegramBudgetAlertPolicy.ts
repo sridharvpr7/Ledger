@@ -9,8 +9,10 @@ export function getBudgetAlertThreshold(
     return null;
   }
 
-  const percentage = Math.round((spent / limit) * 100);
-  if (percentage > 100) return 101;
+  const rawPercentage = (spent / limit) * 100;
+  if (rawPercentage > 100) return 101;
+
+  const percentage = Math.round(rawPercentage);
   if (percentage >= 100) return 100;
   if (percentage >= 90) return 90;
   if (percentage >= 75) return 75;
