@@ -129,3 +129,5 @@ GRANT EXECUTE ON FUNCTION public.apply_goal_contribution(uuid, uuid, uuid, uuid,
 
 COMMENT ON FUNCTION public.apply_goal_contribution(uuid, uuid, uuid, uuid, numeric, boolean, text)
   IS 'Atomic, owner-checked goal contribution; maintains wallet, goal balance, idempotency receipt and immutable goal history.';
+
+NOTIFY pgrst, 'reload schema';
