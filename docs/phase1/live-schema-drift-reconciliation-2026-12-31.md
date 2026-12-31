@@ -66,9 +66,9 @@ PRs #67, #69, #70, and #71 remain open/unmerged. Production-specific counterpart
 
 ## Safe next actions
 
-1. Keep Production read-only until the user explicitly approves a specific rollout after a verified isolated restore and recovery path.
+1. The user has explicitly authorized scoped Production changes. Continue with additive, preflighted hardening where data-preservation risk is low; keep destructive account/Storage tests and irreversible migrations gated on a verified isolated restore and recovery path.
 2. Before any Production migration, review the complete ordered migration chain and current Production data against each exact SQL migration; do not replay the Test migration history as a linear sequence.
-3. For PR #67/#69/#70/#71, preserve their current draft/open state until the required review and user authorization. Passing CI and Test-only probes are not Production approval.
+3. PR #67/#69/#70/#71 and the Production-specific migration PRs remain open/unmerged. Their Production counterparts have been applied under the user's authorization, but merge/deploy remains a separate approval gate. Passing CI and rollback-only probes do not prove browser/device E2E.
 4. Continue runtime E2E in Test for loan adjustments, goal history protection, challenge save/undo, and investment amount validation. Do not substitute catalog checks for behavioral tests.
 5. Keep unresolved Test migration-source parity for `20261229082733` separate; this addendum does not recover or repair its missing original SQL.
 
