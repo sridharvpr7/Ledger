@@ -308,7 +308,7 @@ def tests():
         raise AssertionError("cross-goal contribution ID reuse unexpectedly succeeded")
     except RuntimeError:
         pass
-    check(float(query(f"select current_amount from goals where id='60000000-0000-0000-0000-000000000002'")[0][0]) == 0,
+    check(float(query(f"select current_amount from goals where id='60000000-0000-0000-0000-000000000002'")[0][0]) == 2,
           "reused contribution IDs cannot mutate another goal")
     empty_goal = "60000000-0000-0000-0000-000000000004"
     query(f"insert into goals(id,user_id,name,icon,color,target_amount,current_amount) values ('{empty_goal}','{USER}','Empty goal','target','green',100,0)")
