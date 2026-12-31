@@ -215,3 +215,79 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - PR CI Run #214 passed: npm ci, tests, build, high-severity npm audit, and secret scan.
 - Main push CI Run #215 passed the same checks.
 - The test asserts one underlying 24-table read fan-out for concurrent same-user hydration; it does not claim to solve stale/deleted Auth identity failures behind the separately diagnosed profile FK conflicts.
+
+
+## 2026-12-31 — latest Phase 1 execution reconciliation
+
+**Current verdict remains NOT READY.** The following later evidence supersedes older status paragraphs in this historical log where they conflict.
+
+### Production changes explicitly authorized by the owner
+
+- Production now has 33 public tables, 354 public columns, 48 foreign keys, 36 public policies, 33 RLS-enabled public tables, 25 public user triggers, and 199 public constraints. Test has the same counts for those catalog dimensions.
+- Production migration `20261231083422_prod_phase1_investment_amount_guards` added four non-negative mutual-fund/stock fee and total constraints. Both target tables were empty at preflight; all four constraints are validated after migration.
+- Production migration `20261231083616_prod_phase1_preserve_goal_loan_history` added goal and loan BEFORE DELETE history guards. Both history tables were empty at preflight; postflight confirms both triggers enabled with SECURITY DEFINER and pinned search paths. Account-erasure cascades are allowed after the Auth row is removed.
+- No application rows were inserted, updated, or deleted by either migration. Production migration history now contains 56 records; Test contains 66. The histories remain environment-specific and must not be replayed wholesale.
+- Production still has more permissive direct table grants on `goals`, `loans`, `goal_transactions`, and `loan_transactions` than Test. Do not revoke these until the matching app/RPC updates and E2E are coordinated. Production loan-adjustment RPC and saving-challenge wrapper/helper architecture still need reconciliation.
+
+### Scheduler and Edge Functions
+
+- Production has ten active Edge Functions; Test has two. Production `amfi-nav-sync` v9 requires the dedicated `CRON_SECRET`; `telegram-budget-alerts` v4 requires a service-role JWT.
+- No Production `pg_cron`/`pg_net`, cron job relation, AMFI status row, or matching last-24-hour scheduler invocation log was found. The external caller remains unverified.
+- PR #79 proposes a weekday GitHub Actions AMFI caller; it is not merged or active and requires the owner to configure repository secret `EXPENSA_AMFI_CRON_SECRET`. The Telegram budget-alert caller/schedule remains unknown.
+- PR #75 documentation now corrects the historical AMFI template credential mismatch and removes unsafe direct Production `db push` guidance from the investment tracking instructions.
+
+### Storage/Auth, offline, shared account and release
+
+- Production `expensa-media` bucket exists and currently has zero objects. Test has one object whose ownership/provenance must be established before cleanup.
+- Real avatar upload/removal, signed-URL expiry/refresh, cross-user Storage REST denial, account deletion and cleanup-failure recovery remain unverified pending a fresh disposable Test identity and actual uploaded-object proof.
+- Offline queue unit tests and PostgreSQL financial concurrency/retry CI pass, but real offline restart/reconnect, conflict resolution, and Web↔Android shared-account E2E remain partial.
+- PR #76 proposes a signed Android release workflow. It requires four GitHub Actions signing secrets and a valid owner-controlled keystore; no keystore or secret was created or shared. Physical-device testing remains pending.
+- Latest relevant CI evidence includes Web CI #439 / Android APK CI #83 for PR #75 (both passed). Debug APK artifacts are not signed release APKs.
+- No Web deployment, Android release, GitHub v1.0.0 release, or final publication approval has occurred.
+
+### Current safety record
+
+- Seven scoped Production migrations were applied after the owner's explicit authorization: investment guards, goal/loan history guards, atomic loan adjustments, goal/challenge RPC hardening, minimal goal grants, owner-checked financial edits, and minimized loan table grants.
+- No Production user/financial rows were changed.
+- No Auth users or Storage objects were deleted.
+- No Edge Function or secret was changed; no scheduler was activated.
+- No PR merged and no release published.
+
+**Phase 1 remains IN PROGRESS; v1.0.0 remains NOT READY.**
+
+
+### Additional feature and legal readiness findings — 2026-12-31
+
+- The committed `docs/FEATURE_VERIFICATION_MATRIX.md` still marks all listed feature groups Partial or Live unverified. The current offline queue tests cover retry/merge/storage failure behavior, but the atomic sync audit explicitly leaves real database idempotency after commit, concurrent-device conflicts, and transfer rollback incomplete.
+- Current `PrivateMediaImage` source retries one signed-URL refresh after image load failure, with unit tests for refresh and fallback. No live signed-URL expiry/refresh browser E2E has been recorded.
+- Backend mock market quotes are selected only when `NODE_ENV !== production`; the frontend defaults to an unavailable provider. TrueData API and licensing flags remain disabled, so live/delayed equity market data is not a verified v1.0.0 feature.
+- `docs/TERMS_OF_SERVICE.md` and `docs/PRIVACY_POLICY.md` explicitly identify themselves as drafts, not approved or legally reviewed documents. They must not be published as final terms/privacy URLs. Operator/legal review and accurate Play Store disclosures remain release gates.
+- Repository-wide TODO/FIXME/placeholder scan remains inconclusive: GitHub code search indexing is unavailable for this repository. Search results cannot be treated as proof that there are no unresolved TODOs, disabled handlers, or mocks.
+
+
+### Production loan adjustment follow-up — 2026-12-31
+
+- Applied Production migration `20261231084250_prod_phase1_persist_loan_adjustments`.
+- Added the owner-scoped `apply_loan_adjustment` SECURITY DEFINER RPC with pinned search_path and authenticated-only EXECUTE, plus a validated constraint allowing negative principal amounts only for explicit adjustment rows.
+- A rollback-only SQL probe verified interest addition, idempotent retry, negative principal adjustment, conflicting operation-ID rejection, and below-zero balance rejection. All probe writes were rolled back; follow-up confirmed zero probe rows remain.
+- Production migration history now has 57 records; Test has 66.
+- The RPC is available in Production, but the current main client still inserts loan adjustment history directly. PR #67 must be merged/deployed before direct loan-history INSERT and loan UPDATE/DELETE privileges are revoked.
+
+
+### Production goal/challenge/loan hardening follow-up — 2026-12-31
+
+- Applied Production migrations `20261231084450` (goal contribution/challenge wrapper and authorization), `20261231084522` (minimal goal grants), `20261231084726` (owner-checked financial edit RPC), and `20261231084910` (minimal loan grants).
+- Production goal and goal-history authenticated grants now match Test. The main goal contribution RPC, challenge wrapper, and delete-empty-goal RPC are SECURITY DEFINER with owner checks and pinned search paths; the challenge implementation is no longer directly executable by authenticated/service_role.
+- Production edit_financial_record is SECURITY DEFINER with owner validation, row locking, optimistic concurrency and loan balance checks.
+- Production loans now retain SELECT/INSERT/DELETE; loan_transactions retains SELECT/INSERT. Direct loan_transactions INSERT is temporarily retained because current main still uses it for interest/adjustment entries. PR #67 changes the client to the atomic RPC; revoke INSERT only after the client update is merged/deployed and verified.
+- Rollback-only authenticated-role SQL probes verified goal contribution atomicity/idempotency, negative wallet confirmation and credit-card exception, challenge create/save/undo/idempotent retries, loan edit owner/concurrency/balance checks, and direct goal-history/balance write denials. All probe rows were rolled back.
+- Production migration history now has 61 records; Test has 66. Public function counts are 28 vs 29, with the linked-record helper namespace difference accounting for the remaining visible routine discrepancy.
+
+
+### Latest Production advisor snapshot — 2026-12-31
+
+- Security advisor: 3 INFO findings for RLS-enabled private/service-managed tables with no direct client policies (`expensa_private.challenge_deletion_authorizations`, `expensa_private.financial_payment_authorizations`, and `public.telegram_processed_updates`). These are intentional deny-by-default/service-managed tables; confirm no direct client grants.
+- Security advisor: 7 WARN findings for authenticated-callable SECURITY DEFINER RPCs (`apply_financial_payment`, `apply_goal_contribution`, `apply_loan_adjustment`, `apply_saving_challenge`, `delete_empty_goal`, `delete_saving_challenge`, `edit_financial_record`). These are intentional application RPCs; each has owner/authorization checks and pinned search_path, but each still requires continued function-body and grant review. They are not blanket-cleared solely because the advisor warning is expected.
+- Security advisor: leaked-password protection remains disabled on the current Supabase plan; owner previously deferred the paid-plan feature. It remains a documented accepted risk/pending plan upgrade, not a completed security control.
+- Performance advisor: 35 unused-index INFO findings. Do not drop indexes solely from current usage counters; the workload is still small and indexes include FK/owner-query coverage.
+- Health advisor: no findings at this snapshot.
