@@ -215,3 +215,42 @@ This addendum does not close any live E2E, backup/restore, or Production reconci
 - PR CI Run #214 passed: npm ci, tests, build, high-severity npm audit, and secret scan.
 - Main push CI Run #215 passed the same checks.
 - The test asserts one underlying 24-table read fan-out for concurrent same-user hydration; it does not claim to solve stale/deleted Auth identity failures behind the separately diagnosed profile FK conflicts.
+
+
+## 2026-12-31 — latest Phase 1 execution reconciliation
+
+**Current verdict remains NOT READY.** The following later evidence supersedes older status paragraphs in this historical log where they conflict.
+
+### Production changes explicitly authorized by the owner
+
+- Production now has 33 public tables, 354 public columns, 48 foreign keys, 36 public policies, 33 RLS-enabled public tables, 25 public user triggers, and 199 public constraints. Test has the same counts for those catalog dimensions.
+- Production migration `20261231083422_prod_phase1_investment_amount_guards` added four non-negative mutual-fund/stock fee and total constraints. Both target tables were empty at preflight; all four constraints are validated after migration.
+- Production migration `20261231083616_prod_phase1_preserve_goal_loan_history` added goal and loan BEFORE DELETE history guards. Both history tables were empty at preflight; postflight confirms both triggers enabled with SECURITY DEFINER and pinned search paths. Account-erasure cascades are allowed after the Auth row is removed.
+- No application rows were inserted, updated, or deleted by either migration. Production migration history now contains 56 records; Test contains 66. The histories remain environment-specific and must not be replayed wholesale.
+- Production still has more permissive direct table grants on `goals`, `loans`, `goal_transactions`, and `loan_transactions` than Test. Do not revoke these until the matching app/RPC updates and E2E are coordinated. Production loan-adjustment RPC and saving-challenge wrapper/helper architecture still need reconciliation.
+
+### Scheduler and Edge Functions
+
+- Production has ten active Edge Functions; Test has two. Production `amfi-nav-sync` v9 requires the dedicated `CRON_SECRET`; `telegram-budget-alerts` v4 requires a service-role JWT.
+- No Production `pg_cron`/`pg_net`, cron job relation, AMFI status row, or matching last-24-hour scheduler invocation log was found. The external caller remains unverified.
+- PR #79 proposes a weekday GitHub Actions AMFI caller; it is not merged or active and requires the owner to configure repository secret `EXPENSA_AMFI_CRON_SECRET`. The Telegram budget-alert caller/schedule remains unknown.
+- PR #75 documentation now corrects the historical AMFI template credential mismatch and removes unsafe direct Production `db push` guidance from the investment tracking instructions.
+
+### Storage/Auth, offline, shared account and release
+
+- Production `expensa-media` bucket exists and currently has zero objects. Test has one object whose ownership/provenance must be established before cleanup.
+- Real avatar upload/removal, signed-URL expiry/refresh, cross-user Storage REST denial, account deletion and cleanup-failure recovery remain unverified pending a fresh disposable Test identity and actual uploaded-object proof.
+- Offline queue unit tests and PostgreSQL financial concurrency/retry CI pass, but real offline restart/reconnect, conflict resolution, and Web↔Android shared-account E2E remain partial.
+- PR #76 proposes a signed Android release workflow. It requires four GitHub Actions signing secrets and a valid owner-controlled keystore; no keystore or secret was created or shared. Physical-device testing remains pending.
+- Latest relevant CI evidence includes Web CI #439 / Android APK CI #83 for PR #75 (both passed). Debug APK artifacts are not signed release APKs.
+- No Web deployment, Android release, GitHub v1.0.0 release, or final publication approval has occurred.
+
+### Current safety record
+
+- Only the two additive Production migrations above were applied after the owner's explicit authorization.
+- No Production user/financial rows were changed.
+- No Auth users or Storage objects were deleted.
+- No Edge Function or secret was changed; no scheduler was activated.
+- No PR merged and no release published.
+
+**Phase 1 remains IN PROGRESS; v1.0.0 remains NOT READY.**
