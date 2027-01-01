@@ -1,0 +1,42 @@
+name: Production AMFI NAV Sync
+
+on:
+  schedule:
+    - cron: '0 18 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-amfi-nav-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Invoke authenticated Production AMFI sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Call the Production AMFI sync endpoint
+        shell: bash
+        env:
+          EXPENSA_AMFI_CRON_SECRET: ${{ secrets.EXPENSA_AMFI_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${EXPENSA_AMFI_CRON_SECRET:-}" ]]; then
+            echo "::error::Missing repository secret EXPENSA_AMFI_CRON_SECRET. Configure it in GitHub Actions secrets; never paste it into the repository."
+            exit 1
+          fi
+
+          response="$(curl --fail-with-body --silent --show-error \
+            --max-time 90 \
+            --retry 2 --retry-all-errors --retry-delay 15 \
+            --request POST \
+            --header "Authorization: Bearer ${EXPENSA_AMFI_CRON_SECRET}" \
+            --header "Content-Type: application/json" \
+            --data '{}' \
+            "https://mjtibponumrybuddbtph.supabase.co/functions/v1/amfi-nav-sync")"
+
+          printf '%s' "$response" | jq -e '.ok == true' >/dev/null
+          printf '%s\n' "$response"
