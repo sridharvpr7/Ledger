@@ -58,7 +58,7 @@ function shiftLocalDate(date: string, days: number): string {
 }
 
 export function hasExplicitSpokenTime(transcription: string): boolean {
-  return /(?:\b(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:[01]?\d|2[0-3])\s*(?:am|pm|a\\.m\\.|p\\.m\\.|mani|manikku|o'clock)\b|\b(?:at|around)\s+(?:[01]?\d|2[0-3])\b|\b(?:morning|afternoon|evening|night)\s+(?:[01]?\d|2[0-3])\b)/i.test(transcription);
+  return /(?:\b(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:[01]?\d|2[0-3])\s*(?:am|pm|a\.m\.|p\.m\.|mani|manikku|o'clock)\b|\b(?:at|around)\s+(?:[01]?\d|2[0-3])\b|\b(?:morning|afternoon|evening|night)\s+(?:[01]?\d|2[0-3])\b)/i.test(transcription);
 }
 
 export function resolveVoiceDateTime(
