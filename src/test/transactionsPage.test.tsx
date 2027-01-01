@@ -19,5 +19,6 @@ describe('unified transactions feed', () => {
     expect(within(featureFilter).getByRole('option', { name: 'Investments' })).toBeInTheDocument();
     expect(within(featureFilter).getByRole('option', { name: 'Bills' })).toBeInTheDocument();
     expect(within(featureFilter).getByRole('option', { name: 'Subscriptions' })).toBeInTheDocument();
+    expect(within(featureFilter).getByRole('option', { name: 'Recurring transfers' })).toBeInTheDocument();
   });
 });
