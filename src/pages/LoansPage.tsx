@@ -139,34 +139,34 @@ export function LoansPage({
         </button>
       </div>
 
-      <section className="ledger-card p-5 grid grid-cols-3 gap-4">
+      <section className={`ledger-card p-5 grid ${view === 'receivables' ? 'grid-cols-1' : 'grid-cols-3'} gap-4`}>
+        {view === 'all' && <div>
+          <div className="text-[12px]" style={{ color: 'var(--muted)' }}>Total debt</div>
+          <div className="text-[22px] font-bold tabular-nums mt-0.5">{formatMoney(totalDebt, currency, { masked })}</div>
+        </div>}
         <div>
           <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
-            Total debt
+            {view === 'receivables' ? 'Total to collect' : 'Receivable'}
           </div>
-          <div className="text-[22px] font-bold tabular-nums mt-0.5">
-            {formatMoney(totalDebt, currency, { masked })}
-          </div>
+          <div className="text-[22px] font-bold tabular-nums mt-0.5">{formatMoney(receivable, currency, { masked })}</div>
         </div>
-        <div>
-          <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
-            Receivable
-          </div>
-          <div className="text-[22px] font-bold tabular-nums mt-0.5">
-            {formatMoney(receivable, currency, { masked })}
-          </div>
-        </div>
-        <div>
-          <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
-            Net owed
-          </div>
-          <div className="text-[22px] font-bold tabular-nums mt-0.5">
-            {formatMoney(netOwed, currency, { masked })}
-          </div>
-        </div>
+        {view === 'all' && <div>
+          <div className="text-[12px]" style={{ color: 'var(--muted)' }}>Net owed</div>
+          <div className="text-[22px] font-bold tabular-nums mt-0.5">{formatMoney(netOwed, currency, { masked })}</div>
+        </div>}
       </section>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {visibleLoans.length === 0 ? (
+        <section className="ledger-card p-8 text-center space-y-3">
+          <h2 className="text-[16px] font-semibold">{view === 'receivables' ? 'Nothing to collect yet' : 'No loans or debts yet'}</h2>
+          <p className="text-[13px]" style={{ color: 'var(--muted)' }}>
+            {view === 'receivables' ? 'Add a person who owes you money to track the amount and payments.' : 'Add a loan or debt to start tracking it.'}
+          </p>
+          <button type="button" onClick={onOpenAdd} className="ledger-btn-primary mx-auto">
+            <Plus size={16} /> {view === 'receivables' ? 'Add amount to collect' : 'Add debt'}
+          </button>
+        </section>
+      ) : <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {visibleLoans.map((loan) => {
           const schedule = computeLoanSchedule({
             principal: loan.totalAmount,
@@ -302,7 +302,7 @@ export function LoansPage({
             </section>
           );
         })}
-      </div>
+      </div>}
 
       <Modal open={Boolean(editing)} onClose={() => setEditing(null)} title="Edit loan">
         {editing && (() => {
