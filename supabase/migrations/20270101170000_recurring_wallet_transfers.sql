@@ -182,6 +182,7 @@ begin
     )
     on conflict (user_id,idempotency_key) do update
       set status='executed', transaction_id=excluded.transaction_id,
+          amount=excluded.amount, currency=excluded.currency,
           error_message=null, retry_after=null;
 
     update public.recurring_wallet_transfers
