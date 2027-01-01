@@ -30,7 +30,7 @@ No new secret is introduced. The existing Edge Function secret `AI_PROVIDER_API_
 
 ## Receipt and category behaviour
 
-Telegram receipt photos continue through the existing OCR/extraction pipeline. OCR suggestions are matched only against the linked user's existing expense categories; AI-generated category creation is disabled for this Telegram flow. The receipt preview includes a direct existing-category picker, and receipt confirmation is blocked until a valid existing expense category is selected. Category IDs are checked against the linked user and expected transaction type before saving. The picker does not create or rename categories.
+Telegram receipt photos continue through the existing OCR/extraction pipeline. OCR first matches the linked user's existing expense categories. If no category matches and the receipt has a positive amount plus merchant or item evidence, Gemini may propose one specific new category. The server validates the proposed name and calls the service-role-only `create_ai_category_safe` RPC, which scopes creation to the linked user, serializes concurrent requests with an advisory lock, and relies on a normalized unique index to prevent duplicates. Generic names and weak/incomplete receipt evidence are rejected. If creation fails, the receipt remains reviewable and the user can select an existing category manually. The preview labels newly created categories as AI Created, and saving still requires the user's explicit Confirm action. Category IDs are checked against the linked user and expense type before saving.
 
 ## Current implementation limits
 
