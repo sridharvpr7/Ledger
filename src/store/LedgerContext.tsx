@@ -231,11 +231,33 @@ function makeId(_prefix: string): string {
   return newUuid();
 }
 
+function dispatchPushNotification(
+  userId: string,
+  record: ReturnType<typeof buildNotificationRecord>,
+  pushEnabled: boolean,
+  isOnline: boolean,
+  onError: (message: string) => void,
+): void {
+  if (!supabase || !userId || !pushEnabled || !isOnline) return;
+  void supabase.functions.invoke('send-push', {
+    body: {
+      userId,
+      notificationId: record.id,
+      title: record.title,
+      body: record.body,
+      actionRoute: record.actionRoute ?? 'overview',
+    },
+  }).then(({ error }) => {
+    if (error) onError(error.message);
+  }).catch(err => onError(String(err)));
+}
+
 function queueNotificationRecord(
   userId: string,
   record: ReturnType<typeof buildNotificationRecord>,
   isOnline: boolean,
   onError: (message: string) => void,
+  pushEnabled = false,
 ): void {
   if (!supabase || !userId) return;
   try {
@@ -251,6 +273,7 @@ function queueNotificationRecord(
       queuedAt: new Date().toISOString(),
     });
     if (isOnline) void flushOfflineQueue(userId).catch(err => onError(String(err)));
+    dispatchPushNotification(userId, record, pushEnabled, isOnline, onError);
   } catch (err) {
     onError(String(err));
   }
