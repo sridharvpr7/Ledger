@@ -9,7 +9,6 @@ import {
 import { computeLoanRepaymentBreakdown } from '../lib/loanCalculator';
 import { computeBudgetProgress, computeOverallBudgetProgress } from '../lib/finance';
 import type {
-  AppNotification,
   AppRoute,
   AssetLiability,
   Bill,
