@@ -223,6 +223,31 @@ function makeId(_prefix: string): string {
   return newUuid();
 }
 
+function queueNotificationRecord(
+  userId: string,
+  record: ReturnType<typeof buildNotificationRecord>,
+  isOnline: boolean,
+  onError: (message: string) => void,
+): void {
+  if (!supabase || !userId) return;
+  try {
+    enqueueOfflineMutation(userId, {
+      id: makeId('mutation'),
+      table: 'notifications',
+      operation: 'insert',
+      payload: {
+        id: record.id, user_id: userId, title: record.title, body: record.body,
+        kind: record.kind, is_read: false, action_route: record.actionRoute ?? null,
+        dedupe_key: record.dedupeKey ?? null, entity_id: record.entityId ?? null,
+      },
+      queuedAt: new Date().toISOString(),
+    });
+    if (isOnline) void flushOfflineQueue(userId).catch(err => onError(String(err)));
+  } catch (err) {
+    onError(String(err));
+  }
+}
+
 function addMoney(balance: number, change: number): number {
   return (Math.round(balance * 100) + Math.round(change * 100)) / 100;
 }
@@ -1544,27 +1569,18 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       const targetWallet = walletId ? data.wallets.find((w) => w.id === walletId) : undefined;
       if (!targetGoal || (walletId && !targetWallet)) return;
       if (walletId) {
-        const impact = evaluateNegativeBalanceImpact(data.wallets, [
-          { walletId, delta: -amount },
-        ]);
+        const impact = evaluateNegativeBalanceImpact(data.wallets, [{ walletId, delta: -amount }]);
         if (impact.requiresConfirmation && !options?.allowNegative) {
-          showToast('Negative balance confirmation required.', 'error');
-          return;
+          showToast('Negative balance confirmation required.', 'error'); return;
         }
       }
       const contribId = makeId('contribution');
       const prevBal = targetGoal.currentAmount;
       const nextBal = addMoney(prevBal, amount);
       const goalTx: GoalTransaction = {
-        id: contribId,
-        goalId,
-        walletId: walletId || undefined,
-        type: 'contribution',
-        amount,
+        id: contribId, goalId, walletId: walletId || undefined, type: 'contribution', amount,
         note: options?.note?.trim() || (targetWallet ? `From ${targetWallet.name}` : 'Goal contribution'),
-        previousBalance: prevBal,
-        newBalance: nextBal,
-        occurredAt: new Date().toISOString(),
+        previousBalance: prevBal, newBalance: nextBal, occurredAt: new Date().toISOString(),
       };
       if (sessionMode === 'supabase' && supabase && !queueFinancialMutation(data.profile.id, 'goal_contribution', 'upsert', {
         id: contribId, goal_id: goalId, wallet_id: walletId ?? null, amount,
@@ -1574,55 +1590,38 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
       const pct = targetGoal.targetAmount > 0 ? Math.round((nextBal / targetGoal.targetAmount) * 100) : 0;
       const milestone = getGoalMilestoneCrossed(pct);
-
-      setData((prev) => {
-        const nextNotifications = [...prev.notifications];
-        const contribNotif = buildNotificationRecord(makeId('notif'), {
-          title: `Goal contribution: ${targetGoal.name}`,
-          body: `Added ${amount} (${nextBal} of ${targetGoal.targetAmount}).`,
-          kind: 'goal',
-          actionRoute: 'goals',
-          entityId: goalId,
-          dedupeKey: `goal-contrib-${contribId}`,
-        });
-        if (!hasDuplicateNotification(nextNotifications, contribNotif.dedupeKey)) {
-          nextNotifications.unshift(contribNotif);
+      const notificationRecords = [buildNotificationRecord(makeId('notif'), {
+        title: `Goal contribution: ${targetGoal.name}`,
+        body: `Added ${amount} (${nextBal} of ${targetGoal.targetAmount}).`,
+        kind: 'goal', actionRoute: 'goals', entityId: goalId,
+        dedupeKey: `goal-contrib-${contribId}`,
+      })];
+      if (milestone) notificationRecords.push(buildNotificationRecord(makeId('notif'), {
+        title: milestone === 100 ? `Goal achieved: ${targetGoal.name}!` : `Goal milestone (${milestone}%): ${targetGoal.name}`,
+        body: milestone === 100
+          ? `You reached your target of ${targetGoal.targetAmount} for ${targetGoal.name}.`
+          : `${targetGoal.name} reached ${milestone}% of its target.`,
+        kind: 'goal', actionRoute: 'goals', entityId: goalId,
+        dedupeKey: `goal-${goalId}-milestone-${milestone}`,
+      }));
+      for (const notification of notificationRecords) {
+        if (!hasDuplicateNotification(data.notifications, notification.dedupeKey)) {
+          queueNotificationRecord(data.profile.id, notification, isOnline,
+            msg => showToast(`Goal saved; notification sync pending: ${msg}`, 'error'));
         }
-        if (milestone) {
-          const mKey = `goal-${goalId}-milestone-${milestone}`;
-          if (!hasDuplicateNotification(nextNotifications, mKey)) {
-            nextNotifications.unshift(
-              buildNotificationRecord(makeId('notif'), {
-                title: milestone === 100 ? `Goal achieved: ${targetGoal.name}!` : `Goal milestone (${milestone}%): ${targetGoal.name}`,
-                body:
-                  milestone === 100
-                    ? `You reached your target of ${targetGoal.targetAmount} for ${targetGoal.name}.`
-                    : `${targetGoal.name} reached ${milestone}% of its target.`,
-                kind: 'goal',
-                actionRoute: 'goals',
-                entityId: goalId,
-                dedupeKey: mKey,
-              }),
-            );
-          }
-        }
-        return {
-          ...prev,
-          goals: prev.goals.map((g) =>
-            g.id === goalId ? { ...g, currentAmount: nextBal } : g,
-          ),
-          goalTransactions: [goalTx, ...(prev.goalTransactions ?? [])],
-          wallets: walletId
-            ? prev.wallets.map((w) =>
-                w.id === walletId ? { ...w, balance: addMoney(w.balance, -amount) } : w,
-              )
-            : prev.wallets,
-          notifications: nextNotifications,
-        };
-      });
+      }
+      setData(prev => ({
+        ...prev,
+        goals: prev.goals.map(g => g.id === goalId ? { ...g, currentAmount: nextBal } : g),
+        goalTransactions: [goalTx, ...(prev.goalTransactions ?? [])],
+        wallets: walletId
+          ? prev.wallets.map(w => w.id === walletId ? { ...w, balance: addMoney(w.balance, -amount) } : w)
+          : prev.wallets,
+        notifications: [...notificationRecords.filter(n => !hasDuplicateNotification(prev.notifications, n.dedupeKey)), ...prev.notifications],
+      }));
       showToast('Contribution added to goal', 'success');
     },
-    [data.goals, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+    [data.goals, data.notifications, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const deleteGoal = useCallback(
