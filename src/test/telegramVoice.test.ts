@@ -101,4 +101,41 @@ describe('Telegram voice transaction foundation', () => {
     expect(draft.transaction_type).toBe('expense');
     expect(draft.amount).toBe(150);
   });
+  it('extracts a valid income draft without creating a transaction', async () => {
+    vi.stubGlobal('Deno', { env: { get: () => 'test-key' } });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(geminiResponse(JSON.stringify({
+      transaction_type: 'income', amount: 25000, currency: 'INR', description: 'Salary',
+      category: 'Salary', transaction_date: '2027-01-01', detected_language: 'Tanglish',
+      confidence: 0.96, clarification: null,
+    }))));
+    const draft = await extractVoiceTransaction('Innaiku salary 25000 vandhurukku', ['Salary'], 'INR', '2027-01-01');
+    expect(draft.transaction_type).toBe('income');
+    expect(draft.amount).toBe(25000);
+    expect(draft.clarification).toBeNull();
+  });
+
+  it('asks for clarification instead of defaulting an unsupported spoken currency', async () => {
+    vi.stubGlobal('Deno', { env: { get: () => 'test-key' } });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(geminiResponse(JSON.stringify({
+      transaction_type: 'expense', amount: 500, currency: 'JPY', description: 'Taxi',
+      category: null, transaction_date: '2027-01-01', detected_language: 'English',
+      confidence: 0.9, clarification: null,
+    }))));
+    const draft = await extractVoiceTransaction('I spent 500 yen on taxi', [], 'INR', '2027-01-01');
+    expect(draft.currency).toBeNull();
+    expect(draft.clarification).toContain('spoken currency');
+  });
+
+  it('rejects impossible calendar dates and requests clarification', async () => {
+    vi.stubGlobal('Deno', { env: { get: () => 'test-key' } });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(geminiResponse(JSON.stringify({
+      transaction_type: 'expense', amount: 50, currency: 'INR', description: 'Tea',
+      category: null, transaction_date: '2027-02-31', detected_language: 'English',
+      confidence: 0.95, clarification: null,
+    }))));
+    const draft = await extractVoiceTransaction('Spent 50 on tea on February 31', [], 'INR', '2027-01-01');
+    expect(draft.transaction_date).toBeNull();
+    expect(draft.clarification).toContain('date');
+  });
+
 });
