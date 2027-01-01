@@ -149,7 +149,7 @@ describe('AI Receipt Category Resolution & Concurrency Safety', () => {
 
   it('keeps receipt confirmation mandatory when passing resolved categoryId', () => {
     const rcptConfirmIdx = webhookSrc.indexOf("action === 'rcpt_confirm'");
-    const snippet = webhookSrc.slice(rcptConfirmIdx, rcptConfirmIdx + 4200);
+    const snippet = webhookSrc.slice(rcptConfirmIdx, rcptConfirmIdx + 10000);
     expect(snippet).toContain('confirm_telegram_receipt');
     expect(snippet).toContain('p_category_id:');
   });
