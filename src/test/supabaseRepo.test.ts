@@ -46,7 +46,7 @@ describe('Supabase dataset hydration', () => {
     mockFrom.mockImplementation((table: string) => queryFor(table));
   });
 
-  it.each(['goal_transactions', 'loan_transactions'])(
+  it.each(['goal_transactions', 'loan_transactions', 'subscription_payments'])(
     'does not turn a failed %s read into an empty history', async (table) => {
       failedTable.value = table;
       await expect(fetchOrSeedUserDataset('user-1', 'test@example.com', 'Test User'))
@@ -94,6 +94,32 @@ describe('Supabase dataset hydration', () => {
     expect(dataset.subscriptions).toHaveLength(2);
     expect(dataset.subscriptions[0].color).toBe('#44D9AA');
     expect(dataset.subscriptions[1].color).toBe('#A791FF');
+  });
+
+  it('maps durable subscription payment history including reversal state', async () => {
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'subscription_payments') {
+        const query: Record<string, unknown> = {};
+        for (const method of ['select', 'eq', 'order', 'limit']) query[method] = vi.fn(() => query);
+        query.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+          Promise.resolve({ data: [{
+            id: 'payment-1', subscription_id: 'sub-1', wallet_id: 'wallet-1',
+            transaction_id: 'tx-1', amount: '219.00', currency: 'INR',
+            paid_at: '2027-01-01T10:00:00.000Z', status: 'reversed',
+            reversed_at: '2027-01-01T11:00:00.000Z',
+          }], error: null }).then(resolve, reject);
+        return query;
+      }
+      return queryFor(table);
+    });
+
+    const dataset = await fetchOrSeedUserDataset('user-payment', 'test@example.com', 'Test User');
+    expect(dataset.subscriptionPayments).toEqual([{
+      id: 'payment-1', subscriptionId: 'sub-1', walletId: 'wallet-1',
+      transactionId: 'tx-1', amount: 219, currency: 'INR',
+      paidAt: '2027-01-01T10:00:00.000Z', status: 'reversed',
+      reversedAt: '2027-01-01T11:00:00.000Z',
+    }]);
   });
 
   it('deduplicates concurrent dataset hydration for the same user', async () => {
