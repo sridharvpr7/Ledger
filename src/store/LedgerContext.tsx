@@ -169,6 +169,7 @@ interface LedgerContextValue {
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   deleteNotification: (id: string) => void;
+  clearAllNotifications: () => void;
 
   // Reminders & Push
   addReminder: (
@@ -2490,6 +2491,23 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     [data.profile.id, sessionMode, showToast],
   );
 
+  const clearAllNotifications = useCallback(() => {
+    if (data.notifications.length === 0) return;
+    const previous = data.notifications;
+    setData(prev => ({ ...prev, notifications: [] }));
+    if (sessionMode === 'supabase' && supabase) {
+      void runSupabaseSync(
+        supabase.from('notifications').delete().eq('user_id', data.profile.id),
+        (msg) => {
+          setData(prev => prev.profile.id === data.profile.id && prev.notifications.length === 0
+            ? { ...prev, notifications: previous }
+            : prev);
+          showToast(`Could not clear notifications: ${msg}`, 'error');
+        },
+      );
+    }
+  }, [data.notifications, data.profile.id, sessionMode, showToast]);
+
   // Automatic budget threshold notifications (50%, 75%, 90%, 100%) with deduplication
   useEffect(() => {
     if (!data.profile.budgetWarnings || !data.profile.id) return;
@@ -3228,6 +3246,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       markNotificationRead,
       markAllNotificationsRead,
       deleteNotification,
+      clearAllNotifications,
       addReminder,
       updateReminder,
       deleteReminder,
@@ -3319,6 +3338,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       markNotificationRead,
       markAllNotificationsRead,
       deleteNotification,
+      clearAllNotifications,
       addReminder,
       updateReminder,
       deleteReminder,
