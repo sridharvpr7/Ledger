@@ -226,6 +226,96 @@ Deno.serve(async (req) => {
 
       const [action, targetId, extra] = dataStr.split(':');
 
+      if (action === 'voice_cancel' && targetId) {
+        const {data: cancelled}=await supabase.from('telegram_pending_voice_transactions').update({status:'cancelled',updated_at:new Date().toISOString()})
+          .eq('id',targetId).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId)
+          .in('status',['pending','awaiting_details']).gt('expires_at',new Date().toISOString()).select('id').maybeSingle();
+        await answerCallbackQuery(botToken,cq.id,cancelled?'Cancelled':'Draft expired or unavailable.');
+        if(cancelled)await sendTelegramMessage(botToken,chatId,'❌ Voice transaction discarded. Nothing was saved.');
+        return new Response('OK',{status:200});
+      }
+      if (action === 'voice_wallet' && targetId && extra) {
+        const walletId=extra;
+        const {data: pending}=await supabase.from('telegram_pending_voice_transactions').select('*').eq('id',targetId)
+          .eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending').gt('expires_at',new Date().toISOString()).maybeSingle();
+        const {data: wallet}=await supabase.from('wallets').select('id,name,currency').eq('id',walletId).eq('user_id',linked.userId).maybeSingle();
+        if(!pending||!wallet){await answerCallbackQuery(botToken,cq.id,'Draft or account unavailable.');return new Response('OK',{status:200});}
+        const draft={...(pending.draft as Record<string,unknown>),wallet_id:wallet.id,wallet_name:wallet.name};
+        if(draft.currency!==wallet.currency){await answerCallbackQuery(botToken,cq.id,'Account currency does not match.');return new Response('OK',{status:200});}
+        await supabase.from('telegram_pending_voice_transactions').update({draft,updated_at:new Date().toISOString()}).eq('id',pending.id).eq('user_id',linked.userId).eq('status','pending');
+        await answerCallbackQuery(botToken,cq.id,'Account selected.');
+        await sendTelegramMessage(botToken,chatId,voicePreview(draft,String(pending.original_transcription),String(wallet.name)),voiceKeyboard(String(pending.id)));
+        return new Response('OK',{status:200});
+      }
+      if (action === 'voice_edit' && targetId) {
+        const {data: pending}=await supabase.from('telegram_pending_voice_transactions').select('id,status,expires_at')
+          .eq('id',targetId).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).maybeSingle();
+        if(!pending||pending.status!=='pending'||new Date(pending.expires_at).getTime()<=Date.now()){await answerCallbackQuery(botToken,cq.id,'Draft expired or unavailable.');return new Response('OK',{status:200});}
+        await answerCallbackQuery(botToken,cq.id);
+        await sendTelegramMessage(botToken,chatId,'Choose a field to edit:',{inline_keyboard:[
+          [{text:'Amount',callback_data:`voice_field:${targetId}:amount`},{text:'Type',callback_data:`voice_field:${targetId}:transaction_type`}],
+          [{text:'Description',callback_data:`voice_field:${targetId}:description`},{text:'Date',callback_data:`voice_field:${targetId}:transaction_date`}],
+        ]});
+        return new Response('OK',{status:200});
+      }
+      if (action === 'voice_field' && targetId && extra) {
+        const allowed=['amount','transaction_type','description','transaction_date'];
+        if(!allowed.includes(extra)){await answerCallbackQuery(botToken,cq.id,'Invalid field.');return new Response('OK',{status:200});}
+        const {data: pending}=await supabase.from('telegram_pending_voice_transactions').select('id,draft')
+          .eq('id',targetId).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending').gt('expires_at',new Date().toISOString()).maybeSingle();
+        if(!pending){await answerCallbackQuery(botToken,cq.id,'Draft expired.');return new Response('OK',{status:200});}
+        const draft={...(pending.draft as Record<string,unknown>),editing_field:extra};
+        await supabase.from('telegram_pending_voice_transactions').update({draft,status:'awaiting_details',updated_at:new Date().toISOString()}).eq('id',targetId).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending');
+        const prompts:Record<string,string>={amount:'Send the new positive amount:',transaction_type:'Reply income or expense:',description:'Send the new description:',transaction_date:'Send the date as YYYY-MM-DD:'};
+        await answerCallbackQuery(botToken,cq.id);
+        await sendTelegramMessage(botToken,chatId,prompts[extra]);
+        return new Response('OK',{status:200});
+      }
+      if (action === 'voice_overdraft' && targetId) {
+        const {data: pending}=await supabase.from('telegram_pending_voice_transactions').select('*').eq('id',targetId)
+          .eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending').gt('expires_at',new Date().toISOString()).maybeSingle();
+        if(!pending){await answerCallbackQuery(botToken,cq.id,'Draft expired or unavailable.');return new Response('OK',{status:200});}
+        const draft={...(pending.draft as Record<string,unknown>),allow_negative:true};
+        await supabase.from('telegram_pending_voice_transactions').update({draft,updated_at:new Date().toISOString()}).eq('id',pending.id).eq('user_id',linked.userId).eq('status','pending');
+        const {data: result,error}=await supabase.rpc('confirm_telegram_voice_transaction',{p_pending_id:pending.id,p_user_id:linked.userId,p_telegram_user_id:tgUserId});
+        if(error||!result?.success){console.error('Voice overdraft confirmation failed:',error);await answerCallbackQuery(botToken,cq.id,'Not saved.');await sendTelegramMessage(botToken,chatId,'⚠️ Transaction was not saved. Please review it in EXPENSA.');return new Response('OK',{status:200});}
+        await answerCallbackQuery(botToken,cq.id,result.already_confirmed?'Already saved.':'Overdraft approved and saved.');
+        await sendTelegramMessage(botToken,chatId,`✅ <b>Transaction saved to EXPENSA</b>\n${escapeTelegramHtml(String(draft.description))}: ${formatCurrency(Number(draft.amount),String(draft.currency))}\n⚠️ Negative balance explicitly approved.`);
+        return new Response('OK',{status:200});
+      }
+      if (action === 'voice_confirm' && targetId) {
+        const {data: pending}=await supabase.from('telegram_pending_voice_transactions').select('*').eq('id',targetId)
+          .eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).maybeSingle();
+        if(!pending){await answerCallbackQuery(botToken,cq.id,'Draft not found.');return new Response('OK',{status:200});}
+        const draft=pending.draft as Record<string,unknown>;
+        if(pending.status!=='pending'||new Date(pending.expires_at).getTime()<=Date.now()){await answerCallbackQuery(botToken,cq.id,'Draft expired or unavailable.');return new Response('OK',{status:200});}
+        if(draft.clarification){await answerCallbackQuery(botToken,cq.id,'Please clarify first.');await sendTelegramMessage(botToken,chatId,String(draft.clarification));return new Response('OK',{status:200});}
+        if(!draft.wallet_id){
+          const {data: wallets}=await supabase.from('wallets').select('id,name').eq('user_id',linked.userId).order('sort_order').order('name');
+          await answerCallbackQuery(botToken,cq.id,'Select an account first.');
+          if(!wallets?.length){await sendTelegramMessage(botToken,chatId,'⚠️ Create an account in EXPENSA before confirming this transaction.');}
+          else await sendTelegramMessage(botToken,chatId,'Choose the account for this transaction:',voiceKeyboard(String(pending.id),(wallets??[]) as Array<{id:string;name:string}>));
+          return new Response('OK',{status:200});
+        }
+        const {data: result,error}=await supabase.rpc('confirm_telegram_voice_transaction',{p_pending_id:pending.id,p_user_id:linked.userId,p_telegram_user_id:tgUserId});
+        if(error||!result?.success){
+          if((error?.message??'').toLowerCase().includes('negative balance')){
+            const {data: wallet}=await supabase.from('wallets').select('name,balance').eq('id',draft.wallet_id).eq('user_id',linked.userId).maybeSingle();
+            const balance=Number(wallet?.balance??0), amount=Number(draft.amount), nextBalance=Math.round((balance-amount)*100)/100;
+            await answerCallbackQuery(botToken,cq.id,'Overdraft approval required.');
+            await sendTelegramMessage(botToken,chatId,`⚠️ <b>Negative balance warning</b>\n${escapeTelegramHtml(String(wallet?.name??'Account'))}: ${formatCurrency(balance,String(draft.currency))} → <b>${formatCurrency(nextBalance,String(draft.currency))}</b>\n\nDo you explicitly want to continue?`,{inline_keyboard:[[{text:'⚠️ Continue and Save',callback_data:`voice_overdraft:${pending.id}`},{text:'❌ Cancel',callback_data:`voice_cancel:${pending.id}`}]]});
+            return new Response('OK',{status:200});
+          }
+          console.error('Telegram voice confirmation failed:',error);
+          await answerCallbackQuery(botToken,cq.id,'Not saved. Please review and retry.');
+          await sendTelegramMessage(botToken,chatId,'⚠️ Transaction was not saved. Please check the amount, date, category and account, then retry.');
+          return new Response('OK',{status:200});
+        }
+        await answerCallbackQuery(botToken,cq.id,result.already_confirmed?'Already saved.':'Saved!');
+        await sendTelegramMessage(botToken,chatId,`✅ <b>Transaction saved to EXPENSA</b>\n${escapeTelegramHtml(String(draft.description))}: ${formatCurrency(Number(draft.amount),String(draft.currency))}`);
+        return new Response('OK',{status:200});
+      }
+
       if ((action === 'rcpt_confirm' || action === 'rcpt_overdraft') && targetId) {
         const isOverdraftConfirm = action === 'rcpt_overdraft';
         const { data: pending } = await supabase
