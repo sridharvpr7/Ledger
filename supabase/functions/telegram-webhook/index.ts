@@ -137,12 +137,25 @@ function voicePreview(draft: Record<string, unknown>, transcription: string, wal
     '<b>WAITING FOR YOUR CONFIRMATION — nothing has been saved.</b>',
   ].filter(Boolean).join('\n');
 }
-function voiceKeyboard(id: string, walletOptions: Array<{id:string;name:string}> = []) {
+function voiceKeyboard(
+  id: string,
+  walletOptions: Array<{id:string;name:string}> = [],
+  walletPage = 0,
+  hasMoreWallets = false,
+) {
   const rows: Array<Array<{text:string;callback_data:string}>> = [
     [{text:'✅ Confirm Transaction',callback_data:`voice_confirm:${id}`},{text:'✏️ Edit Details',callback_data:`voice_edit:${id}`}],
     [{text:'❌ Cancel',callback_data:`voice_cancel:${id}`}],
   ];
-  if (walletOptions.length > 0) rows.splice(1,0,...walletOptions.slice(0,20).map(w=>[{text:`🏦 ${w.name.slice(0,48)}`,callback_data:`voice_wallet:${id}:${w.id}`} ]));
+  if (walletOptions.length > 0) {
+    rows.splice(1,0,...walletOptions.slice(0,20).map(w=>[{text:`🏦 ${w.name.slice(0,48)}`,callback_data:`voice_wallet:${id}:${w.id}`} ]));
+  }
+  if (walletPage > 0 || hasMoreWallets) {
+    const navigation: Array<{text:string;callback_data:string}> = [];
+    if (walletPage > 0) navigation.push({text:'⬅️ Previous accounts',callback_data:`voice_wallets:${id}:${walletPage-1}`});
+    if (hasMoreWallets) navigation.push({text:'More accounts ➡️',callback_data:`voice_wallets:${id}:${walletPage+1}`});
+    rows.splice(1,0,navigation);
+  }
   return {inline_keyboard:rows};
 }
 
@@ -298,10 +311,13 @@ Deno.serve(async (req) => {
         const {data: pending}=await supabase.from('telegram_pending_voice_transactions').select('*')
           .eq('id',targetId).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending')
           .gt('expires_at',new Date().toISOString()).maybeSingle();
-        const {data: wallets}=await supabase.from('wallets').select('id,name').eq('user_id',linked.userId).order('sort_order').order('name').limit(20);
-        if(!pending||!wallets?.length){await answerCallbackQuery(botToken,cq.id,'No accounts available.');return new Response('OK',{status:200});}
+        const walletPage=Math.max(0,Number.parseInt(extra??'0',10)||0);
+        const {data: wallets,count: walletCount}=await supabase.from('wallets').select('id,name',{count:'exact'})
+          .eq('user_id',linked.userId).order('sort_order').order('name').range(walletPage*20,walletPage*20+19);
+        if(!pending||!wallets?.length){await answerCallbackQuery(botToken,cq.id,'No accounts available on this page.');return new Response('OK',{status:200});}
         await answerCallbackQuery(botToken,cq.id);
-        await sendTelegramMessage(botToken,chatId,'Choose an account:',voiceKeyboard(String(pending.id),wallets as Array<{id:string;name:string}>));
+        const hasMore=walletPage*20+wallets.length<(walletCount??0);
+        await sendTelegramMessage(botToken,chatId,'Choose an account:',voiceKeyboard(String(pending.id),wallets as Array<{id:string;name:string}>,walletPage,hasMore));
         return new Response('OK',{status:200});
       }
       if (action === 'voice_field' && targetId && extra) {
@@ -340,7 +356,7 @@ Deno.serve(async (req) => {
           const {data: wallets}=await supabase.from('wallets').select('id,name').eq('user_id',linked.userId).order('sort_order').order('name');
           await answerCallbackQuery(botToken,cq.id,'Select an account first.');
           if(!wallets?.length){await sendTelegramMessage(botToken,chatId,'⚠️ Create an account in EXPENSA before confirming this transaction.');}
-          else await sendTelegramMessage(botToken,chatId,'Choose the account for this transaction:',voiceKeyboard(String(pending.id),(wallets??[]) as Array<{id:string;name:string}>));
+          else await sendTelegramMessage(botToken,chatId,'Choose the account for this transaction:',voiceKeyboard(String(pending.id),(wallets??[]).slice(0,20) as Array<{id:string;name:string}>,0,(wallets??[]).length>20));
           return new Response('OK',{status:200});
         }
         const {data: result,error}=await supabase.rpc('confirm_telegram_voice_transaction',{p_pending_id:pending.id,p_user_id:linked.userId,p_telegram_user_id:tgUserId});
@@ -1812,7 +1828,7 @@ Deno.serve(async (req) => {
         draft,status:'pending',expires_at:new Date(Date.now()+30*60*1000).toISOString(),
       }).select('id').single();
       if(pendingError||!pending){console.error('Could not create Telegram voice draft:',pendingError);await sendTelegramMessage(botToken,chatId,'⚠️ I could not create a safe preview. Nothing was saved. Please try again.');return new Response('OK',{status:200});}
-      const keyboard=voiceKeyboard(String(pending.id),selectedWallet?[]:walletRows);
+      const keyboard=voiceKeyboard(String(pending.id),selectedWallet?[]:walletRows.slice(0,20),0,!selectedWallet&&walletRows.length>20);
       await sendTelegramMessage(botToken,chatId,voicePreview(draft,transcript.transcription,selectedWallet?.name??null),keyboard);
       return new Response('OK',{status:200});
       } catch (voiceError) {
