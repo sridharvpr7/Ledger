@@ -250,6 +250,7 @@ export interface RecurringWalletTransfer {
   toWalletId: string;
   amount: number;
   currency: CurrencyCode;
+  timezone: string;
   description: string;
   cadence: RecurringTransferCadence;
   startAt: string;
