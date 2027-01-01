@@ -34,13 +34,17 @@ describe('loan repayment principal and interest accounting', () => {
     });
   });
 
-  it('does not reduce principal when the payment is fully consumed by interest', () => {
-    const result = computeLoanRepaymentBreakdown(reducingAnnualLoan, 5);
+  it('does not reduce principal below zero when a payment exceeds the outstanding balance', () => {
+    const result = computeLoanRepaymentBreakdown({
+      ...reducingAnnualLoan,
+      interestRate: 0,
+      calculationMethod: 'zero_interest',
+    }, 1500);
 
     expect(result).toEqual({
-      principalAmount: 0,
-      interestAmount: 5,
-      nextRemainingBalance: 1000,
+      principalAmount: 1000,
+      interestAmount: 0,
+      nextRemainingBalance: 0,
     });
   });
 });
