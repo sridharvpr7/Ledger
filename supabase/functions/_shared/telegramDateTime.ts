@@ -43,7 +43,16 @@ export function isValidLocalDate(value: string): boolean {
 
 export function normalizeLocalTime(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const match = value.trim().match(/^(\d{1,2}):(\d{2})$/);
+  const trimmed = value.trim();
+  const twelveHour = trimmed.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/i);
+  if (twelveHour) {
+    const hour = Number(twelveHour[1]);
+    const minute = Number(twelveHour[2] ?? '00');
+    if (hour < 1 || hour > 12 || minute > 59) return null;
+    const convertedHour = (hour % 12) + (twelveHour[3].toUpperCase() === 'PM' ? 12 : 0);
+    return `${String(convertedHour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  }
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})$/);
   if (!match) return null;
   const hour = Number(match[1]);
   const minute = Number(match[2]);
