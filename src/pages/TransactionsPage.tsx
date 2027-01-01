@@ -313,7 +313,6 @@ export function TransactionsPage({
               <option value="goal">Goals</option>
               <option value="challenge">Savings challenges</option>
               <option value="investment">Investments</option>
-              <option value="challenge">Savings challenges</option>
               <option value="bill">Bills</option>
               <option value="subscription">Subscriptions</option>
             </select>
