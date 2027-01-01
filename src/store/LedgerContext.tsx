@@ -2584,7 +2584,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       for (const schedule of due) {
         const { data: result, error } = await supabase.rpc('execute_recurring_wallet_transfer', {
           p_schedule_id: schedule.id,
-          p_scheduled_for: schedule.nextRunAt,
+          p_scheduled_for: schedule.nextRunAt!,
         });
         if (error) showToast(`Recurring transfer failed: ${error.message}`, 'error');
         else if (result?.status === 'failed') showToast(`Recurring transfer failed: ${result.error ?? 'Insufficient funds or invalid wallet'}`, 'error');
