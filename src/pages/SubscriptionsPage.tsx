@@ -251,9 +251,25 @@ export function SubscriptionsPage({
                         {formatDateShort(payment.paidAt)} · {payment.status === 'reversed' ? 'Reversed' : 'Paid'}
                       </div>
                     </div>
-                    <span className="text-[14px] font-semibold tabular-nums">
-                      {formatMoney(payment.amount, payment.currency, { masked })}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[14px] font-semibold tabular-nums">
+                        {formatMoney(payment.amount, payment.currency, { masked })}
+                      </span>
+                      {payment.status === 'paid' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm('Reverse this subscription payment? The linked expense will be removed and the wallet balance restored.')) {
+                              reverseSubscriptionPayment(payment.id);
+                            }
+                          }}
+                          className="text-[11px] px-2 py-1 rounded-lg"
+                          style={{ color: 'var(--neg)', background: 'var(--field)' }}
+                        >
+                          Reverse
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
