@@ -97,9 +97,14 @@ export function RecurringTransfersPage() {
     if (!Number.isFinite(amountValue) || amountValue <= 0 || Number(amountValue.toFixed(2)) !== amountValue) {
       setError('Enter a valid amount with at most two decimal places.'); return;
     }
-    const startIso = new Date(startAt).toISOString();
-    const endIso = endAt ? new Date(endAt).toISOString() : undefined;
-    if (endIso && new Date(endIso) < new Date(startIso)) {
+    const startDate = new Date(startAt);
+    const endDate = endAt ? new Date(endAt) : null;
+    if (!startAt || Number.isNaN(startDate.getTime()) || (endDate && Number.isNaN(endDate.getTime()))) {
+      setError('Choose a valid start date and time.'); return;
+    }
+    const startIso = startDate.toISOString();
+    const endIso = endDate?.toISOString();
+    if (endDate && endDate < startDate) {
       setError('End date must be after the start date.'); return;
     }
     const saved = editing
