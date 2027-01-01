@@ -197,6 +197,7 @@ Deno.serve(async (req) => {
       update_id?: number;
       message?: {
         message_id: number;
+        date?: number;
         from?: { id: number; username?: string; first_name?: string };
         chat: { id: number };
         text?: string;
@@ -1902,7 +1903,7 @@ Deno.serve(async (req) => {
       const {data: cats}=await supabase.from('categories').select('id,name,type').eq('user_id',linked.userId).order('sort_order').order('name');
       const categoryRows=(cats??[]) as Array<{id:string;name:string;type:string}>;
       const timezone=String(profile?.timezone||'UTC');
-      const capturedAt=new Date();
+      const capturedAt=typeof msg.date==='number'?new Date(msg.date*1000):new Date();
       const localNow=getLocalDateTimeParts(capturedAt,timezone);
       const extracted=await extractVoiceTransaction(transcript.transcription,categoryRows.map(c=>c.name),currency,localNow.date,localNow.time);
       const resolvedDateTime=resolveVoiceDateTime(transcript.transcription,extracted.transaction_date,extracted.transaction_time,capturedAt,timezone);
@@ -1989,7 +1990,8 @@ Deno.serve(async (req) => {
         await sendTelegramMessage(botToken, chatId, `❌ ${extraction.error || 'Could not analyze receipt.'}`);
         return new Response('OK', { status: 200 });
       }
-      const receiptLocalNow = getLocalDateTimeParts(new Date(), String(profile?.timezone || 'UTC'));
+      const receiptCapturedAt = typeof msg.date === 'number' ? new Date(msg.date * 1000) : new Date();
+      const receiptLocalNow = getLocalDateTimeParts(receiptCapturedAt, String(profile?.timezone || 'UTC'));
       extraction.data.date = extraction.data.date && isValidLocalDate(extraction.data.date) ? extraction.data.date : receiptLocalNow.date;
       extraction.data.time = normalizeLocalTime(extraction.data.time) ?? receiptLocalNow.time;
       extraction.data.uncertainFields = extraction.data.uncertainFields.filter((field) => field !== 'date' && field !== 'time');
