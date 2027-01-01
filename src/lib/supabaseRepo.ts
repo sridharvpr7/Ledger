@@ -360,7 +360,7 @@ async function fetchOrSeedUserDatasetImpl(
     status: p.status,
     reversedAt: p.reversed_at ?? undefined,
   }));
-\n  const bills: Bill[] = (billsRes.data ?? []).map((b) => ({
+  const bills: Bill[] = (billsRes.data ?? []).map((b) => ({
     id: b.id,
     name: b.name,
     amount: Number(b.amount),
