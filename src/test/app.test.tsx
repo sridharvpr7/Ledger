@@ -21,10 +21,10 @@ describe('LEDGER application integration', () => {
 
     // Navigate to Transactions and filter
     fireEvent.click(screen.getAllByRole('button', { name: 'Transactions' })[0]);
-    expect(screen.getByPlaceholderText('Search transactions')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search all activity')).toBeInTheDocument();
     expect(screen.getByText('Swiggy')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByPlaceholderText('Search transactions'), {
+    fireEvent.change(screen.getByPlaceholderText('Search all activity'), {
       target: { value: 'Netflix' },
     });
     expect(screen.getByText('Netflix')).toBeInTheDocument();
