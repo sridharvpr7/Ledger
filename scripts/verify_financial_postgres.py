@@ -124,6 +124,25 @@ create table loan_transactions(
 create table goals(id uuid primary key, user_id uuid not null, name text not null,
  icon text not null, color text not null, target_amount numeric(14,2) not null,
  current_amount numeric(14,2) not null, target_date date);
+create table user_mutual_fund_transactions (
+ id uuid primary key default gen_random_uuid(),
+ user_id uuid not null references auth.users(id) on delete cascade,
+ scheme_code text not null, scheme_name text not null,
+ tx_kind text not null check (tx_kind in ('purchase','sip','additional_purchase','redemption')),
+ units numeric(16,4) not null check (units > 0), nav numeric(14,4) not null check (nav >= 0),
+ fees numeric(14,2) not null default 0, total_amount numeric(14,2) not null,
+ tx_date date not null, notes text, created_at timestamptz not null default now()
+);
+create table user_stock_transactions (
+ id uuid primary key default gen_random_uuid(),
+ user_id uuid not null references auth.users(id) on delete cascade,
+ symbol text not null, company_name text not null,
+ exchange text not null check (exchange in ('NSE','BSE')),
+ tx_kind text not null check (tx_kind in ('buy','sell')),
+ quantity numeric(16,4) not null check (quantity > 0), price numeric(14,2) not null check (price >= 0),
+ fees numeric(14,2) not null default 0, total_amount numeric(14,2) not null,
+ tx_date date not null, notes text, created_at timestamptz not null default now()
+);
 """
 
 def tests():
@@ -139,9 +158,53 @@ def tests():
                       "20261228083744_delete_saving_challenge.sql",
                       "20261231004500_phase1_protect_loan_history_mutations.sql",
                       "20261231005500_phase1_lock_loan_balance_and_history_deletion.sql",
-                      "20261231005600_phase1_secure_financial_record_edits.sql"):
+                      "20261231005600_phase1_secure_financial_record_edits.sql",
+                      "20261231083422_prod_phase1_investment_amount_guards.sql"):
         query((ROOT / "supabase/migrations" / migration).read_text(encoding="utf-8-sig"))
         print("APPLIED", migration, flush=True)
+    query(f"""
+      DO $investment_amount_checks$
+      BEGIN
+        BEGIN
+          INSERT INTO public.user_mutual_fund_transactions
+            (user_id, scheme_code, scheme_name, tx_kind, units, nav, fees, total_amount, tx_date)
+          VALUES ('{USER}', 'TEST', 'Regression probe', 'purchase', 1, 1, -0.01, 1, '2026-12-31');
+          RAISE EXCEPTION 'negative mutual-fund fees unexpectedly accepted';
+        EXCEPTION WHEN check_violation THEN NULL;
+        END;
+        BEGIN
+          INSERT INTO public.user_mutual_fund_transactions
+            (user_id, scheme_code, scheme_name, tx_kind, units, nav, fees, total_amount, tx_date)
+          VALUES ('{USER}', 'TEST', 'Regression probe', 'purchase', 1, 1, 0, -0.01, '2026-12-31');
+          RAISE EXCEPTION 'negative mutual-fund total unexpectedly accepted';
+        EXCEPTION WHEN check_violation THEN NULL;
+        END;
+        BEGIN
+          INSERT INTO public.user_stock_transactions
+            (user_id, symbol, company_name, exchange, tx_kind, quantity, price, fees, total_amount, tx_date)
+          VALUES ('{USER}', 'TEST', 'Regression probe', 'NSE', 'buy', 1, 1, -0.01, 1, '2026-12-31');
+          RAISE EXCEPTION 'negative stock fees unexpectedly accepted';
+        EXCEPTION WHEN check_violation THEN NULL;
+        END;
+        BEGIN
+          INSERT INTO public.user_stock_transactions
+            (user_id, symbol, company_name, exchange, tx_kind, quantity, price, fees, total_amount, tx_date)
+          VALUES ('{USER}', 'TEST', 'Regression probe', 'NSE', 'buy', 1, 1, 0, -0.01, '2026-12-31');
+          RAISE EXCEPTION 'negative stock total unexpectedly accepted';
+        EXCEPTION WHEN check_violation THEN NULL;
+        END;
+      END;
+      $investment_amount_checks$;
+      INSERT INTO public.user_mutual_fund_transactions
+        (user_id, scheme_code, scheme_name, tx_kind, units, nav, fees, total_amount, tx_date)
+      VALUES ('{USER}', 'TEST', 'Zero-value regression probe', 'purchase', 1, 0, 0, 0, '2026-12-31');
+      INSERT INTO public.user_stock_transactions
+        (user_id, symbol, company_name, exchange, tx_kind, quantity, price, fees, total_amount, tx_date)
+      VALUES ('{USER}', 'TEST', 'Zero-value regression probe', 'NSE', 'buy', 1, 0, 0, 0, '2026-12-31');
+    """)
+    check(query("select count(*) from public.user_mutual_fund_transactions")[0][0] == "1"
+          and query("select count(*) from public.user_stock_transactions")[0][0] == "1",
+          "negative investment fees/totals rejected while zero-value records remain valid")
     acl = query("""select
       has_table_privilege('authenticated','public.loan_transactions','SELECT'),
       has_table_privilege('authenticated','public.loan_transactions','INSERT'),
