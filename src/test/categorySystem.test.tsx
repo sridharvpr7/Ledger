@@ -164,6 +164,9 @@ describe('Receipt OCR AI category creation', () => {
     expect(insertIndex).toBeGreaterThan(-1);
     expect(resolveIndex).toBeGreaterThan(insertIndex);
     expect(enrichIndex).toBeGreaterThan(resolveIndex);
+    expect(webhookSrc).toContain(".select('id')\n        .maybeSingle()");
+    expect(webhookSrc).toContain("if (resolvedCat.createdByAi && resolvedCat.categoryId)");
+    expect(webhookSrc).toContain(".eq('is_ai_created', true)");
   });
 
   const receipt = {
