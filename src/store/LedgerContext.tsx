@@ -938,7 +938,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         isOnline, msg => showToast('Sync error: ' + msg, 'error'), undefined, Boolean(options?.allowNegative))) return;
       const notification = buildNotificationRecord(makeId('notif'), {
         title: `${tx.type === 'income' ? 'Income' : tx.type === 'expense' ? 'Expense' : 'Transfer'} recorded: ${tx.description}`,
-        body: `${tx.amount.toFixed(2)} ${data.profile.currency} · ${new Date(tx.occurredAt).toLocaleString()}`,
+        body: `${tx.amount.toFixed(2)} ${data.profile.currency} recorded in your wallet.`,
         kind: 'transaction',
         actionRoute: 'transactions',
         entityId: id,
