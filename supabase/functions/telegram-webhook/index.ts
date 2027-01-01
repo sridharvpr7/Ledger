@@ -40,6 +40,7 @@ import {
 } from '../_shared/telegramVoice.ts';
 import {
   resolveOrCreateReceiptCategory,
+  resolveOrCreateVoiceCategory,
   type CategoryRecord,
 } from '../_shared/aiCategoryResolver.ts';
 
@@ -126,7 +127,7 @@ function voicePreview(draft: Record<string, unknown>, transcription: string, wal
     `<b>Type:</b> ${type}`,
     `<b>Amount:</b> ${amount}`,
     `<b>Description:</b> ${escapeTelegramHtml(String(draft.description ?? 'Not identified'))}`,
-    `<b>Category:</b> ${escapeTelegramHtml(String(draft.category_name ?? 'Not selected'))}`,
+    `<b>Category:</b> ${escapeTelegramHtml(String(draft.category_name ?? 'Not selected'))}${draft.category_created_by_ai ? ' <i>(AI Created)</i>' : ''}`,
     `<b>Date:</b> ${escapeTelegramHtml(String(draft.transaction_date ?? 'Needs clarification'))}`,
     `<b>Account:</b> ${escapeTelegramHtml(walletName ?? 'Not selected')}`,
     `<b>Language:</b> ${escapeTelegramHtml(String(draft.detected_language ?? 'Unknown'))}`,
@@ -1900,13 +1901,35 @@ Deno.serve(async (req) => {
       const {data: wallets}=await supabase.from('wallets').select('id,name,currency').eq('user_id',linked.userId).order('sort_order').order('name');
       const walletRows=(wallets??[]) as Array<{id:string;name:string;currency:string}>;
       const selectedWallet=walletRows.length===1&&walletRows[0].currency===extracted.currency?walletRows[0]:null;
-      const draft={...extracted,category_id:matched?.id??null,category_name:matched?.name??null,wallet_id:selectedWallet?.id??null,wallet_name:selectedWallet?.name??null};
+      let draft:Record<string,unknown>={...extracted,category_id:matched?.id??null,category_name:matched?.name??null,category_created_by_ai:false,wallet_id:selectedWallet?.id??null,wallet_name:selectedWallet?.name??null};
+      // Persist the owned, expiring draft before creating any AI category.
       const {data:pending,error:pendingError}=await supabase.from('telegram_pending_voice_transactions').insert({
         user_id:linked.userId,telegram_user_id:tgUserId,telegram_update_id:update.update_id??msg.message_id,
         telegram_message_id:msg.message_id,original_transcription:transcript.transcription,detected_language:transcript.detectedLanguage,
         draft,status:'pending',expires_at:new Date(Date.now()+30*60*1000).toISOString(),
       }).select('id').single();
       if(pendingError||!pending){console.error('Could not create Telegram voice draft:',pendingError);await sendTelegramMessage(botToken,chatId,'⚠️ I could not create a safe preview. Nothing was saved. Please try again.');return new Response('OK',{status:200});}
+      if(extracted.transaction_type){
+        const resolved=await resolveOrCreateVoiceCategory(supabase,linked.userId,extracted.transaction_type,{
+          amount:extracted.amount,description:extracted.description,transcription:transcript.transcription,
+          confidence:extracted.confidence,suggestedCategory:extracted.category,
+          proposedNewCategory:extracted.proposed_new_category,
+        },categoryRows as CategoryRecord[]);
+        if(resolved.categoryId){
+          const enrichedDraft={...draft,category_id:resolved.categoryId,category_name:resolved.categoryName,category_created_by_ai:resolved.createdByAi};
+          const {data:updated,error:updateError}=await supabase.from('telegram_pending_voice_transactions').update({draft:enrichedDraft,updated_at:new Date().toISOString()})
+            .eq('id',pending.id).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending').select('id').maybeSingle();
+          if(updateError||!updated){
+            if(resolved.createdByAi){
+              const {error:cleanupError}=await supabase.from('categories').delete().eq('id',resolved.categoryId).eq('user_id',linked.userId).eq('is_ai_created',true);
+              if(cleanupError)console.error('Could not clean up orphan AI voice category:',cleanupError);
+            }
+            console.error('Could not enrich Telegram voice draft with category:',updateError);
+          }else{
+            draft=enrichedDraft;
+          }
+        }
+      }
       const keyboard=voiceKeyboard(String(pending.id),selectedWallet?[]:walletRows.slice(0,20),0,!selectedWallet&&walletRows.length>20);
       await sendTelegramMessage(botToken,chatId,voicePreview(draft,transcript.transcription,selectedWallet?.name??null),keyboard);
       return new Response('OK',{status:200});
