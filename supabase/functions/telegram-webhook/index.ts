@@ -146,7 +146,7 @@ function voiceKeyboard(
 ) {
   const rows: Array<Array<{text:string;callback_data:string}>> = [
     [{text:'📂 Choose Existing Category',callback_data:`voice_category:${encodeUuid(id)}`}],
-    [{text:'✅ Confirm Transaction',callback_data:`voice_confirm:${encodeUuid(id)}'},{text:'✏️ Edit Details',callback_data:`voice_edit:${encodeUuid(id)}`}],
+    [{text:'✅ Confirm Transaction',callback_data:`voice_confirm:${encodeUuid(id)}`},{text:'✏️ Edit Details',callback_data:`voice_edit:${encodeUuid(id)}`}],
     [{text:'❌ Cancel',callback_data:`voice_cancel:${encodeUuid(id)}`}],
   ];
   if (walletOptions.length > 0) {
