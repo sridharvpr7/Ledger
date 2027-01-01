@@ -254,8 +254,45 @@ Deno.serve(async (req) => {
         await answerCallbackQuery(botToken,cq.id);
         await sendTelegramMessage(botToken,chatId,'Choose a field to edit:',{inline_keyboard:[
           [{text:'Amount',callback_data:`voice_field:${targetId}:amount`},{text:'Type',callback_data:`voice_field:${targetId}:transaction_type`}],
-          [{text:'Description',callback_data:`voice_field:${targetId}:description`},{text:'Date',callback_data:`voice_field:${targetId}:transaction_date`}],
+          [{text:'Description',callback_data:`voice_field:${targetId}:description`},{text:'Date',callback_data:`voice_field:${targetId}:transaction_date`}],\n          [{text:'Category',callback_data:`voice_category:${targetId}`},{text:'Account',callback_data:`voice_wallets:${targetId}`}],
         ]});
+        return new Response('OK',{status:200});
+      }
+      if (action === 'voice_category' && targetId) {
+        const {data: pending}=await supabase.from('telegram_pending_voice_transactions').select('id,draft')
+          .eq('id',targetId).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending')
+          .gt('expires_at',new Date().toISOString()).maybeSingle();
+        if(!pending){await answerCallbackQuery(botToken,cq.id,'Draft expired.');return new Response('OK',{status:200});}
+        const draft=pending.draft as Record<string,unknown>;
+        const {data: categories}=await supabase.from('categories').select('id,name')
+          .eq('user_id',linked.userId).eq('type',draft.transaction_type).order('sort_order').order('name').limit(20);
+        if(!categories?.length){await answerCallbackQuery(botToken,cq.id,'No matching categories.');return new Response('OK',{status:200});}
+        await answerCallbackQuery(botToken,cq.id);
+        await sendTelegramMessage(botToken,chatId,'Choose an existing category:',{inline_keyboard:categories.map(c=>[{text:String(c.name).slice(0,55),callback_data:`voice_set_category:${targetId}:${c.id}`}])});
+        return new Response('OK',{status:200});
+      }
+      if (action === 'voice_set_category' && targetId && extra) {
+        const {data: pending}=await supabase.from('telegram_pending_voice_transactions').select('*')
+          .eq('id',targetId).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending')
+          .gt('expires_at',new Date().toISOString()).maybeSingle();
+        const {data: category}=await supabase.from('categories').select('id,name')
+          .eq('id',extra).eq('user_id',linked.userId).eq('type',pending?.draft?.transaction_type).maybeSingle();
+        if(!pending||!category){await answerCallbackQuery(botToken,cq.id,'Category or draft unavailable.');return new Response('OK',{status:200});}
+        const draft={...(pending.draft as Record<string,unknown>),category_id:category.id,category_name:category.name};
+        await supabase.from('telegram_pending_voice_transactions').update({draft,updated_at:new Date().toISOString()}).eq('id',pending.id).eq('user_id',linked.userId).eq('status','pending');
+        await answerCallbackQuery(botToken,cq.id,'Category updated.');
+        const walletName=String(draft.wallet_name??'Not selected');
+        await sendTelegramMessage(botToken,chatId,voicePreview(draft,String(pending.original_transcription),walletName),voiceKeyboard(String(pending.id)));
+        return new Response('OK',{status:200});
+      }
+      if (action === 'voice_wallets' && targetId) {
+        const {data: pending}=await supabase.from('telegram_pending_voice_transactions').select('*')
+          .eq('id',targetId).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending')
+          .gt('expires_at',new Date().toISOString()).maybeSingle();
+        const {data: wallets}=await supabase.from('wallets').select('id,name').eq('user_id',linked.userId).order('sort_order').order('name').limit(20);
+        if(!pending||!wallets?.length){await answerCallbackQuery(botToken,cq.id,'No accounts available.');return new Response('OK',{status:200});}
+        await answerCallbackQuery(botToken,cq.id);
+        await sendTelegramMessage(botToken,chatId,'Choose an account:',voiceKeyboard(String(pending.id),wallets as Array<{id:string;name:string}>));
         return new Response('OK',{status:200});
       }
       if (action === 'voice_field' && targetId && extra) {
