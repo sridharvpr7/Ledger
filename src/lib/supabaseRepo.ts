@@ -17,6 +17,7 @@ import type {
   ReceiptScanRecord,
   ReminderDeliveryLog,
   Subscription,
+  SubscriptionPayment,
   TelegramConnection,
   TelegramNotificationPreferences,
   ThemeMode,
@@ -87,6 +88,7 @@ async function fetchOrSeedUserDatasetImpl(
     alRes,
     invRes,
     subsRes,
+    subPaymentsRes,
     billsRes,
     loansRes,
     notifRes,
@@ -112,6 +114,7 @@ async function fetchOrSeedUserDatasetImpl(
     supabase.from('assets_liabilities').select('*').eq('user_id', userId),
     supabase.from('investments').select('*').eq('user_id', userId),
     supabase.from('subscriptions').select('*').eq('user_id', userId),
+    supabase.from('subscription_payments').select('*').eq('user_id', userId).order('paid_at', { ascending: false }),
     supabase.from('bills').select('*').eq('user_id', userId).order('due_date'),
     supabase.from('loans').select('*').eq('user_id', userId),
     supabase.from('notifications').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
@@ -131,7 +134,7 @@ async function fetchOrSeedUserDatasetImpl(
 
   // A failed read must never be interpreted as an empty account.
   const failedRead = [profileRes, walletsRes, categoriesRes, txRes, budgetsRes, goalsRes,
-    alRes, invRes, subsRes, billsRes, loansRes, notifRes, remindersRes, pushSubsRes,
+    alRes, invRes, subsRes, subPaymentsRes, billsRes, loansRes, notifRes, remindersRes, pushSubsRes,
     deliveryLogsRes, tgConnRes, tgPrefsRes, receiptScansRes, invSettingsRes,
     mfTxRes, stockTxRes, watchlistRes, goalTxRes, loanTxRes].find(result => result.error);
   if (failedRead?.error) throw new Error(failedRead.error.message);
@@ -346,7 +349,7 @@ async function fetchOrSeedUserDatasetImpl(
     color: s.color ?? '#A791FF',
   }));
 
-  const bills: Bill[] = (billsRes.data ?? []).map((b) => ({
+  const subscriptionPayments: SubscriptionPayment[] = (subPaymentsRes.data ?? []).map((p) => ({\n    id: p.id,\n    subscriptionId: p.subscription_id ?? undefined,\n    walletId: p.wallet_id ?? undefined,\n    transactionId: p.transaction_id ?? undefined,\n    amount: Number(p.amount),\n    currency: p.currency,\n    paidAt: p.paid_at,\n    status: p.status,\n    reversedAt: p.reversed_at ?? undefined,\n  }));\n\n  const bills: Bill[] = (billsRes.data ?? []).map((b) => ({
     id: b.id,
     name: b.name,
     amount: Number(b.amount),
@@ -553,6 +556,7 @@ async function fetchOrSeedUserDatasetImpl(
     assetsLiabilities,
     investments,
     subscriptions,
+    subscriptionPayments,
     bills,
     loans,
     loanTransactions,
