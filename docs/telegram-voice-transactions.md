@@ -17,9 +17,9 @@ No new secret is introduced. The existing Edge Function secret `AI_PROVIDER_API_
 1. Apply the three voice migrations to Expensa-Test in timestamp order:
    - `20270101045732_telegram_voice_transaction_drafts.sql`
    - `20270101045839_fix_voice_confirmation_expiry.sql`
-   - `20270101050223_voice_overdraft_explicit_confirmation.sql`
+   - `20270101050223_voice_overdraft_explicit_confirmation.sql`\n   - `20270101050300_telegram_voice_rate_limit.sql`
 2. Confirm the table has RLS enabled, no anon/authenticated access, and service-role access only.
-3. Confirm `confirm_telegram_voice_transaction(uuid, uuid, bigint)` is SECURITY DEFINER, checks the service-role JWT, and has EXECUTE revoked from PUBLIC/anon/authenticated.
+3. Confirm `claim_telegram_voice_request(uuid, bigint, bigint)` is SECURITY DEFINER, service-role-only, and serializes a maximum of five voice requests per Telegram account per minute. Confirm `confirm_telegram_voice_transaction(uuid, uuid, bigint)` is SECURITY DEFINER, checks the service-role JWT, and has EXECUTE revoked from PUBLIC/anon/authenticated.
 4. Deploy the updated `telegram-webhook` to Expensa-Test only, preserving `verify_jwt = false` only where the existing Telegram webhook gateway requires it and retaining the Telegram webhook secret check in the handler.
 5. Verify the existing `AI_PROVIDER_API_KEY` secret exists in Expensa-Test without displaying or copying its value.
 6. Test Tamil, English, Tanglish, mixed speech, audio download errors, missing details, wallet selection, category edits, date/amount/type edits, cancel, expiry, duplicate callback, concurrent confirmation, overdraft approval and cross-user callbacks.
@@ -28,4 +28,4 @@ No new secret is introduced. The existing Edge Function secret `AI_PROVIDER_API_
 
 ## Current implementation limits
 
-The current branch is still a draft. Atomic database confirmation and basic webhook preview/edit/cancel/confirm callbacks have been implemented, but automated CI, rate limiting, full concurrency/replay testing, complete multi-wallet pagination, and authenticated Telegram end-to-end validation are not yet accepted. No Production migration or Edge Function deployment is authorized by this document.
+The current branch is still a draft. Atomic database confirmation, explicit overdraft approval, atomic per-Telegram-user rate limiting (5 voice requests/minute), and basic webhook preview/edit/cancel/confirm callbacks have been implemented. Automated CI, full concurrency/replay testing, complete multi-wallet pagination, and authenticated Telegram end-to-end validation are not yet accepted. No Production migration or Edge Function deployment is authorized by this document.
