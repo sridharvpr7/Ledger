@@ -1760,10 +1760,10 @@ Deno.serve(async (req) => {
         const draft={...(voiceEditing.draft as Record<string,unknown>)};
         const field=String(draft.editing_field??'');
         let valid=true;
-        if(field==='amount'){const n=Number(text);valid=/^\\d{1,12}(?:\\.\\d{1,2})?$/.test(text)&&Number.isFinite(n)&&n>0&&n<=999999999999.99;if(valid)draft.amount=n;}
+        if(field==='amount'){const n=Number(text);valid=/^\d{1,12}(?:\\.\d{1,2})?$/.test(text)&&Number.isFinite(n)&&n>0&&n<=999999999999.99;if(valid)draft.amount=n;}
         else if(field==='transaction_type'){const v=text.toLowerCase();valid=v==='income'||v==='expense';if(valid)draft.transaction_type=v;}
         else if(field==='description'){valid=text.length<=500&&text.trim().length>0;if(valid)draft.description=text.trim();}
-        else if(field==='transaction_date'){const d=new Date(`${text}T00:00:00.000Z`);valid=/^\\d{4}-\\d{2}-\\d{2}$/.test(text)&&!Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===text;if(valid)draft.transaction_date=text;}
+        else if(field==='transaction_date'){const d=new Date(`${text}T00:00:00.000Z`);valid=/^\d{4}-\d{2}-\d{2}$/.test(text)&&!Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===text;if(valid)draft.transaction_date=text;}
         else valid=false;
         if(!valid){await sendTelegramMessage(botToken,chatId,'⚠️ That value is invalid. Please try again using the requested format.');return new Response('OK',{status:200});}
         delete draft.editing_field;
