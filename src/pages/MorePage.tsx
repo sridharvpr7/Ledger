@@ -38,6 +38,7 @@ const GROUPS: {
       { id: 'net-worth', label: 'Net worth', icon: CircleDollarSign },
       { id: 'investments', label: 'Investments', icon: TrendingUp },
       { id: 'loans', label: 'Loans & debts', icon: HandCoins },
+      { id: 'receivables', label: 'Money to collect', icon: HandCoins },
       { id: 'insights', label: 'AI financial insights', icon: Sparkles },
     ],
   },
