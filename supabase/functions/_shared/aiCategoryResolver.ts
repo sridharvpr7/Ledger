@@ -1,5 +1,11 @@
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import type { ExtractedReceiptData } from './receiptExtractor.ts';
+import type { ExtractedReceiptData } from './receiptNormalizer.ts';
+
+interface CategoryRpcClient {
+  rpc(
+    functionName: string,
+    args: Record<string, unknown>,
+  ): PromiseLike<{ data: unknown; error: { message?: string } | null }>;
+}
 import {
   findMatchingCategory,
   isValidProposedCategoryName,
@@ -24,7 +30,7 @@ export interface ResolvedCategoryResult {
  * choose an existing category manually.
  */
 export async function resolveOrCreateReceiptCategory(
-  supabase: SupabaseClient,
+  supabase: CategoryRpcClient,
   userId: string,
   type: 'expense' | 'income',
   extraction: ExtractedReceiptData,
