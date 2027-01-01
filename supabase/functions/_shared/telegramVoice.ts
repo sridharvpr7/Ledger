@@ -132,6 +132,10 @@ export async function extractVoiceTransaction(
         text: [
           'Extract exactly one personal-finance transaction from this user transcription.',
           'Understand Tamil, English, Tanglish, and mixed-language speech.',
+          'CRITICAL DESCRIPTION RULE: description must contain ONLY the main transaction item, merchant, service, or purpose, as a concise natural noun phrase (normally 1-5 words). Examples: Lunch, Uber ride, Monthly rent, Salary, Mobile recharge.',
+          'Do NOT copy the full spoken sentence or transcription into description. Exclude first-person narration, filler, action verbs, amount, currency, date, time, and transaction direction from description.',
+          'Extract amount, type, date, time, currency, and category into their own fields. For example, I spent 250 rupees for lunch today => description Lunch, amount 250, type expense. Tanglish: Innaiku lunch-ku 150 rupees spend pannen => description Lunch.',
+          'If no clear main transaction content can be isolated, set description null and ask for clarification instead of copying the sentence.',
           'Never invent an amount, transaction direction, category, or spoken date.',
           'Refunds are ambiguous: set transaction_type null and clarification to ask whether the user wants to record a refund according to their app convention.',
           'Use a supplied existing category only when it matches the transaction type. If none fits, propose one specific category in proposed_new_category only when the description clearly identifies the spending or income purpose; otherwise leave it null.',
@@ -173,9 +177,12 @@ export async function extractVoiceTransaction(
     : (parsed.currency === null || parsed.currency === undefined || parsed.currency === '')
       ? defaultCurrency
       : null;
-  const description = typeof parsed.description === 'string'
-    ? parsed.description.trim().slice(0, 500) || null
-    : null;
+  const modelDescription = typeof parsed.description === 'string' ? parsed.description.trim().replace(/\s+/g, ' ') : '';
+  const normalizeDescriptionComparison = (value: string) => value.normalize('NFKC').toLocaleLowerCase()
+    .replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+  const sameAsFullTranscript = !!modelDescription
+    && normalizeDescriptionComparison(modelDescription) === normalizeDescriptionComparison(normalizedText);
+  const description = modelDescription && !sameAsFullTranscript ? modelDescription.slice(0, 500) : null;
   const category = typeof parsed.category === 'string' && categories.includes(parsed.category)
     ? parsed.category
     : null;
@@ -217,7 +224,7 @@ export async function extractVoiceTransaction(
       ?? (!type ? 'Was this an income or an expense?' : null)
       ?? (!amount ? 'I could not identify a valid amount. What amount should I use?' : null)
       ?? (!currency ? 'I could not match the spoken currency to a supported currency. Please clarify the currency.' : null)
-      ?? (!description ? 'What was this transaction for?' : null)
+      ?? (!description ? 'What was this transaction for? Please say only the main item or purpose.' : null)
       ?? (!date ? 'What date should I use? Please say the date clearly.' : null)
       ?? (confidence === null || confidence < 0.7
         ? 'I am not confident enough in this interpretation. Please review or clarify the transaction.'
