@@ -74,7 +74,7 @@ describe('LEDGER application integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /explore demo/i }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Money to collect' }));
-    expect(await screen.findByText('Ravi', {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(await screen.findByText('Personal loan', {}, { timeout: 10000 })).toBeInTheDocument();
     expect(screen.queryByText('Car loan')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /add amount to collect/i }));
