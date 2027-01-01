@@ -756,6 +756,9 @@ async function flushQueueSnapshot(userId: string): Promise<number> {
           ...(item.expected ? { p_expected: item.expected } : {}),
         });
         err = res.error;
+      } else if (item.table === 'push_notification' && item.operation === 'upsert') {
+        const res = await supabase.functions.invoke('send-push', { body: item.payload });
+        err = res.error;
       } else if (item.table === 'notifications' && item.operation === 'insert') {
         const res = await supabase.from('notifications').insert(item.payload);
         // Another device may have inserted the same dedupe key while this
