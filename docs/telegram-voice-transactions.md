@@ -14,7 +14,7 @@ No new secret is introduced. The existing Edge Function secret `AI_PROVIDER_API_
 
 ## Test-first deployment checklist
 
-1. Apply the three voice migrations to Expensa-Test in timestamp order:
+1. Apply the four voice migrations to Expensa-Test in timestamp order:
    - `20270101045732_telegram_voice_transaction_drafts.sql`
    - `20270101045839_fix_voice_confirmation_expiry.sql`
    - `20270101050223_voice_overdraft_explicit_confirmation.sql`\n   - `20270101050454_telegram_voice_rate_limit.sql`
