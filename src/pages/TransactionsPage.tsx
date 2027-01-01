@@ -32,15 +32,6 @@ interface FeedItem {
   reversed?: boolean;
 }
 
-const SOURCE_LABELS: Record<FeedSource, string> = {
-  transaction: 'Wallet',
-  loan: 'Loan',
-  goal: 'Goal',
-  challenge: 'Savings challenge',
-  investment: 'Investment',
-  bill: 'Bill',
-};
-
 export function TransactionsPage({
   onEditTransaction,
 }: {
