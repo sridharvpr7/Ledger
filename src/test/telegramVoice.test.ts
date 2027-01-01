@@ -199,6 +199,8 @@ describe('Telegram voice transaction foundation', () => {
 
   it('validates local times and falls back to profile-local current time', () => {
     expect(normalizeLocalTime('4:05')).toBe('04:05');
+    expect(normalizeLocalTime('4:30 PM')).toBe('16:30');
+    expect(normalizeLocalTime('12:05 AM')).toBe('00:05');
     expect(normalizeLocalTime('24:00')).toBeNull();
     expect(normalizeLocalTime('09:61')).toBeNull();
     expect(getLocalDateTimeParts(new Date('2027-01-01T03:45:00.000Z'), 'Asia/Kolkata'))
