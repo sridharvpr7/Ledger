@@ -232,34 +232,34 @@ function makeId(_prefix: string): string {
   return newUuid();
 }
 
-function dispatchPushNotification(
+function queuePushDelivery(
   userId: string,
   record: ReturnType<typeof buildNotificationRecord>,
   pushEnabled: boolean,
   isOnline: boolean,
   onError: (message: string) => void,
 ): void {
-  if (!supabase || !userId || !pushEnabled || !isOnline) return;
-  void (async () => {
-    try {
-      // Flush the notification row first; send-push validates ownership against
-      // the persisted row before it attempts delivery.
-      await flushOfflineQueue(userId);
-      const { error } = await supabase.functions.invoke('send-push', {
-        body: {
-          userId,
-          notificationId: record.id,
-          title: record.title,
-          body: record.body,
-          actionRoute: record.actionRoute ?? 'overview',
-        },
-      });
-      if (error) onError(error.message);
-    } catch (err) {
-      onError(String(err));
-    }
-  })();
+  if (!supabase || !userId || !pushEnabled) return;
+  try {
+    enqueueOfflineMutation(userId, {
+      id: makeId('mutation'),
+      table: 'push_notification',
+      operation: 'upsert',
+      payload: {
+        userId,
+        notificationId: record.id,
+        title: record.title,
+        body: record.body,
+        actionRoute: record.actionRoute ?? 'overview',
+      },
+      queuedAt: new Date().toISOString(),
+    });
+    if (isOnline) void flushOfflineQueue(userId).catch(err => onError(String(err)));
+  } catch (err) {
+    onError(String(err));
+  }
 }
+
 
 function queueNotificationRecord(
   userId: string,
@@ -282,8 +282,8 @@ function queueNotificationRecord(
       },
       queuedAt: new Date().toISOString(),
     });
+    queuePushDelivery(userId, record, pushEnabled, isOnline, onError);
     if (isOnline) void flushOfflineQueue(userId).catch(err => onError(String(err)));
-    dispatchPushNotification(userId, record, pushEnabled, isOnline, onError);
   } catch (err) {
     onError(String(err));
   }
@@ -1036,7 +1036,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         }
       }
       if (sessionMode === 'supabase') {
-        dispatchPushNotification(data.profile.id, notification, data.profile.pushNotificationsEnabled, isOnline,
+        queuePushDelivery(data.profile.id, notification, data.profile.pushNotificationsEnabled, isOnline,
           msg => showToast(`Transaction saved; push delivery failed: ${msg}`, 'error'));
       }
       setData((prev) => ({
@@ -2056,7 +2056,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         }
       }
       if (sessionMode === 'supabase') {
-        dispatchPushNotification(data.profile.id, paymentNotification, data.profile.pushNotificationsEnabled, isOnline,
+        queuePushDelivery(data.profile.id, paymentNotification, data.profile.pushNotificationsEnabled, isOnline,
           msg => showToast(`Payment saved; push delivery failed: ${msg}`, 'error'));
       }
       setData(prev => ({
@@ -2815,7 +2815,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         },
       })) return;
       if (sessionMode === 'supabase') {
-        dispatchPushNotification(data.profile.id, record, data.profile.pushNotificationsEnabled, isOnline,
+        queuePushDelivery(data.profile.id, record, data.profile.pushNotificationsEnabled, isOnline,
           msg => showToast(`Notification saved; push delivery failed: ${msg}`, 'error'));
       }
       setData(prev => hasDuplicateNotification(prev.notifications, draft.dedupeKey)
