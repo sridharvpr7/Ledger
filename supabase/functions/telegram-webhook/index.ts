@@ -142,7 +142,7 @@ function voiceKeyboard(id: string, walletOptions: Array<{id:string;name:string}>
     [{text:'✅ Confirm Transaction',callback_data:`voice_confirm:${id}`},{text:'✏️ Edit Details',callback_data:`voice_edit:${id}`}],
     [{text:'❌ Cancel',callback_data:`voice_cancel:${id}`}],
   ];
-  if (walletOptions.length > 1) rows.splice(1,0,walletOptions.slice(0,8).map(w=>({text:`🏦 ${w.name}`,callback_data:`voice_wallet:${id}:${w.id}`})));
+  if (walletOptions.length > 0) rows.splice(1,0,walletOptions.slice(0,8).map(w=>({text:`🏦 ${w.name}`,callback_data:`voice_wallet:${id}:${w.id}`})));
   return {inline_keyboard:rows};
 }
 
@@ -1754,7 +1754,7 @@ Deno.serve(async (req) => {
         draft,status:'pending',expires_at:new Date(Date.now()+30*60*1000).toISOString(),
       }).select('id').single();
       if(pendingError||!pending){console.error('Could not create Telegram voice draft:',pendingError);await sendTelegramMessage(botToken,chatId,'⚠️ I could not create a safe preview. Nothing was saved. Please try again.');return new Response('OK',{status:200});}
-      const keyboard=voiceKeyboard(String(pending.id),walletRows.length>1?walletRows:[]);
+      const keyboard=voiceKeyboard(String(pending.id),selectedWallet?[]:walletRows);
       await sendTelegramMessage(botToken,chatId,voicePreview(draft,transcript.transcription,selectedWallet?.name??null),keyboard);
       return new Response('OK',{status:200});
     }
@@ -1850,14 +1850,19 @@ Deno.serve(async (req) => {
         const draft={...(voiceEditing.draft as Record<string,unknown>)};
         const field=String(draft.editing_field??'');
         let valid=true;
-        if(field==='amount'){const n=Number(text);valid=/^\d{1,12}(?:\\.\d{1,2})?$/.test(text)&&Number.isFinite(n)&&n>0&&n<=999999999999.99;if(valid)draft.amount=n;}
+        if(field==='amount'){const n=Number(text);valid=/^\d{1,12}(?:\.\d{1,2})?$/.test(text)&&Number.isFinite(n)&&n>0&&n<=999999999999.99;if(valid)draft.amount=n;}
         else if(field==='transaction_type'){const v=text.toLowerCase();valid=v==='income'||v==='expense';if(valid)draft.transaction_type=v;}
         else if(field==='description'){valid=text.length<=500&&text.trim().length>0;if(valid)draft.description=text.trim();}
         else if(field==='transaction_date'){const d=new Date(`${text}T00:00:00.000Z`);valid=/^\d{4}-\d{2}-\d{2}$/.test(text)&&!Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===text;if(valid)draft.transaction_date=text;}
         else valid=false;
         if(!valid){await sendTelegramMessage(botToken,chatId,'⚠️ That value is invalid. Please try again using the requested format.');return new Response('OK',{status:200});}
         delete draft.editing_field;
-        draft.clarification=null;
+        draft.clarification = !draft.transaction_type ? 'Was this an income or an expense?'
+          : !(typeof draft.amount === 'number' && draft.amount > 0) ? 'What amount should I use?'
+          : !(typeof draft.description === 'string' && draft.description.trim()) ? 'What was this transaction for?'
+          : !(typeof draft.transaction_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(draft.transaction_date)) ? 'What date should I use?'
+          : (typeof draft.confidence !== 'number' || draft.confidence < 0.7) ? 'Please review this low-confidence interpretation carefully.'
+          : null;
         const {data: wallet}=draft.wallet_id?await supabase.from('wallets').select('id,name,currency').eq('id',draft.wallet_id).eq('user_id',linked.userId).maybeSingle():{data:null};
         if(wallet&&wallet.currency!==draft.currency)draft.clarification='Selected account currency does not match. Choose a compatible account.';
         const {data: updated}=await supabase.from('telegram_pending_voice_transactions').update({draft,status:'pending',updated_at:new Date().toISOString()})
