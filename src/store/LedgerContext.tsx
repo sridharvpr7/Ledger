@@ -1854,11 +1854,39 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           amount: cleanAmount, currency: data.profile.currency, paid_at: paidTimestamp.toISOString(),
           idempotency_key: paymentId, transaction: transactionRow(transaction, data.profile.id, Boolean(options?.allowNegative)),
         }, isOnline, msg => showToast(`Sync error: ${msg}`, 'error'))) return false;
+      const paymentNotification = buildNotificationRecord(makeId('notif'), {
+        title: `Subscription payment recorded: ${subscription.name}`,
+        body: `${cleanAmount.toFixed(2)} ${data.profile.currency} paid from ${wallet.name}.`,
+        kind: 'transaction',
+        actionRoute: 'subscriptions',
+        entityId: paymentId,
+        dedupeKey: `subscription-payment-${paymentId}`,
+      });
+      if (sessionMode === 'supabase' && supabase) {
+        try {
+          enqueueOfflineMutation(data.profile.id, {
+            id: makeId('mutation'), table: 'notifications', operation: 'insert',
+            payload: {
+              id: paymentNotification.id, user_id: data.profile.id,
+              title: paymentNotification.title, body: paymentNotification.body,
+              kind: paymentNotification.kind, is_read: false,
+              action_route: paymentNotification.actionRoute,
+              dedupe_key: paymentNotification.dedupeKey, entity_id: paymentNotification.entityId,
+            },
+            queuedAt: new Date().toISOString(),
+          });
+          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
+        } catch (err) {
+          showToast(`Payment saved, but notification could not be queued: ${String(err)}`, 'error');
+        }
+      }
       setData(prev => ({
         ...prev,
         transactions: [transaction, ...prev.transactions],
         subscriptionPayments: [payment, ...(prev.subscriptionPayments ?? [])],
         wallets: prev.wallets.map(item => item.id === walletId ? { ...item, balance: addMoney(item.balance, -cleanAmount) } : item),
+        notifications: hasDuplicateNotification(prev.notifications, paymentNotification.dedupeKey)
+          ? prev.notifications : [paymentNotification, ...prev.notifications],
       }));
       showToast('Subscription payment recorded', 'success');
       return true;
