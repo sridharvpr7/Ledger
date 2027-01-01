@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  downloadTelegramAudio,
   extractVoiceTransaction,
   transcribeTelegramVoice,
 } from '../../supabase/functions/_shared/telegramVoice';
@@ -149,6 +150,47 @@ describe('Telegram voice transaction foundation', () => {
     ];
     expect(decodeUuid(pendingId)).toBe('11111111-1111-4111-8111-111111111111');
     expect(callbacks.every((value) => new TextEncoder().encode(value).byteLength <= 64)).toBe(true);
+  });
+
+  it('downloads an allowed Telegram voice file with a validated MIME type', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        ok: true,
+        result: { file_path: 'voice.oga', file_size: 3 },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await downloadTelegramAudio('test-token', 'test-file-id', 'audio/ogg');
+
+    expect(result).toEqual({ bytes: new Uint8Array([1, 2, 3]), mimeType: 'audio/ogg' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects oversized Telegram audio before downloading file bytes', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ok: true,
+      result: { file_path: 'voice.oga', file_size: 9 * 1024 * 1024 },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await downloadTelegramAudio('test-token', 'test-file-id', 'audio/ogg');
+
+    expect(result).toEqual({ error: 'Voice messages must be between 1 byte and 8 MB.' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('rejects Telegram audio with an unsupported declared MIME type', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ok: true,
+      result: { file_path: 'voice.bin', file_size: 3 },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await downloadTelegramAudio('test-token', 'test-file-id', 'application/octet-stream');
+
+    expect(result).toEqual({ error: 'This Telegram audio format is not supported.' });
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
 });
