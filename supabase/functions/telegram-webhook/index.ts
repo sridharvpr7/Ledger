@@ -117,7 +117,7 @@ function getTelegramNegativeBalanceWarning(params: {
 }
 
 function voicePreview(draft: Record<string, unknown>, transcription: string, walletName: string | null): string {
-  const type = draft.transaction_type === 'income' ? '🟢 INCOME' : '🔴 EXPENSE';
+  const type = draft.transaction_type === 'income' ? '🟢 INCOME' : draft.transaction_type === 'expense' ? '🔴 EXPENSE' : '⚠️ NEEDS CLARIFICATION';
   const amount = typeof draft.amount === 'number' && typeof draft.currency === 'string' ? formatCurrency(draft.amount, draft.currency) : (typeof draft.amount === 'number' ? `${draft.amount} (currency unclear)` : 'Needs clarification');
   return [
     '🎙️ <b>EXPENSA VOICE ASSISTANT</b>',
