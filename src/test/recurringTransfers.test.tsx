@@ -7,7 +7,8 @@ describe('recurring wallet transfers', () => {
     localStorage.clear();
     render(<App skipSplash />);
     fireEvent.click(await screen.findByRole('button', { name: /explore demo/i }));
-    fireEvent.click(await screen.findByText('Recurring transfers'));
+    fireEvent.click((await screen.findAllByText('Recurring transfers'))[0]);
+    await screen.findByRole('heading', { name: 'Recurring wallet transfers' });
     fireEvent.click(screen.getByRole('button', { name: 'New schedule' }));
 
     const selects = screen.getAllByRole('combobox');
