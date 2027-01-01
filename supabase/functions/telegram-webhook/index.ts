@@ -1774,6 +1774,7 @@ Deno.serve(async (req) => {
     // Handle Telegram voice/audio transaction drafts. No transaction is written here.
     const voiceFile = msg.voice ?? msg.audio;
     if (voiceFile) {
+      try {
       const downloaded = await downloadTelegramAudio(botToken,voiceFile.file_id,voiceFile.mime_type);
       if ('error' in downloaded) { await sendTelegramMessage(botToken,chatId,`❌ ${downloaded.error}`); return new Response('OK',{status:200}); }
       const transcript = await transcribeTelegramVoice(downloaded.bytes,downloaded.mimeType);
@@ -1793,6 +1794,11 @@ Deno.serve(async (req) => {
       if(pendingError||!pending){console.error('Could not create Telegram voice draft:',pendingError);await sendTelegramMessage(botToken,chatId,'⚠️ I could not create a safe preview. Nothing was saved. Please try again.');return new Response('OK',{status:200});}
       const keyboard=voiceKeyboard(String(pending.id),selectedWallet?[]:walletRows);
       await sendTelegramMessage(botToken,chatId,voicePreview(draft,transcript.transcription,selectedWallet?.name??null),keyboard);
+      return new Response('OK',{status:200});
+      } catch (voiceError) {
+        console.error('Telegram voice processing failed:', voiceError instanceof Error ? voiceError.message : 'Unknown voice processing error');
+        await sendTelegramMessage(botToken,chatId,'⚠️ I could not process that voice message right now. Nothing was saved. Please try again in a moment.');
+      }
       return new Response('OK',{status:200});
     }
 
