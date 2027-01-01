@@ -54,6 +54,17 @@ export async function resolveOrCreateReceiptCategory(
     return { categoryId: null, categoryName: null, createdByAi: false };
   }
 
+  // OCR may label an existing category as "new" when the wording differs.
+  // Reuse a fuzzy match before calling the exact-name database RPC.
+  const matchedProposal = findMatchingCategory(existingCategories, proposedName, type);
+  if (matchedProposal) {
+    return {
+      categoryId: matchedProposal.id,
+      categoryName: matchedProposal.name,
+      createdByAi: Boolean(matchedProposal.is_ai_created),
+    };
+  }
+
   const { data, error } = await supabase.rpc('create_ai_category_safe', {
     p_user_id: userId,
     p_name: proposedName,
