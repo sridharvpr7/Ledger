@@ -16,10 +16,12 @@ export function LoansPage({
   addOpen,
   onOpenAdd,
   onCloseAdd,
+  view = 'all',
 }: {
   addOpen: boolean;
   onOpenAdd: () => void;
   onCloseAdd: () => void;
+  view?: 'all' | 'receivables';
 }) {
   const { data, addLoan, updateLoan, recordLoanRepayment, recordLoanAdjustment, deleteLoan } = useLedger();
   const [editing, setEditing] = useState<Loan | null>(null);
@@ -32,7 +34,7 @@ export function LoansPage({
 
   const [name, setName] = useState('');
   const [counterparty, setCounterparty] = useState('');
-  const [direction, setDirection] = useState<LoanDirection>('owed_by_me');
+  const [direction, setDirection] = useState<LoanDirection>(view === 'receivables' ? 'owed_to_me' : 'owed_by_me');
   const [totalAmount, setTotalAmount] = useState('');
   const [interestRate, setInterestRate] = useState('0');
   const [interestRatePeriod, setInterestRatePeriod] = useState<LoanInterestPeriod>('annual');
@@ -61,12 +63,15 @@ export function LoansPage({
     .filter((l) => l.direction === 'owed_to_me')
     .reduce((s, l) => s + l.remainingAmount, 0);
   const netOwed = totalDebt - receivable;
+  const visibleLoans = view === 'receivables'
+    ? data.loans.filter((loan) => loan.direction === 'owed_to_me')
+    : data.loans;
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     const num = Number(totalAmount);
     if (!name.trim() || !counterparty.trim()) {
-      setError('Enter loan name and counterparty.');
+      setError(view === 'receivables' ? 'Enter what the money is for and who owes you.' : 'Enter loan name and counterparty.');
       return;
     }
     if (!Number.isFinite(num) || num <= 0) {
@@ -78,7 +83,7 @@ export function LoansPage({
     addLoan({
       name: name.trim(),
       counterparty: counterparty.trim(),
-      direction,
+      direction: view === 'receivables' ? 'owed_to_me' : direction,
       totalAmount: num,
       remainingAmount: num,
       walletId: data.wallets[0]?.id,
@@ -88,6 +93,7 @@ export function LoansPage({
       durationMonths: parsedDuration,
       startDate: startDate || undefined,
       nextPaymentDate: nextPaymentDate || undefined,
+      dueDate: nextPaymentDate || undefined,
       description: description.trim() || undefined,
     });
     setName('');
@@ -130,39 +136,39 @@ export function LoansPage({
     <div className="space-y-5">
       <div className="flex justify-end lg:hidden">
         <button type="button" onClick={onOpenAdd} className="ledger-btn-primary">
-          <Plus size={16} /> Add debt
+          <Plus size={16} /> {view === 'receivables' ? 'Add amount to collect' : 'Add debt'}
         </button>
       </div>
 
-      <section className="ledger-card p-5 grid grid-cols-3 gap-4">
+      <section className={`ledger-card p-5 grid ${view === 'receivables' ? 'grid-cols-1' : 'grid-cols-3'} gap-4`}>
+        {view === 'all' && <div>
+          <div className="text-[12px]" style={{ color: 'var(--muted)' }}>Total debt</div>
+          <div className="text-[22px] font-bold tabular-nums mt-0.5">{formatMoney(totalDebt, currency, { masked })}</div>
+        </div>}
         <div>
           <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
-            Total debt
+            {view === 'receivables' ? 'Total to collect' : 'Receivable'}
           </div>
-          <div className="text-[22px] font-bold tabular-nums mt-0.5">
-            {formatMoney(totalDebt, currency, { masked })}
-          </div>
+          <div className="text-[22px] font-bold tabular-nums mt-0.5">{formatMoney(receivable, currency, { masked })}</div>
         </div>
-        <div>
-          <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
-            Receivable
-          </div>
-          <div className="text-[22px] font-bold tabular-nums mt-0.5">
-            {formatMoney(receivable, currency, { masked })}
-          </div>
-        </div>
-        <div>
-          <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
-            Net owed
-          </div>
-          <div className="text-[22px] font-bold tabular-nums mt-0.5">
-            {formatMoney(netOwed, currency, { masked })}
-          </div>
-        </div>
+        {view === 'all' && <div>
+          <div className="text-[12px]" style={{ color: 'var(--muted)' }}>Net owed</div>
+          <div className="text-[22px] font-bold tabular-nums mt-0.5">{formatMoney(netOwed, currency, { masked })}</div>
+        </div>}
       </section>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {data.loans.map((loan) => {
+      {visibleLoans.length === 0 ? (
+        <section className="ledger-card p-8 text-center space-y-3">
+          <h2 className="text-[16px] font-semibold">{view === 'receivables' ? 'Nothing to collect yet' : 'No loans or debts yet'}</h2>
+          <p className="text-[13px]" style={{ color: 'var(--muted)' }}>
+            {view === 'receivables' ? 'Add a person who owes you money to track the amount and payments.' : 'Add a loan or debt to start tracking it.'}
+          </p>
+          <button type="button" onClick={onOpenAdd} className="ledger-btn-primary mx-auto">
+            <Plus size={16} /> {view === 'receivables' ? 'Add amount to collect' : 'Add debt'}
+          </button>
+        </section>
+      ) : <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {visibleLoans.map((loan) => {
           const schedule = computeLoanSchedule({
             principal: loan.totalAmount,
             remainingAmount: loan.remainingAmount,
@@ -219,7 +225,7 @@ export function LoansPage({
                   {formatMoney(loan.remainingAmount, currency, { masked })}
                 </div>
                 <div className="text-[11.5px] mt-0.5 tabular-nums" style={{ color: 'var(--muted)' }}>
-                  of {formatMoney(loan.totalAmount, currency, { masked })} principal · {schedule.progressPct}% repaid
+                  of {formatMoney(loan.totalAmount, currency, { masked })} principal · {schedule.progressPct}% {loan.direction === 'owed_to_me' ? 'collected' : 'repaid'}
                 </div>
               </div>
 
@@ -233,37 +239,44 @@ export function LoansPage({
                 />
               </div>
 
-              <div
-                className="grid grid-cols-2 gap-2 rounded-xl p-3 text-[12px]"
-                style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}
-              >
-                <div>
-                  <div style={{ color: 'var(--muted)' }}>Interest &amp; term</div>
-                  <div className="font-semibold tabular-nums mt-0.5">
-                    {schedule.interestRate}% {schedule.interestRatePeriod === 'monthly' ? '/mo' : 'p.a.'} · {schedule.durationMonths}m
-                  </div>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--muted)' }}>Est. EMI</div>
-                  <div className="font-semibold tabular-nums mt-0.5">
-                    {formatMoney(schedule.monthlyEmi, currency, { masked })}
-                  </div>
-                </div>
-                {schedule.expectedEndDate && (
+              {view === 'all' ? (
+                <div
+                  className="grid grid-cols-2 gap-2 rounded-xl p-3 text-[12px]"
+                  style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}
+                >
                   <div>
-                    <div style={{ color: 'var(--muted)' }}>Expected end</div>
-                    <div className="font-medium mt-0.5">{formatDateShort(schedule.expectedEndDate)}</div>
-                  </div>
-                )}
-                {(loan.nextPaymentDate || loan.dueDate) && (
-                  <div>
-                    <div style={{ color: 'var(--muted)' }}>Next payment</div>
-                    <div className="font-medium mt-0.5">
-                      {formatDateShort((loan.nextPaymentDate || loan.dueDate) as string)}
+                    <div style={{ color: 'var(--muted)' }}>Interest &amp; term</div>
+                    <div className="font-semibold tabular-nums mt-0.5">
+                      {schedule.interestRate}% {schedule.interestRatePeriod === 'monthly' ? '/mo' : 'p.a.'} · {schedule.durationMonths}m
                     </div>
                   </div>
-                )}
-              </div>
+                  <div>
+                    <div style={{ color: 'var(--muted)' }}>Est. EMI</div>
+                    <div className="font-semibold tabular-nums mt-0.5">
+                      {formatMoney(schedule.monthlyEmi, currency, { masked })}
+                    </div>
+                  </div>
+                  {schedule.expectedEndDate && (
+                    <div>
+                      <div style={{ color: 'var(--muted)' }}>Expected end</div>
+                      <div className="font-medium mt-0.5">{formatDateShort(schedule.expectedEndDate)}</div>
+                    </div>
+                  )}
+                  {(loan.nextPaymentDate || loan.dueDate) && (
+                    <div>
+                      <div style={{ color: 'var(--muted)' }}>Next payment</div>
+                      <div className="font-medium mt-0.5">
+                        {formatDateShort((loan.nextPaymentDate || loan.dueDate) as string)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (loan.nextPaymentDate || loan.dueDate) ? (
+                <div className="rounded-xl p-3 text-[12px]" style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}>
+                  <div style={{ color: 'var(--muted)' }}>Expected collection</div>
+                  <div className="font-medium mt-0.5">{formatDateShort((loan.nextPaymentDate || loan.dueDate) as string)}</div>
+                </div>
+              ) : null}
 
               {loan.description && (
                 <p className="text-[12px]" style={{ color: 'var(--muted)' }}>
@@ -278,7 +291,7 @@ export function LoansPage({
                   onClick={() => setRepayLoanId(loan.id)}
                   className="ledger-btn-secondary w-full"
                 >
-                  {loan.remainingAmount <= 0 ? 'Settled' : 'Record repayment'}
+                  {loan.remainingAmount <= 0 ? 'Settled' : loan.direction === 'owed_to_me' ? 'Record received' : 'Record repayment'}
                 </button>
                 <button
                   type="button"
@@ -297,7 +310,7 @@ export function LoansPage({
             </section>
           );
         })}
-      </div>
+      </div>}
 
       <Modal open={Boolean(editing)} onClose={() => setEditing(null)} title="Edit loan">
         {editing && (() => {
@@ -405,7 +418,7 @@ export function LoansPage({
                   />
                 </label>
                 <label className="block text-[12px]">
-                  Next payment date
+                  {view === 'receivables' ? 'Expected collection date' : 'Next payment date'}
                   <input
                     className="ledger-field mt-1"
                     type="date"
@@ -436,9 +449,9 @@ export function LoansPage({
           );
         })()}
       </Modal>
-      <Modal open={addOpen} onClose={onCloseAdd} title="Add loan or debt">
+      <Modal open={addOpen} onClose={onCloseAdd} title={view === 'receivables' ? 'Add amount to collect' : 'Add loan or debt'}>
         <form onSubmit={handleAdd} className="space-y-4">
-          <div
+          {view === 'all' && <div
             className="grid grid-cols-2 p-1 rounded-xl gap-1"
             style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}
           >
@@ -464,28 +477,28 @@ export function LoansPage({
             >
               Owed to me
             </button>
-          </div>
+          </div>}
           <div>
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-              Loan title
+              {view === 'receivables' ? 'What is the money for?' : 'Loan title'}
             </label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Home renovation loan"
+              placeholder={view === 'receivables' ? 'e.g. Shared dinner, borrowed money' : 'e.g. Home renovation loan'}
               className="ledger-field"
             />
           </div>
           <div>
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-              Counterparty / Lender
+              {view === 'receivables' ? 'Who owes you?' : 'Counterparty / Lender'}
             </label>
             <input
               type="text"
               value={counterparty}
               onChange={(e) => setCounterparty(e.target.value)}
-              placeholder="e.g. HDFC Bank"
+              placeholder={view === 'receivables' ? 'e.g. Friend, customer, family member' : 'e.g. HDFC Bank'}
               className="ledger-field"
             />
           </div>
@@ -502,7 +515,7 @@ export function LoansPage({
                 className="ledger-field"
               />
             </div>
-            <div>
+            {view === 'all' && <div>
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Duration (months)
               </label>
@@ -513,9 +526,9 @@ export function LoansPage({
                 onChange={(e) => setDurationMonths(e.target.value)}
                 className="ledger-field"
               />
-            </div>
+            </div>}
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          {view === 'all' && <div className="grid grid-cols-3 gap-2">
             <div>
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Interest (%)
@@ -556,9 +569,9 @@ export function LoansPage({
                 <option value="zero_interest">0% Interest</option>
               </select>
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          </div>}
+          <div className={`grid ${view === 'receivables' ? 'grid-cols-1' : 'grid-cols-2'} gap-3`}>
+            {view === 'all' && <div>
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Start date
               </label>
@@ -568,10 +581,10 @@ export function LoansPage({
                 onChange={(e) => setStartDate(e.target.value)}
                 className="ledger-field"
               />
-            </div>
+            </div>}
             <div>
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-                Next payment date
+                {view === 'receivables' ? 'Expected collection date' : 'Next payment date'}
               </label>
               <input
                 type="date"
@@ -599,7 +612,7 @@ export function LoansPage({
             </p>
           )}
           <button type="submit" className="ledger-btn-primary w-full">
-            Save loan
+            {view === 'receivables' ? 'Save amount to collect' : 'Save loan'}
           </button>
         </form>
       </Modal>
@@ -607,12 +620,12 @@ export function LoansPage({
       <Modal
         open={Boolean(repayLoanId)}
         onClose={() => setRepayLoanId(null)}
-        title="Record repayment"
+        title={data.loans.find((l) => l.id === repayLoanId)?.direction === "owed_to_me" ? "Record received payment" : "Record repayment"}
       >
         <form onSubmit={handleRepay} className="space-y-4">
           <div>
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-              Repayment amount ({currency})
+              {data.loans.find((l) => l.id === repayLoanId)?.direction === 'owed_to_me' ? 'Amount received' : 'Repayment amount'} ({currency})
             </label>
             <input
               type="number"
@@ -625,7 +638,7 @@ export function LoansPage({
             />
           </div>
           <button type="submit" className="ledger-btn-primary w-full">
-            Confirm repayment
+            {data.loans.find((l) => l.id === repayLoanId)?.direction === 'owed_to_me' ? 'Confirm received' : 'Confirm repayment'}
           </button>
         </form>
       </Modal>
@@ -673,7 +686,7 @@ export function LoansPage({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold">
-                          {badgeLabel[entry.txType]} · {formatMoney(entry.amount, currency, { masked })}
+                          {entry.txType === 'repayment' && activeLoan.direction === 'owed_to_me' ? 'Received' : badgeLabel[entry.txType]} · {formatMoney(entry.amount, currency, { masked })}
                         </span>
                         <span className="text-[11px]" style={{ color: 'var(--muted)' }}>
                           {formatDateShort(entry.occurredAt)} · {formatTimeShort(entry.occurredAt)}

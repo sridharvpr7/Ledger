@@ -69,6 +69,42 @@ describe('LEDGER application integration', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   }, 30000);
 
+  it('opens a dedicated money-to-collect view and defaults new records to receivables', async () => {
+    render(<App skipSplash />);
+    fireEvent.click(screen.getByRole('button', { name: /explore demo/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Money to collect' }));
+    expect(await screen.findByText('Personal loan', {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(screen.queryByText('Car loan')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('button', { name: /add amount to collect/i })[0]);
+    expect(screen.getByRole('heading', { name: 'Add amount to collect' })).toBeInTheDocument();
+    expect(screen.getByText('What is the money for?')).toBeInTheDocument();
+    expect(screen.getByText('Who owes you?')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'I owe' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save amount to collect' })).toBeInTheDocument();
+  });
+
+  it('tracks partial and full payments received from a person', async () => {
+    render(<App skipSplash />);
+    fireEvent.click(screen.getByRole('button', { name: /explore demo/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Money to collect' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Record received' }));
+    expect(screen.getByRole('heading', { name: 'Record received payment' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '2000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm received' }));
+    expect((await screen.findAllByText('₹3,000')).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Record received' }));
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm received' }));
+    expect(await screen.findByRole('button', { name: 'Settled' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /View Transactions for/i }));
+    expect(await screen.findByRole('heading', { name: /Transactions —/ })).toBeInTheDocument();
+    expect((await screen.findAllByText(/Received ·/)).length).toBe(2);
+  });
+
   it('adds an expense transaction and updates total balance', () => {
     render(<App skipSplash />);
     fireEvent.click(screen.getByRole('button', { name: /explore demo/i }));
