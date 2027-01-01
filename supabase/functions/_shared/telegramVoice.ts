@@ -202,7 +202,8 @@ export async function extractVoiceTransaction(
     confidence,
     clarification: clarification
       ?? (!type ? 'Was this an income or an expense?' : null)
-      ?? (!amount ? 'I could not identify a valid amount. What amount should I use?' : null)\n      ?? (!currency ? 'I could not match the spoken currency to a supported currency. Please clarify the currency.' : null)
+      ?? (!amount ? 'I could not identify a valid amount. What amount should I use?' : null)
+      ?? (!currency ? 'I could not match the spoken currency to a supported currency. Please clarify the currency.' : null)
       ?? (!description ? 'What was this transaction for?' : null)
       ?? (!date ? 'What date should I use? Please say the date clearly.' : null)
       ?? (confidence === null || confidence < 0.7
