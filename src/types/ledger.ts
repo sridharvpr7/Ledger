@@ -22,6 +22,7 @@ export type NotificationKind = 'bill' | 'budget' | 'goal' | 'loan' | 'debt' | 't
 export type AppRoute =
   | 'overview'
   | 'transactions'
+  | 'recurring-transfers'
   | 'calendar'
   | 'statistics'
   | 'wallets'
@@ -240,6 +241,40 @@ export interface LoanTransaction {
   occurredAt: string;
 }
 
+export type RecurringTransferCadence = 'daily' | 'weekly' | 'monthly' | 'yearly';
+export type RecurringTransferStatus = 'active' | 'paused' | 'cancelled' | 'completed';
+
+export interface RecurringWalletTransfer {
+  id: string;
+  fromWalletId: string;
+  toWalletId: string;
+  amount: number;
+  currency: CurrencyCode;
+  timezone: string;
+  description: string;
+  cadence: RecurringTransferCadence;
+  startAt: string;
+  nextRunAt?: string;
+  endAt?: string;
+  status: RecurringTransferStatus;
+  allowNegative: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecurringWalletTransferOccurrence {
+  id: string;
+  scheduleId?: string;
+  transactionId?: string;
+  scheduledFor: string;
+  amount: number;
+  currency: CurrencyCode;
+  status: 'executed' | 'failed';
+  errorMessage?: string;
+  retryAfter?: string;
+  createdAt: string;
+}
+
 export interface AppNotification {
   id: string;
   title: string;
@@ -364,6 +399,8 @@ export interface LedgerDataset {
   investments: Investment[];
   subscriptions: Subscription[];
   subscriptionPayments?: SubscriptionPayment[];
+  recurringWalletTransfers?: RecurringWalletTransfer[];
+  recurringWalletTransferOccurrences?: RecurringWalletTransferOccurrence[];
   bills: Bill[];
   loans: Loan[];
   loanTransactions?: LoanTransaction[];
