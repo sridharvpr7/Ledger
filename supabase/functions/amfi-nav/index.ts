@@ -14,13 +14,21 @@ Deno.serve(async (request: Request) => {
     const response = await fetch(SOURCE, { signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error('NAV source unavailable');
     const results = [];
-    for (const line of (await response.text()).split('\n')) {
-      const fields = line.trim().split(';');
-      if (fields.length < 6 || !/^\d+$/.test(fields[0])) continue;
-      const [code, isinGrowth, isinOther, name, rawNav, date] = fields;
+    for (const line of (await response.text()).split(/\\r?\\n/)) {
+      const fields = line.trim().split(';').map(value => value.trim());
+      if (fields.length < 6 || !/^\\d+$/.test(fields[0])) continue;
+
+      const [code, isinGrowth, isinOther, name] = fields;
+      // Current AMFI export inserts Plan and Option before NAV and Date.
+      // Continue supporting the historical six-column format.
+      const navIndex = fields.length >= 8 ? 6 : 4;
+      const dateIndex = fields.length >= 8 ? 7 : 5;
+      const rawNav = fields[navIndex];
+      const date = fields[dateIndex];
       const nav = Number(rawNav);
-      if (!rawNav.trim() || !Number.isFinite(nav) || nav <= 0) continue;
+      if (!rawNav || rawNav.toUpperCase() === 'N.A.' || !Number.isFinite(nav) || nav <= 0 || !date) continue;
       if (![code, isinGrowth, isinOther, name].some(value => value.toLowerCase().includes(query))) continue;
+
       results.push({ code, isinGrowth, isinOther, name, nav, date });
       if (results.length >= 50) break;
     }
