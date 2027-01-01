@@ -33,6 +33,11 @@ import {
   type TelegramTypedCategoryOption,
 } from '../_shared/telegramFlow.ts';
 import {
+  downloadTelegramAudio,
+  extractVoiceTransaction,
+  transcribeTelegramVoice,
+} from '../_shared/telegramVoice.ts';
+import {
   resolveOrCreateReceiptCategory,
   type CategoryRecord,
 } from '../_shared/aiCategoryResolver.ts';
@@ -110,6 +115,37 @@ function getTelegramNegativeBalanceWarning(params: {
   return null;
 }
 
+function voicePreview(draft: Record<string, unknown>, transcription: string, walletName: string | null): string {
+  const type = draft.transaction_type === 'income' ? '🟢 INCOME' : '🔴 EXPENSE';
+  const amount = typeof draft.amount === 'number' ? formatCurrency(draft.amount, String(draft.currency ?? 'INR')) : 'Needs clarification';
+  return [
+    '🎙️ <b>EXPENSA VOICE ASSISTANT</b>',
+    '',
+    'I understood your transaction (not saved yet):',
+    `<b>Type:</b> ${type}`,
+    `<b>Amount:</b> ${amount}`,
+    `<b>Description:</b> ${escapeTelegramHtml(String(draft.description ?? 'Not identified'))}`,
+    `<b>Category:</b> ${escapeTelegramHtml(String(draft.category_name ?? 'Not selected'))}`,
+    `<b>Date:</b> ${escapeTelegramHtml(String(draft.transaction_date ?? 'Needs clarification'))}`,
+    `<b>Account:</b> ${escapeTelegramHtml(walletName ?? 'Not selected')}`,
+    `<b>Language:</b> ${escapeTelegramHtml(String(draft.detected_language ?? 'Unknown'))}`,
+    `<b>Confidence:</b> ${typeof draft.confidence === 'number' ? Math.round(draft.confidence * 100) + '%' : 'Uncertain'}`,
+    '',
+    `<b>Original transcription:</b> <i>${escapeTelegramHtml(transcription)}</i>`,
+    draft.clarification ? `\n⚠️ ${escapeTelegramHtml(String(draft.clarification))}` : '',
+    '',
+    '<b>WAITING FOR YOUR CONFIRMATION — nothing has been saved.</b>',
+  ].filter(Boolean).join('\n');
+}
+function voiceKeyboard(id: string, walletOptions: Array<{id:string;name:string}> = []) {
+  const rows: Array<Array<{text:string;callback_data:string}>> = [
+    [{text:'✅ Confirm Transaction',callback_data:`voice_confirm:${id}`},{text:'✏️ Edit Details',callback_data:`voice_edit:${id}`}],
+    [{text:'❌ Cancel',callback_data:`voice_cancel:${id}`}],
+  ];
+  if (walletOptions.length > 1) rows.splice(1,0,walletOptions.slice(0,8).map(w=>({text:`🏦 ${w.name}`,callback_data:`voice_wallet:${id}:${w.id}`})));
+  return {inline_keyboard:rows};
+}
+
 function receiptKeyboard(pendingId: string) {
   return {
     inline_keyboard: [
@@ -145,6 +181,8 @@ Deno.serve(async (req) => {
         chat: { id: number };
         text?: string;
         photo?: Array<{ file_id: string; file_size?: number }>;
+        voice?: {file_id:string;file_size?:number;mime_type?:string};
+        audio?: {file_id:string;file_size?:number;mime_type?:string};
       };
       callback_query?: {
         id: string;
@@ -1606,6 +1644,31 @@ Deno.serve(async (req) => {
       .maybeSingle();
     const currency = (profile?.currency as 'INR' | 'USD' | 'EUR' | 'GBP') ?? 'INR';
 
+    // Handle Telegram voice/audio transaction drafts. No transaction is written here.
+    const voiceFile = msg.voice ?? msg.audio;
+    if (voiceFile) {
+      const downloaded = await downloadTelegramAudio(botToken,voiceFile.file_id,voiceFile.mime_type);
+      if ('error' in downloaded) { await sendTelegramMessage(botToken,chatId,`❌ ${downloaded.error}`); return new Response('OK',{status:200}); }
+      const transcript = await transcribeTelegramVoice(downloaded.bytes,downloaded.mimeType);
+      const {data: cats}=await supabase.from('categories').select('id,name,type').eq('user_id',linked.userId);
+      const categoryRows=(cats??[]) as Array<{id:string;name:string;type:string}>;
+      const extracted=await extractVoiceTransaction(transcript.transcription,categoryRows.map(c=>c.name),currency,new Date().toLocaleDateString('en-CA',{timeZone:profile?.timezone||'UTC'}));
+      const matched=categoryRows.find(c=>c.name===extracted.category&&c.type===extracted.transaction_type);
+      const {data: wallets}=await supabase.from('wallets').select('id,name,currency').eq('user_id',linked.userId).order('sort_order').order('name');
+      const walletRows=(wallets??[]) as Array<{id:string;name:string;currency:string}>;
+      const selectedWallet=walletRows.length===1&&walletRows[0].currency===extracted.currency?walletRows[0]:null;
+      const draft={...extracted,category_id:matched?.id??null,category_name:matched?.name??null,wallet_id:selectedWallet?.id??null,wallet_name:selectedWallet?.name??null};
+      const {data:pending,error:pendingError}=await supabase.from('telegram_pending_voice_transactions').insert({
+        user_id:linked.userId,telegram_user_id:tgUserId,telegram_update_id:update.update_id??msg.message_id,
+        telegram_message_id:msg.message_id,original_transcription:transcript.transcription,detected_language:transcript.detectedLanguage,
+        draft,status:'pending',expires_at:new Date(Date.now()+30*60*1000).toISOString(),
+      }).select('id').single();
+      if(pendingError||!pending){console.error('Could not create Telegram voice draft:',pendingError);await sendTelegramMessage(botToken,chatId,'⚠️ I could not create a safe preview. Nothing was saved. Please try again.');return new Response('OK',{status:200});}
+      const keyboard=voiceKeyboard(String(pending.id),walletRows.length>1?walletRows:[]);
+      await sendTelegramMessage(botToken,chatId,voicePreview(draft,transcript.transcription,selectedWallet?.name??null),keyboard);
+      return new Response('OK',{status:200});
+    }
+
     // Handle Receipt Photo Upload
     if (msg.photo && msg.photo.length > 0) {
       const { data: prefs } = await supabase
@@ -1686,6 +1749,33 @@ Deno.serve(async (req) => {
         );
       }
       return new Response('OK', { status: 200 });
+    }
+
+    // Handle conversational edits to a pending voice transaction draft.
+    if(text&&!text.startsWith('/')){
+      const {data: voiceEditing}=await supabase.from('telegram_pending_voice_transactions').select('*')
+        .eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','awaiting_details')
+        .gt('expires_at',new Date().toISOString()).order('updated_at',{ascending:false}).limit(1).maybeSingle();
+      if(voiceEditing){
+        const draft={...(voiceEditing.draft as Record<string,unknown>)};
+        const field=String(draft.editing_field??'');
+        let valid=true;
+        if(field==='amount'){const n=Number(text);valid=/^\\d{1,12}(?:\\.\\d{1,2})?$/.test(text)&&Number.isFinite(n)&&n>0&&n<=999999999999.99;if(valid)draft.amount=n;}
+        else if(field==='transaction_type'){const v=text.toLowerCase();valid=v==='income'||v==='expense';if(valid)draft.transaction_type=v;}
+        else if(field==='description'){valid=text.length<=500&&text.trim().length>0;if(valid)draft.description=text.trim();}
+        else if(field==='transaction_date'){const d=new Date(`${text}T00:00:00.000Z`);valid=/^\\d{4}-\\d{2}-\\d{2}$/.test(text)&&!Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===text;if(valid)draft.transaction_date=text;}
+        else valid=false;
+        if(!valid){await sendTelegramMessage(botToken,chatId,'⚠️ That value is invalid. Please try again using the requested format.');return new Response('OK',{status:200});}
+        delete draft.editing_field;
+        draft.clarification=null;
+        const {data: wallet}=draft.wallet_id?await supabase.from('wallets').select('id,name,currency').eq('id',draft.wallet_id).eq('user_id',linked.userId).maybeSingle():{data:null};
+        if(wallet&&wallet.currency!==draft.currency)draft.clarification='Selected account currency does not match. Choose a compatible account.';
+        const {data: updated}=await supabase.from('telegram_pending_voice_transactions').update({draft,status:'pending',updated_at:new Date().toISOString()})
+          .eq('id',voiceEditing.id).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','awaiting_details').select('id').maybeSingle();
+        if(updated)await sendTelegramMessage(botToken,chatId,voicePreview(draft,String(voiceEditing.original_transcription),wallet?.name??null),voiceKeyboard(String(voiceEditing.id)));
+        else await sendTelegramMessage(botToken,chatId,'⚠️ This draft is no longer editable.');
+        return new Response('OK',{status:200});
+      }
     }
 
     // Handle active receipt field edit reply
