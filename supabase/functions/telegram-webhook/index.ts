@@ -48,25 +48,25 @@ function formatReceiptPreview(d: ExtractedReceiptData): string {
     d.items.length > 0
       ? `\n\n<b>Items:</b>\n${d.items
         .slice(0, 8)
-        .map((i) => `• ${i.name}${i.price !== undefined ? ` (${formatCurrency(i.price, d.currency)})` : ''}`)
+        .map((i) => `• ${escapeTelegramHtml(i.name)}${i.price !== undefined ? ` (${formatCurrency(i.price, d.currency)})` : ''}`)
         .join('\n')}`
       : '';
   const uncertainText =
     d.uncertainFields.length > 0
-      ? `\n\n⚠️ <i>Uncertain fields: ${d.uncertainFields.join(', ')}. Tap Edit Details if needed.</i>`
+      ? `\n\n⚠️ <i>Uncertain fields: ${d.uncertainFields.map(escapeTelegramHtml).join(', ')}. Tap Edit Details if needed.</i>`
       : '';
 
   return [
     '🧾 <b>EXPENSA — Receipt Analysis</b>',
     '',
-    `<b>Merchant:</b> ${d.merchant ?? 'Unclear'}`,
+    `<b>Merchant:</b> ${escapeTelegramHtml(d.merchant ?? 'Unclear')}`,
     `<b>Amount:</b> ${d.amount !== null ? formatCurrency(d.amount, d.currency) : 'Unclear'}`,
     `<b>Category:</b> ${escapeTelegramHtml(String(d.categoryName ?? d.suggestedCategory ?? 'Uncategorized'))}${d.categoryCreatedByAi ? ' <i>(AI Created)</i>' : ''}`,
-    `<b>Date:</b> ${d.date ?? 'Unclear'}`,
-    `<b>Payment:</b> ${d.paymentMethod ?? 'Unspecified'}`,
+    `<b>Date:</b> ${escapeTelegramHtml(d.date ?? 'Unclear')}`,
+    `<b>Payment:</b> ${escapeTelegramHtml(d.paymentMethod ?? 'Unspecified')}`,
     d.tax ? `<b>Tax:</b> ${formatCurrency(d.tax, d.currency)}` : null,
     d.discount ? `<b>Discount:</b> ${formatCurrency(d.discount, d.currency)}` : null,
-    d.notes ? `<b>Notes:</b> ${d.notes}` : null,
+    d.notes ? `<b>Notes:</b> ${escapeTelegramHtml(d.notes)}` : null,
   ]
     .filter((x) => x !== null)
     .join('\n')
