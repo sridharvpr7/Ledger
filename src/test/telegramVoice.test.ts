@@ -5,6 +5,7 @@ import {
   transcribeTelegramVoice,
 } from '../../supabase/functions/_shared/telegramVoice';
 import { decodeUuid, encodeUuid } from '../../supabase/functions/_shared/telegramFlow';
+import { getLocalDateTimeParts, resolveVoiceDateTime, normalizeLocalTime } from '../../supabase/functions/_shared/telegramDateTime';
 
 function geminiResponse(text: string): Response {
   return new Response(JSON.stringify({
@@ -138,6 +139,32 @@ describe('Telegram voice transaction foundation', () => {
     const draft = await extractVoiceTransaction('Spent 50 on tea on February 31', [], 'INR', '2027-01-01');
     expect(draft.transaction_date).toBeNull();
     expect(draft.clarification).toContain('date');
+  });
+
+  it('uses yesterday for Tamil/Tanglish relative date phrases and the current local time when omitted', () => {
+    const now = new Date('2027-01-01T03:45:00.000Z');
+    const result = resolveVoiceDateTime('Nethu tea 45 rooba', '2027-01-01', null, now, 'Asia/Kolkata');
+    expect(result).toEqual({ date: '2026-12-31', time: '09:15' });
+  });
+
+  it('keeps yesterday and an explicitly spoken time together', () => {
+    const now = new Date('2027-01-01T03:45:00.000Z');
+    const result = resolveVoiceDateTime('Nethu 4:30 PM tea 45 rupees', '2027-01-01', '16:30', now, 'Asia/Kolkata');
+    expect(result).toEqual({ date: '2026-12-31', time: '16:30' });
+  });
+
+  it('recognizes Tamil-script yesterday and today phrases', () => {
+    const now = new Date('2027-01-01T03:45:00.000Z');
+    expect(resolveVoiceDateTime('நேத்து dinner 200', null, null, now, 'Asia/Kolkata').date).toBe('2026-12-31');
+    expect(resolveVoiceDateTime('இன்னைக்கு tea 40', '2026-01-01', null, now, 'Asia/Kolkata').date).toBe('2027-01-01');
+  });
+
+  it('validates local times and falls back to profile-local current time', () => {
+    expect(normalizeLocalTime('4:05')).toBe('04:05');
+    expect(normalizeLocalTime('24:00')).toBeNull();
+    expect(normalizeLocalTime('09:61')).toBeNull();
+    expect(getLocalDateTimeParts(new Date('2027-01-01T03:45:00.000Z'), 'Asia/Kolkata'))
+      .toEqual({ date: '2027-01-01', time: '09:15' });
   });
 
   it('keeps compact voice callback identifiers within Telegram 64-byte limits', () => {
