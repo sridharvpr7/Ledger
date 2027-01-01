@@ -292,9 +292,11 @@ export function AppShell({
             <Bell size={18} />
             {unreadCount > 0 && (
               <span
-                className="absolute top-2 right-2 w-2 h-2 rounded-full"
+                className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
                 style={{ background: 'var(--neg)' }}
-              />
+              >
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
             )}
           </button>
           <button
@@ -433,9 +435,11 @@ export function AppShell({
                 <Bell size={18} />
                 {unreadCount > 0 && (
                   <span
-                    className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full"
+                    className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
                     style={{ background: 'var(--neg)' }}
-                  />
+                  >
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
                 )}
               </button>
 

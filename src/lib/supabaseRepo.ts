@@ -717,6 +717,11 @@ async function flushQueueSnapshot(userId: string): Promise<number> {
           ...(item.expected ? { p_expected: item.expected } : {}),
         });
         err = res.error;
+      } else if (item.table === 'notifications' && item.operation === 'insert') {
+        const res = await supabase.from('notifications').insert(item.payload);
+        // Another device may have inserted the same dedupe key while this
+        // offline mutation was waiting. The unique index makes that retry safe.
+        err = res.error?.code === '23505' ? null : res.error;
       } else if (item.operation === 'insert') {
         const res = await supabase.from(item.table).insert(item.payload);
         err = res.error;

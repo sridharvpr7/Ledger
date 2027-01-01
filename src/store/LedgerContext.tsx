@@ -9,7 +9,6 @@ import {
 import { computeLoanRepaymentBreakdown } from '../lib/loanCalculator';
 import { computeBudgetProgress, computeOverallBudgetProgress } from '../lib/finance';
 import type {
-  AppNotification,
   AppRoute,
   AssetLiability,
   Bill,
@@ -169,6 +168,7 @@ interface LedgerContextValue {
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   deleteNotification: (id: string) => void;
+  clearAllNotifications: () => void;
 
   // Reminders & Push
   addReminder: (
@@ -221,6 +221,31 @@ const LedgerContext = createContext<LedgerContextValue | null>(null);
 
 function makeId(_prefix: string): string {
   return newUuid();
+}
+
+function queueNotificationRecord(
+  userId: string,
+  record: ReturnType<typeof buildNotificationRecord>,
+  isOnline: boolean,
+  onError: (message: string) => void,
+): void {
+  if (!supabase || !userId) return;
+  try {
+    enqueueOfflineMutation(userId, {
+      id: makeId('mutation'),
+      table: 'notifications',
+      operation: 'insert',
+      payload: {
+        id: record.id, user_id: userId, title: record.title, body: record.body,
+        kind: record.kind, is_read: false, action_route: record.actionRoute ?? null,
+        dedupe_key: record.dedupeKey ?? null, entity_id: record.entityId ?? null,
+      },
+      queuedAt: new Date().toISOString(),
+    });
+    if (isOnline) void flushOfflineQueue(userId).catch(err => onError(String(err)));
+  } catch (err) {
+    onError(String(err));
+  }
 }
 
 function addMoney(balance: number, change: number): number {
@@ -935,10 +960,37 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       });
       if (sessionMode === 'supabase' && supabase && !queueTransactionChange(data.profile.id, { ...tx, id }, 'upsert',
         isOnline, msg => showToast('Sync error: ' + msg, 'error'), undefined, Boolean(options?.allowNegative))) return;
+      const notification = buildNotificationRecord(makeId('notif'), {
+        title: `${tx.type === 'income' ? 'Income' : tx.type === 'expense' ? 'Expense' : 'Transfer'} recorded: ${tx.description}`,
+        body: `${tx.amount.toFixed(2)} ${data.profile.currency} recorded in your wallet.`,
+        kind: 'transaction',
+        actionRoute: 'transactions',
+        entityId: id,
+        dedupeKey: `transaction-created-${id}`,
+      });
+      if (sessionMode === 'supabase' && supabase) {
+        try {
+          enqueueOfflineMutation(data.profile.id, {
+            id: makeId('mutation'), table: 'notifications', operation: 'insert',
+            payload: {
+              id: notification.id, user_id: data.profile.id, title: notification.title,
+              body: notification.body, kind: notification.kind, is_read: false,
+              action_route: notification.actionRoute, dedupe_key: notification.dedupeKey,
+              entity_id: notification.entityId,
+            },
+            queuedAt: new Date().toISOString(),
+          });
+          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
+        } catch (err) {
+          showToast(`Transaction saved, but notification could not be queued: ${String(err)}`, 'error');
+        }
+      }
       setData((prev) => ({
         ...prev,
         wallets: updatedWallets,
         transactions: [{ ...tx, id }, ...prev.transactions],
+        notifications: hasDuplicateNotification(prev.notifications, notification.dedupeKey)
+          ? prev.notifications : [notification, ...prev.notifications],
       }));
       showToast('Transaction added', 'success');
     },
@@ -1517,27 +1569,18 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       const targetWallet = walletId ? data.wallets.find((w) => w.id === walletId) : undefined;
       if (!targetGoal || (walletId && !targetWallet)) return;
       if (walletId) {
-        const impact = evaluateNegativeBalanceImpact(data.wallets, [
-          { walletId, delta: -amount },
-        ]);
+        const impact = evaluateNegativeBalanceImpact(data.wallets, [{ walletId, delta: -amount }]);
         if (impact.requiresConfirmation && !options?.allowNegative) {
-          showToast('Negative balance confirmation required.', 'error');
-          return;
+          showToast('Negative balance confirmation required.', 'error'); return;
         }
       }
       const contribId = makeId('contribution');
       const prevBal = targetGoal.currentAmount;
       const nextBal = addMoney(prevBal, amount);
       const goalTx: GoalTransaction = {
-        id: contribId,
-        goalId,
-        walletId: walletId || undefined,
-        type: 'contribution',
-        amount,
+        id: contribId, goalId, walletId: walletId || undefined, type: 'contribution', amount,
         note: options?.note?.trim() || (targetWallet ? `From ${targetWallet.name}` : 'Goal contribution'),
-        previousBalance: prevBal,
-        newBalance: nextBal,
-        occurredAt: new Date().toISOString(),
+        previousBalance: prevBal, newBalance: nextBal, occurredAt: new Date().toISOString(),
       };
       if (sessionMode === 'supabase' && supabase && !queueFinancialMutation(data.profile.id, 'goal_contribution', 'upsert', {
         id: contribId, goal_id: goalId, wallet_id: walletId ?? null, amount,
@@ -1547,55 +1590,38 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
       const pct = targetGoal.targetAmount > 0 ? Math.round((nextBal / targetGoal.targetAmount) * 100) : 0;
       const milestone = getGoalMilestoneCrossed(pct);
-
-      setData((prev) => {
-        const nextNotifications = [...prev.notifications];
-        const contribNotif = buildNotificationRecord(makeId('notif'), {
-          title: `Goal contribution: ${targetGoal.name}`,
-          body: `Added ${amount} (${nextBal} of ${targetGoal.targetAmount}).`,
-          kind: 'goal',
-          actionRoute: 'goals',
-          entityId: goalId,
-          dedupeKey: `goal-contrib-${contribId}`,
-        });
-        if (!hasDuplicateNotification(nextNotifications, contribNotif.dedupeKey)) {
-          nextNotifications.unshift(contribNotif);
+      const notificationRecords = [buildNotificationRecord(makeId('notif'), {
+        title: `Goal contribution: ${targetGoal.name}`,
+        body: `Added ${amount} (${nextBal} of ${targetGoal.targetAmount}).`,
+        kind: 'goal', actionRoute: 'goals', entityId: goalId,
+        dedupeKey: `goal-contrib-${contribId}`,
+      })];
+      if (milestone) notificationRecords.push(buildNotificationRecord(makeId('notif'), {
+        title: milestone === 100 ? `Goal achieved: ${targetGoal.name}!` : `Goal milestone (${milestone}%): ${targetGoal.name}`,
+        body: milestone === 100
+          ? `You reached your target of ${targetGoal.targetAmount} for ${targetGoal.name}.`
+          : `${targetGoal.name} reached ${milestone}% of its target.`,
+        kind: 'goal', actionRoute: 'goals', entityId: goalId,
+        dedupeKey: `goal-${goalId}-milestone-${milestone}`,
+      }));
+      for (const notification of notificationRecords) {
+        if (!hasDuplicateNotification(data.notifications, notification.dedupeKey)) {
+          queueNotificationRecord(data.profile.id, notification, isOnline,
+            msg => showToast(`Goal saved; notification sync pending: ${msg}`, 'error'));
         }
-        if (milestone) {
-          const mKey = `goal-${goalId}-milestone-${milestone}`;
-          if (!hasDuplicateNotification(nextNotifications, mKey)) {
-            nextNotifications.unshift(
-              buildNotificationRecord(makeId('notif'), {
-                title: milestone === 100 ? `Goal achieved: ${targetGoal.name}!` : `Goal milestone (${milestone}%): ${targetGoal.name}`,
-                body:
-                  milestone === 100
-                    ? `You reached your target of ${targetGoal.targetAmount} for ${targetGoal.name}.`
-                    : `${targetGoal.name} reached ${milestone}% of its target.`,
-                kind: 'goal',
-                actionRoute: 'goals',
-                entityId: goalId,
-                dedupeKey: mKey,
-              }),
-            );
-          }
-        }
-        return {
-          ...prev,
-          goals: prev.goals.map((g) =>
-            g.id === goalId ? { ...g, currentAmount: nextBal } : g,
-          ),
-          goalTransactions: [goalTx, ...(prev.goalTransactions ?? [])],
-          wallets: walletId
-            ? prev.wallets.map((w) =>
-                w.id === walletId ? { ...w, balance: addMoney(w.balance, -amount) } : w,
-              )
-            : prev.wallets,
-          notifications: nextNotifications,
-        };
-      });
+      }
+      setData(prev => ({
+        ...prev,
+        goals: prev.goals.map(g => g.id === goalId ? { ...g, currentAmount: nextBal } : g),
+        goalTransactions: [goalTx, ...(prev.goalTransactions ?? [])],
+        wallets: walletId
+          ? prev.wallets.map(w => w.id === walletId ? { ...w, balance: addMoney(w.balance, -amount) } : w)
+          : prev.wallets,
+        notifications: [...notificationRecords.filter(n => !hasDuplicateNotification(prev.notifications, n.dedupeKey)), ...prev.notifications],
+      }));
       showToast('Contribution added to goal', 'success');
     },
-    [data.goals, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+    [data.goals, data.notifications, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const deleteGoal = useCallback(
@@ -1813,6 +1839,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         id: transactionId, type: 'expense', amount: cleanAmount, description: subscription.name,
         categoryId: subscription.categoryId, walletId, occurredAt: paidTimestamp.toISOString(),
         memo: 'Subscription payment',
+        financialRecordId: paymentId,
+        financialRecordKind: 'subscription',
       };
       const payment: SubscriptionPayment = {
         id: paymentId, subscriptionId, walletId, transactionId, amount: cleanAmount,
@@ -1824,11 +1852,39 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           amount: cleanAmount, currency: data.profile.currency, paid_at: paidTimestamp.toISOString(),
           idempotency_key: paymentId, transaction: transactionRow(transaction, data.profile.id, Boolean(options?.allowNegative)),
         }, isOnline, msg => showToast(`Sync error: ${msg}`, 'error'))) return false;
+      const paymentNotification = buildNotificationRecord(makeId('notif'), {
+        title: `Subscription payment recorded: ${subscription.name}`,
+        body: `${cleanAmount.toFixed(2)} ${data.profile.currency} paid from ${wallet.name}.`,
+        kind: 'transaction',
+        actionRoute: 'subscriptions',
+        entityId: paymentId,
+        dedupeKey: `subscription-payment-${paymentId}`,
+      });
+      if (sessionMode === 'supabase' && supabase) {
+        try {
+          enqueueOfflineMutation(data.profile.id, {
+            id: makeId('mutation'), table: 'notifications', operation: 'insert',
+            payload: {
+              id: paymentNotification.id, user_id: data.profile.id,
+              title: paymentNotification.title, body: paymentNotification.body,
+              kind: paymentNotification.kind, is_read: false,
+              action_route: paymentNotification.actionRoute,
+              dedupe_key: paymentNotification.dedupeKey, entity_id: paymentNotification.entityId,
+            },
+            queuedAt: new Date().toISOString(),
+          });
+          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
+        } catch (err) {
+          showToast(`Payment saved, but notification could not be queued: ${String(err)}`, 'error');
+        }
+      }
       setData(prev => ({
         ...prev,
         transactions: [transaction, ...prev.transactions],
         subscriptionPayments: [payment, ...(prev.subscriptionPayments ?? [])],
         wallets: prev.wallets.map(item => item.id === walletId ? { ...item, balance: addMoney(item.balance, -cleanAmount) } : item),
+        notifications: hasDuplicateNotification(prev.notifications, paymentNotification.dedupeKey)
+          ? prev.notifications : [paymentNotification, ...prev.notifications],
       }));
       showToast('Subscription payment recorded', 'success');
       return true;
@@ -2001,17 +2057,27 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           transaction: transactionRow(newTx, data.profile.id, Boolean(options?.allowNegative)) }, isOnline,
         msg => showToast(`Sync error: ${msg}`, 'error'))) return;
 
-      setData((prev) => ({
+      const billNotification = buildNotificationRecord(makeId('notif'), {
+        title: `Bill paid: ${target.name}`,
+        body: `${target.amount.toFixed(2)} ${wallet.currency} paid from ${wallet.name}.`,
+        kind: 'bill', actionRoute: 'bills', entityId: id, dedupeKey: `bill-paid-${id}`,
+      });
+      if (!hasDuplicateNotification(data.notifications, billNotification.dedupeKey)) {
+        queueNotificationRecord(data.profile.id, billNotification, isOnline,
+          msg => showToast(`Bill saved; notification sync pending: ${msg}`, 'error'));
+      }
+      setData(prev => ({
         ...prev,
-        bills: prev.bills.map((b) => (b.id === id ? { ...b, status: 'paid', paidAt } : b)),
-        wallets: prev.wallets.map((w) =>
-          w.id === wallet.id ? { ...w, balance: addMoney(w.balance, -target.amount) } : w),
+        bills: prev.bills.map(b => b.id === id ? { ...b, status: 'paid', paidAt } : b),
+        wallets: prev.wallets.map(w => w.id === wallet.id ? { ...w, balance: addMoney(w.balance, -target.amount) } : w),
         transactions: newTx ? [newTx, ...prev.transactions] : prev.transactions,
+        notifications: hasDuplicateNotification(prev.notifications, billNotification.dedupeKey)
+          ? prev.notifications : [billNotification, ...prev.notifications],
       }));
       showToast('Bill marked as paid', 'success');
 
     },
-    [data.bills, data.categories, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+    [data.bills, data.categories, data.notifications, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const deleteBill = useCallback(
@@ -2134,41 +2200,35 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         msg => showToast(`Sync error: ${msg}`, 'error'))) return;
 
       const kindLabel = isOwedByMe ? 'loan' : 'debt';
-      setData((prev) => {
-        const nextNotifications = [...prev.notifications];
-        const repayNotif = buildNotificationRecord(makeId('notif'), {
-          title: nextRemaining === 0
-            ? `${isOwedByMe ? 'Loan fully repaid' : 'Debt settled'}: ${loan.name}`
-            : `${isOwedByMe ? 'Loan' : 'Debt'} payment recorded: ${loan.name}`,
-          body: nextRemaining === 0
-            ? `${loan.name} has been settled in full.`
-            : `Recorded ${applied}. Remaining balance: ${nextRemaining}.`,
-          kind: kindLabel,
-          actionRoute: 'loans',
-          entityId: loanId,
-          dedupeKey: `loan-repay-${payment.id}`,
-        });
-        if (!hasDuplicateNotification(nextNotifications, repayNotif.dedupeKey)) {
-          nextNotifications.unshift(repayNotif);
-        }
-        return {
-          ...prev,
-          transactions: [payment, ...prev.transactions],
-          loanTransactions: [loanTx, ...(prev.loanTransactions ?? [])],
-          loans: prev.loans.map((l) =>
-            l.id === loanId ? { ...l, remainingAmount: nextRemaining } : l,
-          ),
-          wallets:
-            wallet && nextBalance !== undefined
-              ? prev.wallets.map((w) => (w.id === wallet.id ? { ...w, balance: nextBalance } : w))
-              : prev.wallets,
-          notifications: nextNotifications,
-        };
+      const repayNotif = buildNotificationRecord(makeId('notif'), {
+        title: nextRemaining === 0
+          ? `${isOwedByMe ? 'Loan fully repaid' : 'Debt settled'}: ${loan.name}`
+          : `${isOwedByMe ? 'Loan' : 'Debt'} payment recorded: ${loan.name}`,
+        body: nextRemaining === 0
+          ? `${loan.name} has been settled in full.`
+          : `Recorded ${applied}. Remaining balance: ${nextRemaining}.`,
+        kind: kindLabel, actionRoute: 'loans', entityId: loanId,
+        dedupeKey: `loan-repay-${payment.id}`,
       });
+      if (!hasDuplicateNotification(data.notifications, repayNotif.dedupeKey)) {
+        queueNotificationRecord(data.profile.id, repayNotif, isOnline,
+          msg => showToast(`Repayment saved; notification sync pending: ${msg}`, 'error'));
+      }
+      setData(prev => ({
+        ...prev,
+        transactions: [payment, ...prev.transactions],
+        loanTransactions: [loanTx, ...(prev.loanTransactions ?? [])],
+        loans: prev.loans.map(l => l.id === loanId ? { ...l, remainingAmount: nextRemaining } : l),
+        wallets: wallet && nextBalance !== undefined
+          ? prev.wallets.map(w => w.id === wallet.id ? { ...w, balance: nextBalance } : w)
+          : prev.wallets,
+        notifications: hasDuplicateNotification(prev.notifications, repayNotif.dedupeKey)
+          ? prev.notifications : [repayNotif, ...prev.notifications],
+      }));
       showToast('Repayment recorded', 'success');
 
     },
-    [data.loans, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+    [data.loans, data.notifications, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const recordLoanAdjustment = useCallback(
@@ -2208,16 +2268,26 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           description: entry.description ?? null },
         isOnline, (msg) => showToast(`Sync error: ${msg}`, 'error'),
       )) return;
-      setData((prev) => ({
+      const adjustmentNotification = buildNotificationRecord(makeId('notif'), {
+        title: txType === 'interest' ? `Interest added: ${loan.name}` : `Loan balance adjusted: ${loan.name}`,
+        body: `${entry.description}. Remaining balance: ${nextRemaining}.`,
+        kind: 'loan', actionRoute: 'loans', entityId: loanId,
+        dedupeKey: `loan-adjustment-${entry.id}`,
+      });
+      if (!hasDuplicateNotification(data.notifications, adjustmentNotification.dedupeKey)) {
+        queueNotificationRecord(data.profile.id, adjustmentNotification, isOnline,
+          msg => showToast(`Loan updated; notification sync pending: ${msg}`, 'error'));
+      }
+      setData(prev => ({
         ...prev,
-        loans: prev.loans.map((l) =>
-          l.id === loanId ? { ...l, remainingAmount: nextRemaining } : l,
-        ),
+        loans: prev.loans.map(l => l.id === loanId ? { ...l, remainingAmount: nextRemaining } : l),
         loanTransactions: [entry, ...(prev.loanTransactions ?? [])],
+        notifications: hasDuplicateNotification(prev.notifications, adjustmentNotification.dedupeKey)
+          ? prev.notifications : [adjustmentNotification, ...prev.notifications],
       }));
       showToast(txType === 'interest' ? 'Interest entry recorded' : 'Loan adjustment recorded', 'info');
     },
-    [data.loans, data.profile.id, isOnline, sessionMode, showToast],
+    [data.loans, data.notifications, data.profile.id, isOnline, sessionMode, showToast],
   );
 
   const deleteLoan = useCallback(
@@ -2444,48 +2514,70 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   }, [data.profile.email, data.profile.fullName, data.profile.id, sessionMode]);
 
   // Notifications
-  const pushNotification = useCallback(
-    (draft: NotificationDraft) => {
-      const id = makeId('notif');
-      const record = buildNotificationRecord(id, draft);
-      setData((prev) => {
-        if (hasDuplicateNotification(prev.notifications, draft.dedupeKey)) return prev;
-        return { ...prev, notifications: [record, ...prev.notifications] };
+  const queueNotificationMutation = useCallback((
+    mutation: {
+      operation: 'insert' | 'update' | 'delete';
+      payload: Record<string, unknown>;
+      match?: Record<string, unknown>;
+    },
+  ): boolean => {
+    if (sessionMode !== 'supabase' || !supabase) return true;
+    try {
+      enqueueOfflineMutation(data.profile.id, {
+        id: makeId('mutation'),
+        table: 'notifications',
+        operation: mutation.operation,
+        payload: mutation.payload,
+        ...(mutation.match ? { match: mutation.match } : {}),
+        queuedAt: new Date().toISOString(),
       });
-      if (sessionMode === 'supabase' && supabase && data.profile.id) {
-        void runSupabaseSync(
-          supabase.from('notifications').insert({
-            id: record.id,
-            user_id: data.profile.id,
-            title: record.title,
-            body: record.body,
-            kind: record.kind,
-            is_read: false,
-            action_route: record.actionRoute ?? null,
-            dedupe_key: record.dedupeKey ?? null,
-            entity_id: record.entityId ?? null,
-          }),
-          () => undefined,
+      if (isOnline) {
+        void flushOfflineQueue(data.profile.id).catch(err =>
+          showToast(`Notification sync pending: ${err instanceof Error ? err.message : String(err)}`, 'error'),
         );
       }
+      return true;
+    } catch (err) {
+      showToast(`Could not queue notification change: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      return false;
+    }
+  }, [data.profile.id, isOnline, sessionMode, showToast]);
+
+  const pushNotification = useCallback(
+    (draft: NotificationDraft) => {
+      if (hasDuplicateNotification(data.notifications, draft.dedupeKey)) return;
+      const record = buildNotificationRecord(makeId('notif'), draft);
+      if (!queueNotificationMutation({
+        operation: 'insert',
+        payload: {
+          id: record.id,
+          user_id: data.profile.id,
+          title: record.title,
+          body: record.body,
+          kind: record.kind,
+          is_read: false,
+          action_route: record.actionRoute ?? null,
+          dedupe_key: record.dedupeKey ?? null,
+          entity_id: record.entityId ?? null,
+        },
+      })) return;
+      setData(prev => hasDuplicateNotification(prev.notifications, draft.dedupeKey)
+        ? prev
+        : { ...prev, notifications: [record, ...prev.notifications] });
     },
-    [data.profile.id, sessionMode],
+    [data.notifications, data.profile.id, queueNotificationMutation],
   );
 
   const deleteNotification = useCallback(
     (id: string) => {
-      setData((prev) => ({
-        ...prev,
-        notifications: prev.notifications.filter((n) => n.id !== id),
-      }));
-      if (sessionMode === 'supabase' && supabase) {
-        void runSupabaseSync(
-          supabase.from('notifications').delete().eq('id', id).eq('user_id', data.profile.id),
-          (msg) => showToast(`Sync error: ${msg}`, 'error'),
-        );
-      }
+      if (!queueNotificationMutation({
+        operation: 'delete',
+        payload: {},
+        match: { id, user_id: data.profile.id },
+      })) return;
+      setData(prev => ({ ...prev, notifications: prev.notifications.filter(n => n.id !== id) }));
     },
-    [data.profile.id, sessionMode, showToast],
+    [data.profile.id, queueNotificationMutation],
   );
 
   // Automatic budget threshold notifications (50%, 75%, 90%, 100%) with deduplication
@@ -2558,43 +2650,41 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
   const markNotificationRead = useCallback(
     (id: string) => {
-      setData((prev) => ({
+      if (!queueNotificationMutation({
+        operation: 'update',
+        payload: { is_read: true },
+        match: { id, user_id: data.profile.id },
+      })) return;
+      setData(prev => ({
         ...prev,
-        notifications: prev.notifications.map((n: AppNotification) =>
-          n.id === id ? { ...n, isRead: true } : n,
-        ),
+        notifications: prev.notifications.map(n => n.id === id ? { ...n, isRead: true } : n),
       }));
-      if (sessionMode === 'supabase' && supabase) {
-        void runSupabaseSync(
-          supabase
-            .from('notifications')
-            .update({ is_read: true })
-            .eq('id', id)
-            .eq('user_id', data.profile.id),
-          (msg) => showToast(`Sync error: ${msg}`, 'error'),
-        );
-      }
     },
-    [data.profile.id, sessionMode, showToast],
+    [data.profile.id, queueNotificationMutation],
   );
 
   const markAllNotificationsRead = useCallback(() => {
-    setData((prev) => ({
+    if (!queueNotificationMutation({
+      operation: 'update',
+      payload: { is_read: true },
+      match: { user_id: data.profile.id, is_read: false },
+    })) return;
+    setData(prev => ({
       ...prev,
-      notifications: prev.notifications.map((n) => ({ ...n, isRead: true })),
+      notifications: prev.notifications.map(n => ({ ...n, isRead: true })),
     }));
     showToast('All notifications marked as read', 'info');
-    if (sessionMode === 'supabase' && supabase) {
-      void runSupabaseSync(
-        supabase
-          .from('notifications')
-          .update({ is_read: true })
-          .eq('user_id', data.profile.id)
-          .eq('is_read', false),
-        (msg) => showToast(`Sync error: ${msg}`, 'error'),
-      );
-    }
-  }, [data.profile.id, sessionMode, showToast]);
+  }, [data.profile.id, queueNotificationMutation, showToast]);
+
+  const clearAllNotifications = useCallback(() => {
+    if (data.notifications.length === 0) return;
+    if (!queueNotificationMutation({
+      operation: 'delete',
+      payload: {},
+      match: { user_id: data.profile.id },
+    })) return;
+    setData(prev => ({ ...prev, notifications: [] }));
+  }, [data.notifications.length, data.profile.id, queueNotificationMutation]);
 
   // Reminders & Web Push
   const addReminder = useCallback(
@@ -3226,6 +3316,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       markNotificationRead,
       markAllNotificationsRead,
       deleteNotification,
+      clearAllNotifications,
       addReminder,
       updateReminder,
       deleteReminder,
@@ -3317,6 +3408,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       markNotificationRead,
       markAllNotificationsRead,
       deleteNotification,
+      clearAllNotifications,
       addReminder,
       updateReminder,
       deleteReminder,
