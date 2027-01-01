@@ -16,10 +16,12 @@ export function LoansPage({
   addOpen,
   onOpenAdd,
   onCloseAdd,
+  view = 'all',
 }: {
   addOpen: boolean;
   onOpenAdd: () => void;
   onCloseAdd: () => void;
+  view?: 'all' | 'receivables';
 }) {
   const { data, addLoan, updateLoan, recordLoanRepayment, recordLoanAdjustment, deleteLoan } = useLedger();
   const [editing, setEditing] = useState<Loan | null>(null);
@@ -32,7 +34,7 @@ export function LoansPage({
 
   const [name, setName] = useState('');
   const [counterparty, setCounterparty] = useState('');
-  const [direction, setDirection] = useState<LoanDirection>('owed_by_me');
+  const [direction, setDirection] = useState<LoanDirection>(view === 'receivables' ? 'owed_to_me' : 'owed_by_me');
   const [totalAmount, setTotalAmount] = useState('');
   const [interestRate, setInterestRate] = useState('0');
   const [interestRatePeriod, setInterestRatePeriod] = useState<LoanInterestPeriod>('annual');
@@ -61,6 +63,9 @@ export function LoansPage({
     .filter((l) => l.direction === 'owed_to_me')
     .reduce((s, l) => s + l.remainingAmount, 0);
   const netOwed = totalDebt - receivable;
+  const visibleLoans = view === 'receivables'
+    ? data.loans.filter((loan) => loan.direction === 'owed_to_me')
+    : data.loans;
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,7 +83,7 @@ export function LoansPage({
     addLoan({
       name: name.trim(),
       counterparty: counterparty.trim(),
-      direction,
+      direction: view === 'receivables' ? 'owed_to_me' : direction,
       totalAmount: num,
       remainingAmount: num,
       walletId: data.wallets[0]?.id,
@@ -130,7 +135,7 @@ export function LoansPage({
     <div className="space-y-5">
       <div className="flex justify-end lg:hidden">
         <button type="button" onClick={onOpenAdd} className="ledger-btn-primary">
-          <Plus size={16} /> Add debt
+          <Plus size={16} /> {view === 'receivables' ? 'Add amount to collect' : 'Add debt'}
         </button>
       </div>
 
@@ -162,7 +167,7 @@ export function LoansPage({
       </section>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {data.loans.map((loan) => {
+        {visibleLoans.map((loan) => {
           const schedule = computeLoanSchedule({
             principal: loan.totalAmount,
             remainingAmount: loan.remainingAmount,
@@ -219,7 +224,7 @@ export function LoansPage({
                   {formatMoney(loan.remainingAmount, currency, { masked })}
                 </div>
                 <div className="text-[11.5px] mt-0.5 tabular-nums" style={{ color: 'var(--muted)' }}>
-                  of {formatMoney(loan.totalAmount, currency, { masked })} principal · {schedule.progressPct}% repaid
+                  of {formatMoney(loan.totalAmount, currency, { masked })} principal · {schedule.progressPct}% {loan.direction === 'owed_to_me' ? 'collected' : 'repaid'}
                 </div>
               </div>
 
@@ -278,7 +283,7 @@ export function LoansPage({
                   onClick={() => setRepayLoanId(loan.id)}
                   className="ledger-btn-secondary w-full"
                 >
-                  {loan.remainingAmount <= 0 ? 'Settled' : 'Record repayment'}
+                  {loan.remainingAmount <= 0 ? 'Settled' : loan.direction === 'owed_to_me' ? 'Record received' : 'Record repayment'}
                 </button>
                 <button
                   type="button"
@@ -436,7 +441,7 @@ export function LoansPage({
           );
         })()}
       </Modal>
-      <Modal open={addOpen} onClose={onCloseAdd} title="Add loan or debt">
+      <Modal open={addOpen} onClose={onCloseAdd} title={view === 'receivables' ? 'Add amount to collect' : 'Add loan or debt'}>
         <form onSubmit={handleAdd} className="space-y-4">
           <div
             className="grid grid-cols-2 p-1 rounded-xl gap-1"
@@ -473,13 +478,13 @@ export function LoansPage({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Home renovation loan"
+              placeholder={view === 'receivables' ? 'e.g. Shared dinner, borrowed money' : 'e.g. Home renovation loan'}
               className="ledger-field"
             />
           </div>
           <div>
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-              Counterparty / Lender
+              {view === 'receivables' ? 'Who owes you?' : 'Counterparty / Lender'}
             </label>
             <input
               type="text"
