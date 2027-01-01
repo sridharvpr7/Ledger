@@ -22,6 +22,7 @@ export interface VoiceTransactionDraft {
   category: string | null;
   proposed_new_category: string | null;
   transaction_date: string | null;
+  transaction_time: string | null;
   detected_language: string | null;
   confidence: number | null;
   clarification: string | null;
@@ -117,6 +118,7 @@ export async function extractVoiceTransaction(
   categories: string[],
   defaultCurrency: VoiceCurrency,
   localDate: string,
+  localTime = '00:00',
 ): Promise<VoiceTransactionDraft> {
   const normalizedText = transcription.trim();
   if (!normalizedText) throw new Error('The voice message did not contain recognizable words.');
@@ -134,14 +136,15 @@ export async function extractVoiceTransaction(
           'Use a supplied existing category only when it matches the transaction type. If none fits, propose one specific category in proposed_new_category only when the description clearly identifies the spending or income purpose; otherwise leave it null.',
           'Never propose generic categories such as Other, Misc, General, Unknown, or Uncategorized. Do not infer a category from amount alone.',
           'Currency must be grounded in explicit speech or default currency.',
-          'If no date is spoken, transaction_date must be the supplied local date.',
+          'If no date is spoken, transaction_date must be the supplied local date. Understand relative dates such as yesterday, nethu, netru, நேத்து and today, innikki, இன்று.',
+          'Extract a spoken time when present, including 24-hour/12-hour forms and Tamil/Tanglish expressions such as 4:30 PM or 9 mani. Return transaction_time as HH:mm or null when no time was spoken.',
           'Use ISO YYYY-MM-DD for a clear date; if date is unclear, return null and ask clarification.',
           'Amount must be a positive finite number, max 2 decimal places.',
           'Set transaction_type null if income/expense direction is not clear.',
           'Set confidence from 0 to 1. If required details are unclear, set clarification.',
-          'Return JSON only with keys: transaction_type, amount, currency, description, category, proposed_new_category, transaction_date, detected_language, confidence, clarification.',
+          'Return JSON only with keys: transaction_type, amount, currency, description, category, proposed_new_category, transaction_date, transaction_time, detected_language, confidence, clarification.',
           `Existing categories: ${JSON.stringify(categories)}`,
-          `Default currency: ${defaultCurrency}; user's local date: ${localDate}`,
+          `Default currency: ${defaultCurrency}; user's local date: ${localDate}; user's current local time: ${localTime}`,
           `Original transcription: ${JSON.stringify(normalizedText)}`,
         ].join('\n'),
       }],
@@ -186,6 +189,8 @@ export async function extractVoiceTransaction(
     && parsedDate.toISOString().slice(0, 10) === rawDate
     ? rawDate
     : null;
+  const rawTime = typeof parsed.transaction_time === 'string' ? parsed.transaction_time : null;
+  const transactionTime = rawTime && /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(rawTime) ? rawTime : localTime;
   const confidence = typeof parsed.confidence === 'number' && Number.isFinite(parsed.confidence)
     ? Math.min(1, Math.max(0, parsed.confidence))
     : null;
@@ -202,6 +207,7 @@ export async function extractVoiceTransaction(
     category,
     proposed_new_category: proposedNewCategory,
     transaction_date: date,
+    transaction_time: transactionTime,
     detected_language: typeof parsed.detected_language === 'string'
       ? parsed.detected_language.slice(0, 24)
       : null,
