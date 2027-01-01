@@ -137,7 +137,7 @@ export async function extractVoiceTransaction(
           'Never propose generic categories such as Other, Misc, General, Unknown, or Uncategorized. Do not infer a category from amount alone.',
           'Currency must be grounded in explicit speech or default currency.',
           'If no date is spoken, transaction_date must be the supplied local date. Understand relative dates such as yesterday, nethu, netru, நேத்து and today, innikki, இன்று.',
-          'Extract a spoken time when present, including 24-hour/12-hour forms and Tamil/Tanglish expressions such as 4:30 PM or 9 mani. Return transaction_time as HH:mm or null when no time was spoken.',
+          'Extract a spoken time when present, including 24-hour/12-hour forms and Tamil/Tanglish expressions such as 4:30 PM, 9 mani, 9 மணிக்கு, காலை 9, மாலை 6 or இரவு 8. Return transaction_time as HH:mm or null when no time was spoken.',
           'Use ISO YYYY-MM-DD for a clear date; if date is unclear, return null and ask clarification.',
           'Amount must be a positive finite number, max 2 decimal places.',
           'Set transaction_type null if income/expense direction is not clear.',
