@@ -172,7 +172,7 @@ export async function extractVoiceTransaction(
     ? parsed.category
     : null;
   const rawDate = typeof parsed.transaction_date === 'string' ? parsed.transaction_date : '';
-  const parsedDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(rawDate)
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
     ? new Date(`${rawDate}T00:00:00.000Z`)
     : null;
   const date = parsedDate && !Number.isNaN(parsedDate.getTime())
