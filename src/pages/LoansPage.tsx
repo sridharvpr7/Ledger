@@ -443,7 +443,7 @@ export function LoansPage({
       </Modal>
       <Modal open={addOpen} onClose={onCloseAdd} title={view === 'receivables' ? 'Add amount to collect' : 'Add loan or debt'}>
         <form onSubmit={handleAdd} className="space-y-4">
-          <div
+          {view === 'all' && <div
             className="grid grid-cols-2 p-1 rounded-xl gap-1"
             style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}
           >
@@ -469,10 +469,10 @@ export function LoansPage({
             >
               Owed to me
             </button>
-          </div>
+          </div>}
           <div>
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-              Loan title
+              {view === 'receivables' ? 'What is the money for?' : 'Loan title'}
             </label>
             <input
               type="text"
@@ -490,7 +490,7 @@ export function LoansPage({
               type="text"
               value={counterparty}
               onChange={(e) => setCounterparty(e.target.value)}
-              placeholder="e.g. HDFC Bank"
+              placeholder={view === 'receivables' ? 'e.g. Friend, customer, family member' : 'e.g. HDFC Bank'}
               className="ledger-field"
             />
           </div>
