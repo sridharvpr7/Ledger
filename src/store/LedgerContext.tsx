@@ -2190,41 +2190,35 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         msg => showToast(`Sync error: ${msg}`, 'error'))) return;
 
       const kindLabel = isOwedByMe ? 'loan' : 'debt';
-      setData((prev) => {
-        const nextNotifications = [...prev.notifications];
-        const repayNotif = buildNotificationRecord(makeId('notif'), {
-          title: nextRemaining === 0
-            ? `${isOwedByMe ? 'Loan fully repaid' : 'Debt settled'}: ${loan.name}`
-            : `${isOwedByMe ? 'Loan' : 'Debt'} payment recorded: ${loan.name}`,
-          body: nextRemaining === 0
-            ? `${loan.name} has been settled in full.`
-            : `Recorded ${applied}. Remaining balance: ${nextRemaining}.`,
-          kind: kindLabel,
-          actionRoute: 'loans',
-          entityId: loanId,
-          dedupeKey: `loan-repay-${payment.id}`,
-        });
-        if (!hasDuplicateNotification(nextNotifications, repayNotif.dedupeKey)) {
-          nextNotifications.unshift(repayNotif);
-        }
-        return {
-          ...prev,
-          transactions: [payment, ...prev.transactions],
-          loanTransactions: [loanTx, ...(prev.loanTransactions ?? [])],
-          loans: prev.loans.map((l) =>
-            l.id === loanId ? { ...l, remainingAmount: nextRemaining } : l,
-          ),
-          wallets:
-            wallet && nextBalance !== undefined
-              ? prev.wallets.map((w) => (w.id === wallet.id ? { ...w, balance: nextBalance } : w))
-              : prev.wallets,
-          notifications: nextNotifications,
-        };
+      const repayNotif = buildNotificationRecord(makeId('notif'), {
+        title: nextRemaining === 0
+          ? `${isOwedByMe ? 'Loan fully repaid' : 'Debt settled'}: ${loan.name}`
+          : `${isOwedByMe ? 'Loan' : 'Debt'} payment recorded: ${loan.name}`,
+        body: nextRemaining === 0
+          ? `${loan.name} has been settled in full.`
+          : `Recorded ${applied}. Remaining balance: ${nextRemaining}.`,
+        kind: kindLabel, actionRoute: 'loans', entityId: loanId,
+        dedupeKey: `loan-repay-${payment.id}`,
       });
+      if (!hasDuplicateNotification(data.notifications, repayNotif.dedupeKey)) {
+        queueNotificationRecord(data.profile.id, repayNotif, isOnline,
+          msg => showToast(`Repayment saved; notification sync pending: ${msg}`, 'error'));
+      }
+      setData(prev => ({
+        ...prev,
+        transactions: [payment, ...prev.transactions],
+        loanTransactions: [loanTx, ...(prev.loanTransactions ?? [])],
+        loans: prev.loans.map(l => l.id === loanId ? { ...l, remainingAmount: nextRemaining } : l),
+        wallets: wallet && nextBalance !== undefined
+          ? prev.wallets.map(w => w.id === wallet.id ? { ...w, balance: nextBalance } : w)
+          : prev.wallets,
+        notifications: hasDuplicateNotification(prev.notifications, repayNotif.dedupeKey)
+          ? prev.notifications : [repayNotif, ...prev.notifications],
+      }));
       showToast('Repayment recorded', 'success');
 
     },
-    [data.loans, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+    [data.loans, data.notifications, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const recordLoanAdjustment = useCallback(
