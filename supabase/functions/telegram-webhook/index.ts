@@ -131,7 +131,7 @@ function voicePreview(draft: Record<string, unknown>, transcription: string, wal
     `<b>Language:</b> ${escapeTelegramHtml(String(draft.detected_language ?? 'Unknown'))}`,
     `<b>Confidence:</b> ${typeof draft.confidence === 'number' ? Math.round(draft.confidence * 100) + '%' : 'Uncertain'}`,
     '',
-    `<b>Original transcription:</b> <i>${escapeTelegramHtml(transcription)}</i>`,
+    `<b>Original transcription:</b> <i>${escapeTelegramHtml(transcription.slice(0, 1200) + (transcription.length > 1200 ? '…' : ''))}</i>`,
     draft.clarification ? `\n⚠️ ${escapeTelegramHtml(String(draft.clarification))}` : '',
     '',
     '<b>WAITING FOR YOUR CONFIRMATION — nothing has been saved.</b>',
@@ -142,7 +142,7 @@ function voiceKeyboard(id: string, walletOptions: Array<{id:string;name:string}>
     [{text:'✅ Confirm Transaction',callback_data:`voice_confirm:${id}`},{text:'✏️ Edit Details',callback_data:`voice_edit:${id}`}],
     [{text:'❌ Cancel',callback_data:`voice_cancel:${id}`}],
   ];
-  if (walletOptions.length > 0) rows.splice(1,0,walletOptions.slice(0,8).map(w=>({text:`🏦 ${w.name}`,callback_data:`voice_wallet:${id}:${w.id}`})));
+  if (walletOptions.length > 0) rows.splice(1,0,...walletOptions.slice(0,20).map(w=>[{text:`🏦 ${w.name.slice(0,48)}`,callback_data:`voice_wallet:${id}:${w.id}`} ]));
   return {inline_keyboard:rows};
 }
 
@@ -1888,17 +1888,18 @@ Deno.serve(async (req) => {
         const field=String(draft.editing_field??'');
         let valid=true;
         if(field==='amount'){const n=Number(text);valid=/^\d{1,12}(?:\.\d{1,2})?$/.test(text)&&Number.isFinite(n)&&n>0&&n<=999999999999.99;if(valid)draft.amount=n;}
-        else if(field==='transaction_type'){const v=text.toLowerCase();valid=v==='income'||v==='expense';if(valid)draft.transaction_type=v;}
+        else if(field==='transaction_type'){const v=text.toLowerCase();valid=v==='income'||v==='expense';if(valid){if(draft.transaction_type!==v){draft.category_id=null;draft.category_name=null;}draft.transaction_type=v;}}
         else if(field==='description'){valid=text.length<=500&&text.trim().length>0;if(valid)draft.description=text.trim();}
         else if(field==='transaction_date'){const d=new Date(`${text}T00:00:00.000Z`);valid=/^\d{4}-\d{2}-\d{2}$/.test(text)&&!Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===text;if(valid)draft.transaction_date=text;}
         else valid=false;
         if(!valid){await sendTelegramMessage(botToken,chatId,'⚠️ That value is invalid. Please try again using the requested format.');return new Response('OK',{status:200});}
         delete draft.editing_field;
+        draft.user_reviewed = true;
         draft.clarification = !draft.transaction_type ? 'Was this an income or an expense?'
           : !(typeof draft.amount === 'number' && draft.amount > 0) ? 'What amount should I use?'
           : !(typeof draft.description === 'string' && draft.description.trim()) ? 'What was this transaction for?'
           : !(typeof draft.transaction_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(draft.transaction_date)) ? 'What date should I use?'
-          : (typeof draft.confidence !== 'number' || draft.confidence < 0.7) ? 'Please review this low-confidence interpretation carefully.'
+          : ((typeof draft.confidence !== 'number' || draft.confidence < 0.7) && draft.user_reviewed !== true) ? 'Please review this low-confidence interpretation carefully.'
           : null;
         const {data: wallet}=draft.wallet_id?await supabase.from('wallets').select('id,name,currency').eq('id',draft.wallet_id).eq('user_id',linked.userId).maybeSingle():{data:null};
         if(wallet&&wallet.currency!==draft.currency)draft.clarification='Selected account currency does not match. Choose a compatible account.';
