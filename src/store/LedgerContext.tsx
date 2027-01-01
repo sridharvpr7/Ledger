@@ -959,7 +959,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       }));
       showToast('Transaction added', 'success');
     },
-    [data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+    [data.profile.id, data.profile.timezone, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const updateTransaction = useCallback(
@@ -1174,7 +1174,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       showToast('Recurring transfer updated', 'success');
       return true;
     },
-    [data.profile.id, data.recurringWalletTransfers, data.wallets, isOnline, sessionMode, showToast],
+    [data.profile.id, data.profile.timezone, data.recurringWalletTransfers, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const setRecurringWalletTransferStatus = useCallback(
