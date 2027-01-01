@@ -100,23 +100,48 @@ Deno.serve(async (req) => {
       const skipReason = getReminderPreferenceSkipReason(reminder.category, preferences);
 
       if (skipReason) {
-        const channels = getRequestedReminderChannels(reminder);
-        if (channels.length) {
-          const { error: logError } = await supabase.from('reminder_delivery_logs').upsert(
-            channels.map((channel) => ({
-              user_id: userId,
-              reminder_id: reminder.id,
-              scheduled_for: scheduledFor,
-              channel,
-              status: 'skipped',
-              error_message: skipReason,
-            })),
-            { onConflict: 'reminder_id,scheduled_for,channel', ignoreDuplicates: true },
-          );
-          if (logError) throw new Error(`Could not record skipped reminder: ${logError.message}`);
+        let skipComplete = true;
+        for (const channel of getRequestedReminderChannels(reminder)) {
+          const { data: claims, error: claimError } = await supabase.rpc('claim_reminder_delivery', {
+            p_user_id: userId,
+            p_reminder_id: reminder.id,
+            p_scheduled_for: scheduledFor,
+            p_channel: channel,
+            p_lease_seconds: 300,
+          });
+          if (claimError) throw new Error(`Could not claim skipped ${channel} delivery: ${claimError.message}`);
+          const claim = claims?.[0];
+          if (!claim?.delivery_id || !claim?.delivery_claim_token) {
+            const { data: existing, error: existingError } = await supabase
+              .from('reminder_delivery_logs')
+              .select('status')
+              .eq('reminder_id', reminder.id)
+              .eq('scheduled_for', scheduledFor)
+              .eq('channel', channel)
+              .maybeSingle();
+            if (existingError) throw new Error(`Could not inspect skipped ${channel} delivery: ${existingError.message}`);
+            if (!existing || !['sent', 'skipped'].includes(existing.status)) skipComplete = false;
+            continue;
+          }
+
+          const { data: finalized, error: finalizeError } = await supabase.rpc('finalize_reminder_delivery', {
+            p_delivery_id: claim.delivery_id,
+            p_claim_token: claim.delivery_claim_token,
+            p_status: 'skipped',
+            p_error_message: skipReason,
+            p_retry_after_seconds: 60,
+          });
+          if (finalizeError || finalized !== true) {
+            skipComplete = false;
+            console.error('Could not finalize preference-suppressed reminder:', finalizeError?.message ?? 'Claim expired or replaced');
+          }
         }
 
-        const nextTrigger = computeNextReminderDate(nowIso, reminder.repeat_frequency);
+        if (!skipComplete) {
+          processed += 1;
+          continue;
+        }
+        const nextTrigger = computeNextReminderDate(scheduledFor, reminder.repeat_frequency);
         const { error: advanceError } = await supabase.from('user_reminders').update({
           last_notified_at: nowIso,
           next_trigger_at: nextTrigger,
