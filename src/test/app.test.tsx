@@ -85,6 +85,24 @@ describe('LEDGER application integration', () => {
     expect(screen.getByRole('button', { name: 'Save amount to collect' })).toBeInTheDocument();
   });
 
+  it('tracks partial and full payments received from a person', async () => {
+    render(<App skipSplash />);
+    fireEvent.click(screen.getByRole('button', { name: /explore demo/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Money to collect' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Record received' }));
+    expect(screen.getByRole('heading', { name: 'Record received payment' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Amount received/), { target: { value: '2000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm received' }));
+    expect(await screen.findByText('₹3,000')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Record received' }));
+    fireEvent.change(screen.getByLabelText(/Amount received/), { target: { value: '3000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm received' }));
+    expect(await screen.findByRole('button', { name: 'Settled' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'View Transactions (2)' })).toBeInTheDocument();
+  });
+
   it('adds an expense transaction and updates total balance', () => {
     render(<App skipSplash />);
     fireEvent.click(screen.getByRole('button', { name: /explore demo/i }));
