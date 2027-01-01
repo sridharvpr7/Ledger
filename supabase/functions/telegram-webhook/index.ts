@@ -1907,6 +1907,7 @@ Deno.serve(async (req) => {
       const resolvedDateTime=resolveVoiceDateTime(transcript.transcription,extracted.transaction_date,extracted.transaction_time,new Date(),timezone);
       extracted.transaction_date=resolvedDateTime.date;
       extracted.transaction_time=resolvedDateTime.time;
+      if(extracted.clarification==='What date should I use? Please say the date clearly.')extracted.clarification=null;
       const matched=categoryRows.find(c=>c.name===extracted.category&&c.type===extracted.transaction_type);
       const {data: wallets}=await supabase.from('wallets').select('id,name,currency').eq('user_id',linked.userId).order('sort_order').order('name');
       const walletRows=(wallets??[]) as Array<{id:string;name:string;currency:string}>;
