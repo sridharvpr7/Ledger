@@ -1,3 +1,4 @@
+import { normalizeLocalTime } from './telegramDateTime.ts';
 export type VoiceCurrency = 'INR' | 'USD' | 'EUR' | 'GBP';
 export type VoiceTransactionType = 'income' | 'expense';
 
@@ -190,7 +191,7 @@ export async function extractVoiceTransaction(
     ? rawDate
     : null;
   const rawTime = typeof parsed.transaction_time === 'string' ? parsed.transaction_time : null;
-  const transactionTime = rawTime && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(rawTime) ? rawTime : localTime;
+  const transactionTime = normalizeLocalTime(rawTime) ?? normalizeLocalTime(localTime) ?? '00:00';
   const confidence = typeof parsed.confidence === 'number' && Number.isFinite(parsed.confidence)
     ? Math.min(1, Math.max(0, parsed.confidence))
     : null;
