@@ -8,6 +8,7 @@ describe('unified transactions feed', () => {
     render(<App skipSplash />);
     fireEvent.click(await screen.findByRole('button', { name: /explore demo/i }));
     fireEvent.click((await screen.findAllByText('Transactions'))[0]);
+    await screen.findByRole('textbox', { name: 'Search all activity' });
     fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
 
     const featureFilter = screen.getByRole('combobox', { name: 'Filter by feature' });
