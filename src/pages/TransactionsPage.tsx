@@ -11,7 +11,7 @@ import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { NegativeBalanceConfirmModal } from '../components/modals/NegativeBalanceConfirmModal';
 import type { Transaction, TransactionType } from '../types/ledger';
 
-type FeedSource = 'transaction' | 'loan' | 'goal' | 'challenge' | 'investment' | 'bill';
+type FeedSource = 'transaction' | 'loan' | 'goal' | 'challenge' | 'investment' | 'bill' | 'subscription';
 type FeedType = TransactionType | 'other';
 
 interface FeedItem {
@@ -182,6 +182,26 @@ export function TransactionsPage({
       });
     }
 
+    for (const payment of data.subscriptionPayments ?? []) {
+      if (payment.status !== 'paid') continue;
+      const subscription = data.subscriptions.find(item => item.id === payment.subscriptionId);
+      if (payment.transactionId && transactionIds.has(payment.transactionId)) continue;
+      rows.push({
+        id: payment.id,
+        key: `subscription:${payment.id}`,
+        source: 'subscription',
+        sourceLabel: 'Subscription',
+        description: subscription?.name ?? 'Subscription payment',
+        occurredAt: payment.paidAt,
+        amount: -payment.amount,
+        currency: payment.currency,
+        type: 'expense',
+        walletId: payment.walletId,
+        walletLabel: payment.walletId ? walletMap.get(payment.walletId)?.name : undefined,
+        detail: 'Subscription payment',
+      });
+    }
+
     // Paid bills without a corresponding wallet transaction still appear in
     // history. Linked payments are already represented by the canonical row.
     for (const bill of data.bills) {
@@ -205,7 +225,7 @@ export function TransactionsPage({
     return rows;
   }, [
     data.transactions, data.loanTransactions, data.loans, data.goalTransactions, data.goals,
-    data.savingChallenges, data.investmentTransactions, data.bills, currency, walletMap,
+    data.savingChallenges, data.investmentTransactions, data.bills, data.subscriptionPayments, data.subscriptions, currency, walletMap,
   ]);
 
   const filtered = useMemo(() => {
