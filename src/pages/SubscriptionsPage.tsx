@@ -7,6 +7,7 @@ import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { IconColorPicker, IconColorPreview } from '../components/ui/IconColorPicker';
 import { Modal } from '../components/ui/Modal';
 import type { BillingCycle, Subscription } from '../types/ledger';
+import { evaluateNegativeBalanceImpact } from '../lib/balancePolicy';
 
 export function SubscriptionsPage({
   addOpen,
@@ -52,6 +53,8 @@ export function SubscriptionsPage({
 
   const visibleSubs = data.subscriptions.filter((s) => s.status === tab);
   const activeSubs = data.subscriptions.filter((s) => s.status === 'active');
+  const selectedPaymentWallet = data.wallets.find(item => item.id === paymentWalletId);
+  const paymentNeedsNegativeConfirmation = Boolean(selectedPaymentWallet && Number.isFinite(Number(paymentAmount)) && evaluateNegativeBalanceImpact(data.wallets, [{ walletId: selectedPaymentWallet.id, delta: -Number(paymentAmount) }]).requiresConfirmation);
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -303,7 +306,7 @@ export function SubscriptionsPage({
                 className="ledger-field"
               >
                 <option value="">Select wallet</option>
-                {data.wallets.map(wallet => (
+                {data.wallets.filter(wallet => wallet.currency === currency).map(wallet => (
                   <option key={wallet.id} value={wallet.id}>{wallet.name} · {formatMoney(wallet.balance, wallet.currency, { masked })}</option>
                 ))}
               </select>
@@ -321,22 +324,17 @@ export function SubscriptionsPage({
                 className="ledger-field"
               />
             </div>
-            {(() => {
-              const wallet = data.wallets.find(item => item.id === paymentWalletId);
-              const value = Number(paymentAmount);
-              const wouldBeNegative = Boolean(wallet && Number.isFinite(value) && value > wallet.balance);
-              return wouldBeNegative ? (
-                <label className="flex items-start gap-2 text-[12px] rounded-lg p-3" style={{ color: 'var(--muted)', background: 'var(--field)' }}>
-                  <input type="checkbox" checked={allowNegative} onChange={e => setAllowNegative(e.target.checked)} className="mt-0.5" />
-                  Allow this payment to make the wallet balance negative (explicit confirmation).
-                </label>
-              ) : null;
-            })()}
+            {paymentNeedsNegativeConfirmation && (
+              <label className="flex items-start gap-2 text-[12px] rounded-lg p-3" style={{ color: 'var(--muted)', background: 'var(--field)' }}>
+                <input type="checkbox" checked={allowNegative} onChange={e => setAllowNegative(e.target.checked)} className="mt-0.5" />
+                Allow this payment to make the wallet balance negative (explicit confirmation).
+              </label>
+            )}
             <div className="flex gap-3">
               <button type="button" onClick={() => setPayingSub(null)} className="ledger-btn-secondary flex-1">Cancel</button>
               <button
                 type="submit"
-                disabled={!paymentWalletId || !paymentAmount || (Number(paymentAmount) > (data.wallets.find(item => item.id === paymentWalletId)?.balance ?? 0) && !allowNegative)}
+                disabled={!paymentWalletId || !paymentAmount || (paymentNeedsNegativeConfirmation && !allowNegative)}
                 className="ledger-btn-primary flex-1 disabled:opacity-50"
               >
                 Confirm payment
