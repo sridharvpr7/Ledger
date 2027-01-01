@@ -62,7 +62,7 @@ describe('Expensa Master Upgrade — Unit & Integration Tests', () => {
     expect(computeExpectedEndDate('2024-01-31', 1)).toBe('2024-02-29');
 
     const split = computeLoanRepaymentBreakdown(
-      { remainingAmount: 100000, interestRate: 12, interestRatePeriod: 'annual', calculationMethod: 'reducing_balance' },
+      { totalAmount: 100000, remainingAmount: 100000, interestRate: 12, interestRatePeriod: 'annual', calculationMethod: 'reducing_balance' },
       8884.88,
     );
     expect(split.interestAmount).toBeCloseTo(1000, 1);
