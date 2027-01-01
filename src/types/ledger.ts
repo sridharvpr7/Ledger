@@ -115,7 +115,7 @@ export interface Transaction {
   recurringInterval?: 'daily' | 'weekly' | 'monthly' | 'yearly';
   receiptName?: string;
   financialRecordId?: string;
-  financialRecordKind?: 'bill' | 'loan' | 'challenge';
+  financialRecordKind?: 'bill' | 'loan' | 'challenge' | 'subscription';
 }
 
 export interface Budget {
