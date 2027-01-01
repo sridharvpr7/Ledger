@@ -2447,66 +2447,71 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   }, [data.profile.email, data.profile.fullName, data.profile.id, sessionMode]);
 
   // Notifications
-  const pushNotification = useCallback(
-    (draft: NotificationDraft) => {
-      const id = makeId('notif');
-      const record = buildNotificationRecord(id, draft);
-      setData((prev) => {
-        if (hasDuplicateNotification(prev.notifications, draft.dedupeKey)) return prev;
-        return { ...prev, notifications: [record, ...prev.notifications] };
+  const queueNotificationMutation = useCallback((
+    mutation: {
+      operation: 'insert' | 'update' | 'delete';
+      payload: Record<string, unknown>;
+      match?: Record<string, unknown>;
+    },
+  ): boolean => {
+    if (sessionMode !== 'supabase' || !supabase) return true;
+    try {
+      enqueueOfflineMutation(data.profile.id, {
+        id: makeId('mutation'),
+        table: 'notifications',
+        operation: mutation.operation,
+        payload: mutation.payload,
+        ...(mutation.match ? { match: mutation.match } : {}),
+        queuedAt: new Date().toISOString(),
       });
-      if (sessionMode === 'supabase' && supabase && data.profile.id) {
-        void runSupabaseSync(
-          supabase.from('notifications').insert({
-            id: record.id,
-            user_id: data.profile.id,
-            title: record.title,
-            body: record.body,
-            kind: record.kind,
-            is_read: false,
-            action_route: record.actionRoute ?? null,
-            dedupe_key: record.dedupeKey ?? null,
-            entity_id: record.entityId ?? null,
-          }),
-          () => undefined,
+      if (isOnline) {
+        void flushOfflineQueue(data.profile.id).catch(err =>
+          showToast(`Notification sync pending: ${err instanceof Error ? err.message : String(err)}`, 'error'),
         );
       }
+      return true;
+    } catch (err) {
+      showToast(`Could not queue notification change: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      return false;
+    }
+  }, [data.profile.id, isOnline, sessionMode, showToast]);
+
+  const pushNotification = useCallback(
+    (draft: NotificationDraft) => {
+      if (hasDuplicateNotification(data.notifications, draft.dedupeKey)) return;
+      const record = buildNotificationRecord(makeId('notif'), draft);
+      if (!queueNotificationMutation({
+        operation: 'insert',
+        payload: {
+          id: record.id,
+          user_id: data.profile.id,
+          title: record.title,
+          body: record.body,
+          kind: record.kind,
+          is_read: false,
+          action_route: record.actionRoute ?? null,
+          dedupe_key: record.dedupeKey ?? null,
+          entity_id: record.entityId ?? null,
+        },
+      })) return;
+      setData(prev => hasDuplicateNotification(prev.notifications, draft.dedupeKey)
+        ? prev
+        : { ...prev, notifications: [record, ...prev.notifications] });
     },
-    [data.profile.id, sessionMode],
+    [data.notifications, data.profile.id, queueNotificationMutation],
   );
 
   const deleteNotification = useCallback(
     (id: string) => {
-      setData((prev) => ({
-        ...prev,
-        notifications: prev.notifications.filter((n) => n.id !== id),
-      }));
-      if (sessionMode === 'supabase' && supabase) {
-        void runSupabaseSync(
-          supabase.from('notifications').delete().eq('id', id).eq('user_id', data.profile.id),
-          (msg) => showToast(`Sync error: ${msg}`, 'error'),
-        );
-      }
+      if (!queueNotificationMutation({
+        operation: 'delete',
+        payload: {},
+        match: { id, user_id: data.profile.id },
+      })) return;
+      setData(prev => ({ ...prev, notifications: prev.notifications.filter(n => n.id !== id) }));
     },
-    [data.profile.id, sessionMode, showToast],
+    [data.profile.id, queueNotificationMutation],
   );
-
-  const clearAllNotifications = useCallback(() => {
-    if (data.notifications.length === 0) return;
-    const previous = data.notifications;
-    setData(prev => ({ ...prev, notifications: [] }));
-    if (sessionMode === 'supabase' && supabase) {
-      void runSupabaseSync(
-        supabase.from('notifications').delete().eq('user_id', data.profile.id),
-        (msg) => {
-          setData(prev => prev.profile.id === data.profile.id && prev.notifications.length === 0
-            ? { ...prev, notifications: previous }
-            : prev);
-          showToast(`Could not clear notifications: ${msg}`, 'error');
-        },
-      );
-    }
-  }, [data.notifications, data.profile.id, sessionMode, showToast]);
 
   // Automatic budget threshold notifications (50%, 75%, 90%, 100%) with deduplication
   useEffect(() => {
@@ -2578,43 +2583,41 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
   const markNotificationRead = useCallback(
     (id: string) => {
-      setData((prev) => ({
+      if (!queueNotificationMutation({
+        operation: 'update',
+        payload: { is_read: true },
+        match: { id, user_id: data.profile.id },
+      })) return;
+      setData(prev => ({
         ...prev,
-        notifications: prev.notifications.map((n: AppNotification) =>
-          n.id === id ? { ...n, isRead: true } : n,
-        ),
+        notifications: prev.notifications.map(n => n.id === id ? { ...n, isRead: true } : n),
       }));
-      if (sessionMode === 'supabase' && supabase) {
-        void runSupabaseSync(
-          supabase
-            .from('notifications')
-            .update({ is_read: true })
-            .eq('id', id)
-            .eq('user_id', data.profile.id),
-          (msg) => showToast(`Sync error: ${msg}`, 'error'),
-        );
-      }
     },
-    [data.profile.id, sessionMode, showToast],
+    [data.profile.id, queueNotificationMutation],
   );
 
   const markAllNotificationsRead = useCallback(() => {
-    setData((prev) => ({
+    if (!queueNotificationMutation({
+      operation: 'update',
+      payload: { is_read: true },
+      match: { user_id: data.profile.id, is_read: false },
+    })) return;
+    setData(prev => ({
       ...prev,
-      notifications: prev.notifications.map((n) => ({ ...n, isRead: true })),
+      notifications: prev.notifications.map(n => ({ ...n, isRead: true })),
     }));
     showToast('All notifications marked as read', 'info');
-    if (sessionMode === 'supabase' && supabase) {
-      void runSupabaseSync(
-        supabase
-          .from('notifications')
-          .update({ is_read: true })
-          .eq('user_id', data.profile.id)
-          .eq('is_read', false),
-        (msg) => showToast(`Sync error: ${msg}`, 'error'),
-      );
-    }
-  }, [data.profile.id, sessionMode, showToast]);
+  }, [data.profile.id, queueNotificationMutation, showToast]);
+
+  const clearAllNotifications = useCallback(() => {
+    if (data.notifications.length === 0) return;
+    if (!queueNotificationMutation({
+      operation: 'delete',
+      payload: {},
+      match: { user_id: data.profile.id },
+    })) return;
+    setData(prev => ({ ...prev, notifications: [] }));
+  }, [data.notifications.length, data.profile.id, queueNotificationMutation]);
 
   // Reminders & Web Push
   const addReminder = useCallback(
