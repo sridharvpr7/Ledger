@@ -686,7 +686,7 @@ export function LoansPage({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold">
-                          {badgeLabel[entry.txType]} · {formatMoney(entry.amount, currency, { masked })}
+                          {entry.txType === 'repayment' && activeLoan.direction === 'owed_to_me' ? 'Received' : badgeLabel[entry.txType]} · {formatMoney(entry.amount, currency, { masked })}
                         </span>
                         <span className="text-[11px]" style={{ color: 'var(--muted)' }}>
                           {formatDateShort(entry.occurredAt)} · {formatTimeShort(entry.occurredAt)}
