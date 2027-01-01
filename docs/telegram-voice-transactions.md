@@ -14,7 +14,7 @@ No new secret is introduced. The existing Edge Function secret `AI_PROVIDER_API_
 
 ## Test-first deployment checklist
 
-1. Apply the four voice migrations to Expensa-Test in timestamp order:
+1. Apply the five voice migrations to Expensa-Test in timestamp order:
    - `20270101045732_telegram_voice_transaction_drafts.sql`
    - `20270101045839_fix_voice_confirmation_expiry.sql`
    - `20270101050223_voice_overdraft_explicit_confirmation.sql`\n   - `20270101050454_telegram_voice_rate_limit.sql`
@@ -29,4 +29,4 @@ No new secret is introduced. The existing Edge Function secret `AI_PROVIDER_API_
 
 ## Current implementation limits
 
-The current branch is still a draft. Atomic database confirmation, explicit overdraft approval, atomic per-Telegram-user rate limiting (5 voice requests/minute), preview/edit/cancel/confirm callbacks, and paginated multi-wallet selection have been implemented. The updated webhook has been deployed to Expensa-Test as version 3 only; Production has not been modified. Automated CI is in progress. Full voice-specific concurrency/replay tests, authenticated Telegram end-to-end validation, and real Tamil/English/Tanglish recordings are not yet accepted. A dedicated Test Telegram bot and its server-side credentials are still required. No Production migration or Edge Function deployment is authorized by this document.
+The current branch is still a draft. Atomic database confirmation, explicit overdraft approval, atomic per-Telegram-user rate limiting (5 voice requests/minute), preview/edit/cancel/confirm callbacks, paginated multi-wallet selection, and `/cancel` support for pending voice drafts have been implemented. The updated webhook has been deployed to Expensa-Test as version 3 only; Production has not been modified. Latest Web CI and Android debug APK CI passed. Full voice-specific concurrency/replay tests, authenticated Telegram end-to-end validation, and real Tamil/English/Tanglish recordings are not yet accepted. A dedicated Test Telegram bot and its server-side credentials are still required. No Production migration or Edge Function deployment is authorized by this document.
