@@ -30,6 +30,7 @@ import {
   parseTransactionType,
   validateTransactionAmount,
   decodeUuid,
+  encodeUuid,
   type TelegramTypedCategoryOption,
 } from '../_shared/telegramFlow.ts';
 import {
@@ -144,16 +145,16 @@ function voiceKeyboard(
   hasMoreWallets = false,
 ) {
   const rows: Array<Array<{text:string;callback_data:string}>> = [
-    [{text:'✅ Confirm Transaction',callback_data:`voice_confirm:${id}`},{text:'✏️ Edit Details',callback_data:`voice_edit:${id}`}],
-    [{text:'❌ Cancel',callback_data:`voice_cancel:${id}`}],
+    [{text:'✅ Confirm Transaction',callback_data:`voice_confirm:${encodeUuid(id)}`},{text:'✏️ Edit Details',callback_data:`voice_edit:${encodeUuid(id)}`}],
+    [{text:'❌ Cancel',callback_data:`voice_cancel:${encodeUuid(id)}`}],
   ];
   if (walletOptions.length > 0) {
-    rows.splice(1,0,...walletOptions.slice(0,20).map(w=>[{text:`🏦 ${w.name.slice(0,48)}`,callback_data:`voice_wallet:${id}:${w.id}`} ]));
+    rows.splice(1,0,...walletOptions.slice(0,20).map(w=>[{text:`🏦 ${w.name.slice(0,48)}`,callback_data:`voice_wallet:${encodeUuid(id)}:${encodeUuid(w.id)}`} ]));
   }
   if (walletPage > 0 || hasMoreWallets) {
     const navigation: Array<{text:string;callback_data:string}> = [];
-    if (walletPage > 0) navigation.push({text:'⬅️ Previous accounts',callback_data:`voice_wallets:${id}:${walletPage-1}`});
-    if (hasMoreWallets) navigation.push({text:'More accounts ➡️',callback_data:`voice_wallets:${id}:${walletPage+1}`});
+    if (walletPage > 0) navigation.push({text:'⬅️ Previous accounts',callback_data:`voice_wallets:${encodeUuid(id)}:${walletPage-1}`});
+    if (hasMoreWallets) navigation.push({text:'More accounts ➡️',callback_data:`voice_wallets:${encodeUuid(id)}:${walletPage+1}`});
     rows.splice(1,0,navigation);
   }
   return {inline_keyboard:rows};
@@ -244,7 +245,11 @@ Deno.serve(async (req) => {
         .maybeSingle();
       const currency = (callbackProfile?.currency as 'INR' | 'USD' | 'EUR' | 'GBP') ?? 'INR';
 
-      const [action, targetId, extra] = dataStr.split(':');
+      const [action, rawTargetId, rawExtra] = dataStr.split(':');
+      const targetId = rawTargetId ? (decodeUuid(rawTargetId) ?? rawTargetId) : undefined;
+      const extra = rawExtra && (action === 'voice_wallet' || action === 'voice_set_category')
+        ? (decodeUuid(rawExtra) ?? rawExtra)
+        : rawExtra;
 
       if (action === 'voice_cancel' && targetId) {
         const {data: cancelled}=await supabase.from('telegram_pending_voice_transactions').update({status:'cancelled',updated_at:new Date().toISOString()})
@@ -273,10 +278,10 @@ Deno.serve(async (req) => {
         if(!pending||pending.status!=='pending'||new Date(pending.expires_at).getTime()<=Date.now()){await answerCallbackQuery(botToken,cq.id,'Draft expired or unavailable.');return new Response('OK',{status:200});}
         await answerCallbackQuery(botToken,cq.id);
         await sendTelegramMessage(botToken,chatId,'Choose a field to edit:',{inline_keyboard:[
-          [{text:'Amount',callback_data:`voice_field:${targetId}:amount`},{text:'Type',callback_data:`voice_field:${targetId}:transaction_type`}],
-          [{text:'Description',callback_data:`voice_field:${targetId}:description`},{text:'Date',callback_data:`voice_field:${targetId}:transaction_date`}],
-          [{text:'Category',callback_data:`voice_category:${targetId}`},{text:'Account',callback_data:`voice_wallets:${targetId}`}],
-          [{text:'Currency',callback_data:`voice_field:${targetId}:currency`}],
+          [{text:'Amount',callback_data:`voice_field:${encodeUuid(targetId)}:amount`},{text:'Type',callback_data:`voice_field:${encodeUuid(targetId)}:transaction_type`}],
+          [{text:'Description',callback_data:`voice_field:${encodeUuid(targetId)}:description`},{text:'Date',callback_data:`voice_field:${encodeUuid(targetId)}:transaction_date`}],
+          [{text:'Category',callback_data:`voice_category:${encodeUuid(targetId)}`},{text:'Account',callback_data:`voice_wallets:${encodeUuid(targetId)}`}],
+          [{text:'Currency',callback_data:`voice_field:${encodeUuid(targetId)}:currency`}],
         ]});
         return new Response('OK',{status:200});
       }
@@ -290,7 +295,7 @@ Deno.serve(async (req) => {
           .eq('user_id',linked.userId).eq('type',draft.transaction_type).order('sort_order').order('name').limit(20);
         if(!categories?.length){await answerCallbackQuery(botToken,cq.id,'No matching categories.');return new Response('OK',{status:200});}
         await answerCallbackQuery(botToken,cq.id);
-        await sendTelegramMessage(botToken,chatId,'Choose an existing category:',{inline_keyboard:categories.map(c=>[{text:String(c.name).slice(0,55),callback_data:`voice_set_category:${targetId}:${c.id}`}])});
+        await sendTelegramMessage(botToken,chatId,'Choose an existing category:',{inline_keyboard:categories.map(c=>[{text:String(c.name).slice(0,55),callback_data:`voice_set_category:${encodeUuid(targetId)}:${encodeUuid(c.id)}`}])});
         return new Response('OK',{status:200});
       }
       if (action === 'voice_set_category' && targetId && extra) {
@@ -365,7 +370,7 @@ Deno.serve(async (req) => {
             const {data: wallet}=await supabase.from('wallets').select('name,balance').eq('id',draft.wallet_id).eq('user_id',linked.userId).maybeSingle();
             const balance=Number(wallet?.balance??0), amount=Number(draft.amount), nextBalance=Math.round((balance-amount)*100)/100;
             await answerCallbackQuery(botToken,cq.id,'Overdraft approval required.');
-            await sendTelegramMessage(botToken,chatId,`⚠️ <b>Negative balance warning</b>\n${escapeTelegramHtml(String(wallet?.name??'Account'))}: ${formatCurrency(balance,String(draft.currency))} → <b>${formatCurrency(nextBalance,String(draft.currency))}</b>\n\nDo you explicitly want to continue?`,{inline_keyboard:[[{text:'⚠️ Continue and Save',callback_data:`voice_overdraft:${pending.id}`},{text:'❌ Cancel',callback_data:`voice_cancel:${pending.id}`}]]});
+            await sendTelegramMessage(botToken,chatId,`⚠️ <b>Negative balance warning</b>\n${escapeTelegramHtml(String(wallet?.name??'Account'))}: ${formatCurrency(balance,String(draft.currency))} → <b>${formatCurrency(nextBalance,String(draft.currency))}</b>\n\nDo you explicitly want to continue?`,{inline_keyboard:[[{text:'⚠️ Continue and Save',callback_data:`voice_overdraft:${encodeUuid(String(pending.id))}`},{text:'❌ Cancel',callback_data:`voice_cancel:${pending.id}`}]]});
             return new Response('OK',{status:200});
           }
           console.error('Telegram voice confirmation failed:',error);
