@@ -34,6 +34,7 @@ export type AppRoute =
   | 'subscriptions'
   | 'bills'
   | 'loans'
+  | 'receivables'
   | 'reminders'
   | 'categories'
   | 'insights'
