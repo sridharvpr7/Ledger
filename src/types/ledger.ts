@@ -185,6 +185,18 @@ export interface Subscription {
   color?: string;
 }
 
+export interface SubscriptionPayment {
+  id: string;
+  subscriptionId?: string;
+  walletId?: string;
+  transactionId?: string;
+  amount: number;
+  currency: CurrencyCode;
+  paidAt: string;
+  status: 'paid' | 'reversed';
+  reversedAt?: string;
+}
+
 export interface Bill {
   id: string;
   name: string;
@@ -351,6 +363,7 @@ export interface LedgerDataset {
   assetsLiabilities: AssetLiability[];
   investments: Investment[];
   subscriptions: Subscription[];
+  subscriptionPayments?: SubscriptionPayment[];
   bills: Bill[];
   loans: Loan[];
   loanTransactions?: LoanTransaction[];
