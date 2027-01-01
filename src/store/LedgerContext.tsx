@@ -21,6 +21,9 @@ import type {
   Loan,
   LoanTransaction,
   Profile,
+  RecurringWalletTransfer,
+  RecurringTransferCadence,
+  RecurringTransferStatus,
   ReceiptScanRecord,
   Subscription,
   SubscriptionPayment,
@@ -118,6 +121,11 @@ interface LedgerContextValue {
     occurredAt?: string;
     allowNegative?: boolean;
   }) => { error?: string };
+
+  createRecurringWalletTransfer: (input: Omit<RecurringWalletTransfer, 'id' | 'status' | 'createdAt' | 'updatedAt' | 'nextRunAt' | 'timezone'>) => boolean;
+  updateRecurringWalletTransfer: (schedule: RecurringWalletTransfer) => boolean;
+  setRecurringWalletTransferStatus: (id: string, status: Extract<RecurringTransferStatus, 'active' | 'paused' | 'cancelled'>) => void;
+  processDueRecurringWalletTransfers: () => Promise<void>;
 
   addWallet: (wallet: Omit<Wallet, 'id' | 'sortOrder'>) => void;
   updateWallet: (wallet: Wallet) => Promise<{ error?: string }>;
@@ -246,6 +254,15 @@ function queueNotificationRecord(
   } catch (err) {
     onError(String(err));
   }
+}
+
+function nextRecurringRun(iso: string, cadence: RecurringTransferCadence): string {
+  const date = new Date(iso);
+  if (cadence === 'daily') date.setDate(date.getDate() + 1);
+  else if (cadence === 'weekly') date.setDate(date.getDate() + 7);
+  else if (cadence === 'monthly') date.setMonth(date.getMonth() + 1);
+  else date.setFullYear(date.getFullYear() + 1);
+  return date.toISOString();
 }
 
 function addMoney(balance: number, change: number): number {
@@ -1124,6 +1141,120 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     [addTransaction, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
   );
 
+  const createRecurringWalletTransfer = useCallback(
+    (input: Omit<RecurringWalletTransfer, 'id' | 'status' | 'createdAt' | 'updatedAt' | 'nextRunAt' | 'timezone'>) => {
+      const source = data.wallets.find(wallet => wallet.id === input.fromWalletId);
+      const destination = data.wallets.find(wallet => wallet.id === input.toWalletId);
+      const amount = Math.round(input.amount * 100) / 100;
+      const start = new Date(input.startAt);
+      const end = input.endAt ? new Date(input.endAt) : null;
+      if (!source || !destination || source.id === destination.id) {
+        showToast('Choose two different existing wallets.', 'error'); return false;
+      }
+      if (source.currency !== destination.currency || source.currency !== input.currency) {
+        showToast('Source and destination wallets must use the same currency.', 'error'); return false;
+      }
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 999999999999.99 || Number(amount.toFixed(2)) !== amount) {
+        showToast('Enter a valid transfer amount with at most two decimals.', 'error'); return false;
+      }
+      if (Number.isNaN(start.getTime()) || (end && (Number.isNaN(end.getTime()) || end < start))) {
+        showToast('Choose a valid start date and an end date after the start.', 'error'); return false;
+      }
+      const now = new Date().toISOString();
+      const schedule: RecurringWalletTransfer = {
+        ...input, amount, timezone: data.profile.timezone,
+        id: makeId('recurring'), status: 'active',
+        startAt: start.toISOString(), nextRunAt: start.toISOString(),
+        endAt: end?.toISOString(), createdAt: now, updatedAt: now,
+        description: input.description.trim() || 'Recurring wallet transfer',
+      };
+      if (sessionMode === 'supabase' && supabase) {
+        try {
+          enqueueOfflineMutation(data.profile.id, {
+            id: makeId('mutation'), table: 'recurring_wallet_transfers', operation: 'upsert',
+            payload: {
+              id: schedule.id, user_id: data.profile.id, from_wallet_id: schedule.fromWalletId,
+              to_wallet_id: schedule.toWalletId, amount: schedule.amount, currency: schedule.currency,
+              timezone: schedule.timezone, description: schedule.description, cadence: schedule.cadence,
+              start_at: schedule.startAt, next_run_at: schedule.nextRunAt, end_at: schedule.endAt ?? null,
+              status: schedule.status, allow_negative: schedule.allowNegative,
+            }, queuedAt: now,
+          });
+          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
+        } catch (err) { showToast(`Could not queue recurring transfer: ${String(err)}`, 'error'); return false; }
+      }
+      setData(prev => ({ ...prev, recurringWalletTransfers: [schedule, ...(prev.recurringWalletTransfers ?? [])] }));
+      showToast('Recurring transfer scheduled', 'success');
+      return true;
+    },
+    [data.profile.id, data.profile.timezone, data.wallets, isOnline, sessionMode, showToast],
+  );
+
+  const updateRecurringWalletTransfer = useCallback(
+    (schedule: RecurringWalletTransfer) => {
+      const source = data.wallets.find(wallet => wallet.id === schedule.fromWalletId);
+      const destination = data.wallets.find(wallet => wallet.id === schedule.toWalletId);
+      if (!source || !destination || source.id === destination.id || source.currency !== destination.currency
+        || source.currency !== schedule.currency || !Number.isFinite(schedule.amount)
+        || schedule.amount <= 0 || Number(schedule.amount.toFixed(2)) !== schedule.amount) {
+        showToast('Check the recurring transfer amount and wallets.', 'error'); return false;
+      }
+      const old = (data.recurringWalletTransfers ?? []).find(item => item.id === schedule.id);
+      const start = new Date(schedule.startAt);
+      const end = schedule.endAt ? new Date(schedule.endAt) : null;
+      if (!old || old.status === 'cancelled' || old.status === 'completed'
+        || Number.isNaN(start.getTime()) || (end && (Number.isNaN(end.getTime()) || end < start))) return false;
+      const next = { ...schedule, timezone: data.profile.timezone, description: schedule.description.trim() || 'Recurring wallet transfer', updatedAt: new Date().toISOString() };
+      if (sessionMode === 'supabase' && supabase) {
+        try {
+          enqueueOfflineMutation(data.profile.id, {
+            id: makeId('mutation'), table: 'recurring_wallet_transfers', operation: 'upsert',
+            payload: {
+              id: next.id, user_id: data.profile.id, from_wallet_id: next.fromWalletId,
+              to_wallet_id: next.toWalletId, amount: next.amount, currency: next.currency,
+              timezone: next.timezone, description: next.description, cadence: next.cadence,
+              start_at: next.startAt, next_run_at: next.nextRunAt ?? null, end_at: next.endAt ?? null,
+              status: next.status, allow_negative: next.allowNegative,
+            }, queuedAt: new Date().toISOString(),
+          });
+          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
+        } catch (err) { showToast(`Could not queue recurring transfer update: ${String(err)}`, 'error'); return false; }
+      }
+      setData(prev => ({
+        ...prev,
+        recurringWalletTransfers: (prev.recurringWalletTransfers ?? []).map(item => item.id === next.id ? next : item),
+      }));
+      showToast('Recurring transfer updated', 'success');
+      return true;
+    },
+    [data.profile.id, data.profile.timezone, data.recurringWalletTransfers, data.wallets, isOnline, sessionMode, showToast],
+  );
+
+  const setRecurringWalletTransferStatus = useCallback(
+    (id: string, status: Extract<RecurringTransferStatus, 'active' | 'paused' | 'cancelled'>) => {
+      const existing = (data.recurringWalletTransfers ?? []).find(item => item.id === id);
+      if (!existing || existing.status === 'completed' || existing.status === 'cancelled') return;
+      const nextRunAt = status === 'cancelled' ? undefined : existing.nextRunAt ?? existing.startAt;
+      const updated = { ...existing, status, nextRunAt, updatedAt: new Date().toISOString() };
+      if (sessionMode === 'supabase' && supabase) {
+        try {
+          enqueueOfflineMutation(data.profile.id, {
+            id: makeId('mutation'), table: 'recurring_wallet_transfers', operation: 'update',
+            payload: { status, next_run_at: nextRunAt ?? null },
+            match: { id, user_id: data.profile.id }, queuedAt: new Date().toISOString(),
+          });
+          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
+        } catch (err) { showToast(`Could not queue recurring transfer status: ${String(err)}`, 'error'); return; }
+      }
+      setData(prev => ({
+        ...prev,
+        recurringWalletTransfers: (prev.recurringWalletTransfers ?? []).map(item => item.id === id ? updated : item),
+      }));
+      showToast(status === 'paused' ? 'Recurring transfer paused' : status === 'cancelled' ? 'Recurring transfer cancelled' : 'Recurring transfer resumed', 'info');
+    },
+    [data.profile.id, data.recurringWalletTransfers, isOnline, sessionMode, showToast],
+  );
+
   // Wallets
   const addWallet = useCallback(
     (wallet: Omit<Wallet, 'id' | 'sortOrder'>) => {
@@ -1337,6 +1468,15 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       setData((prev) => ({
         ...prev,
         wallets: prev.wallets.filter((w) => w.id !== id),
+        recurringWalletTransfers: (prev.recurringWalletTransfers ?? []).filter(
+          schedule => schedule.fromWalletId !== id && schedule.toWalletId !== id,
+        ),
+        recurringWalletTransferOccurrences: (prev.recurringWalletTransferOccurrences ?? []).map(
+          occurrence => occurrence.scheduleId && (prev.recurringWalletTransfers ?? []).some(
+            schedule => schedule.id === occurrence.scheduleId
+              && (schedule.fromWalletId === id || schedule.toWalletId === id),
+          ) ? { ...occurrence, scheduleId: undefined } : occurrence,
+        ),
       }));
       showToast('Wallet removed', 'info');
       if (sessionMode === 'supabase' && supabase) {
@@ -1351,7 +1491,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [data.profile.id, data.transactions, data.savingChallenges, isOnline, sessionMode, showToast],
+    [data.profile.id, data.transactions, data.savingChallenges, data.recurringWalletTransfers, isOnline, sessionMode, showToast],
   );
 
   // Budgets
@@ -2543,6 +2683,78 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     }
   }, [data.profile.id, isOnline, sessionMode, showToast]);
 
+  const processDueRecurringWalletTransfers = useCallback(async () => {
+    const now = new Date();
+    const due = (data.recurringWalletTransfers ?? []).filter(schedule =>
+      schedule.status === 'active' && schedule.nextRunAt && new Date(schedule.nextRunAt) <= now,
+    );
+    if (due.length === 0) { showToast('No recurring transfers are due right now.', 'info'); return; }
+    if (sessionMode === 'supabase' && supabase) {
+      for (const schedule of due) {
+        const { data: result, error } = await supabase.rpc('execute_recurring_wallet_transfer', {
+          p_schedule_id: schedule.id,
+          p_scheduled_for: schedule.nextRunAt!,
+        });
+        if (error) showToast(`Recurring transfer failed: ${error.message}`, 'error');
+        else if (result?.status === 'failed') showToast(`Recurring transfer failed: ${result.error ?? 'Insufficient funds or invalid wallet'}`, 'error');
+      }
+      await refreshFromCloud();
+      return;
+    }
+    let wallets = [...data.wallets];
+    let transactions = [...data.transactions];
+    let schedules = [...(data.recurringWalletTransfers ?? [])];
+    let occurrences = [...(data.recurringWalletTransferOccurrences ?? [])];
+    let executed = 0;
+    for (const schedule of due) {
+      const source = wallets.find(wallet => wallet.id === schedule.fromWalletId);
+      const destination = wallets.find(wallet => wallet.id === schedule.toWalletId);
+      if (!source || !destination || source.currency !== destination.currency) continue;
+      const impact = evaluateNegativeBalanceImpact(wallets, [
+        { walletId: source.id, delta: -schedule.amount },
+        { walletId: destination.id, delta: schedule.amount },
+      ]);
+      const scheduledFor = schedule.nextRunAt!;
+      if (impact.requiresConfirmation && !schedule.allowNegative) {
+        occurrences.unshift({
+          id: makeId('occurrence'), scheduleId: schedule.id, scheduledFor,
+          amount: schedule.amount, currency: schedule.currency, status: 'failed',
+          errorMessage: 'Negative balance confirmation required',
+          retryAfter: new Date(Date.now() + 5 * 60_000).toISOString(), createdAt: now.toISOString(),
+        });
+        continue;
+      }
+      const transactionId = makeId('tx');
+      transactions.unshift({
+        id: transactionId, type: 'transfer', amount: schedule.amount,
+        description: schedule.description, walletId: source.id, toWalletId: destination.id,
+        occurredAt: scheduledFor, memo: 'Recurring transfer', isRecurring: true,
+        recurringInterval: schedule.cadence,
+      });
+      wallets = wallets.map(wallet => wallet.id === source.id
+        ? { ...wallet, balance: addMoney(wallet.balance, -schedule.amount) }
+        : wallet.id === destination.id
+          ? { ...wallet, balance: addMoney(wallet.balance, schedule.amount) } : wallet);
+      occurrences.unshift({
+        id: makeId('occurrence'), scheduleId: schedule.id, transactionId,
+        scheduledFor, amount: schedule.amount, currency: schedule.currency,
+        status: 'executed', createdAt: now.toISOString(),
+      });
+      const nextRunAt = nextRecurringRun(scheduledFor, schedule.cadence);
+      const completed = Boolean(schedule.endAt && new Date(nextRunAt) > new Date(schedule.endAt));
+      schedules = schedules.map(item => item.id === schedule.id
+        ? { ...item, nextRunAt: completed ? undefined : nextRunAt, status: completed ? 'completed' : 'active' }
+        : item);
+      executed += 1;
+    }
+    setData(prev => ({
+      ...prev, wallets, transactions,
+      recurringWalletTransfers: schedules,
+      recurringWalletTransferOccurrences: occurrences,
+    }));
+    showToast(executed ? `${executed} recurring transfer(s) executed` : 'No recurring transfers could be executed.', executed ? 'success' : 'error');
+  }, [data.recurringWalletTransfers, data.recurringWalletTransferOccurrences, data.transactions, data.wallets, refreshFromCloud, sessionMode, showToast]);
+
   const pushNotification = useCallback(
     (draft: NotificationDraft) => {
       if (hasDuplicateNotification(data.notifications, draft.dedupeKey)) return;
@@ -3276,6 +3488,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       updateTransaction,
       deleteTransaction,
       transferBetweenWallets,
+      createRecurringWalletTransfer,
+      updateRecurringWalletTransfer,
+      setRecurringWalletTransferStatus,
+      processDueRecurringWalletTransfers,
       addWallet,
       updateWallet,
       deleteWallet,
@@ -3368,6 +3584,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       updateTransaction,
       deleteTransaction,
       transferBetweenWallets,
+      createRecurringWalletTransfer,
+      updateRecurringWalletTransfer,
+      setRecurringWalletTransferStatus,
+      processDueRecurringWalletTransfers,
       addWallet,
       updateWallet,
       deleteWallet,

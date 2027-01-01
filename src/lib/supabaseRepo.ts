@@ -16,6 +16,8 @@ import type {
   PushSubscriptionRecord,
   ReceiptScanRecord,
   ReminderDeliveryLog,
+  RecurringWalletTransfer,
+  RecurringWalletTransferOccurrence,
   Subscription,
   SubscriptionPayment,
   TelegramConnection,
@@ -104,6 +106,8 @@ async function fetchOrSeedUserDatasetImpl(
     watchlistRes,
     goalTxRes,
     loanTxRes,
+    recurringTransfersRes,
+    recurringTransferOccurrencesRes,
   ] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
     supabase.from('wallets').select('*').eq('user_id', userId).order('sort_order'),
@@ -130,13 +134,16 @@ async function fetchOrSeedUserDatasetImpl(
     supabase.from('user_stock_watchlists').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
     supabase.from('goal_transactions').select('*').eq('user_id', userId).order('occurred_at', { ascending: false }),
     supabase.from('loan_transactions').select('*').eq('user_id', userId).order('occurred_at', { ascending: false }),
+    supabase.from('recurring_wallet_transfers').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
+    supabase.from('recurring_wallet_transfer_occurrences').select('*').eq('user_id', userId).order('scheduled_for', { ascending: false }).limit(100),
   ]);
 
   // A failed read must never be interpreted as an empty account.
   const failedRead = [profileRes, walletsRes, categoriesRes, txRes, budgetsRes, goalsRes,
     alRes, invRes, subsRes, subPaymentsRes, billsRes, loansRes, notifRes, remindersRes, pushSubsRes,
     deliveryLogsRes, tgConnRes, tgPrefsRes, receiptScansRes, invSettingsRes,
-    mfTxRes, stockTxRes, watchlistRes, goalTxRes, loanTxRes].find(result => result.error);
+    mfTxRes, stockTxRes, watchlistRes, goalTxRes, loanTxRes, recurringTransfersRes,
+    recurringTransferOccurrencesRes].find(result => result.error);
   if (failedRead?.error) throw new Error(failedRead.error.message);
 
   let profileRow = profileRes.data;
@@ -347,6 +354,36 @@ async function fetchOrSeedUserDatasetImpl(
     walletId: s.wallet_id ?? undefined,
     icon: s.icon,
     color: s.color ?? '#A791FF',
+  }));
+
+  const recurringWalletTransfers: RecurringWalletTransfer[] = (recurringTransfersRes.data ?? []).map((s) => ({
+    id: s.id,
+    fromWalletId: s.from_wallet_id,
+    toWalletId: s.to_wallet_id,
+    amount: Number(s.amount),
+    currency: s.currency,
+    timezone: s.timezone ?? 'Asia/Kolkata',
+    description: s.description,
+    cadence: s.cadence,
+    startAt: s.start_at,
+    nextRunAt: s.next_run_at ?? undefined,
+    endAt: s.end_at ?? undefined,
+    status: s.status,
+    allowNegative: Boolean(s.allow_negative),
+    createdAt: s.created_at,
+    updatedAt: s.updated_at,
+  }));
+  const recurringWalletTransferOccurrences: RecurringWalletTransferOccurrence[] = (recurringTransferOccurrencesRes.data ?? []).map((o) => ({
+    id: o.id,
+    scheduleId: o.schedule_id ?? undefined,
+    transactionId: o.transaction_id ?? undefined,
+    scheduledFor: o.scheduled_for,
+    amount: Number(o.amount),
+    currency: o.currency,
+    status: o.status,
+    errorMessage: o.error_message ?? undefined,
+    retryAfter: o.retry_after ?? undefined,
+    createdAt: o.created_at,
   }));
 
   const subscriptionPayments: SubscriptionPayment[] = (subPaymentsRes.data ?? []).map((p) => ({
@@ -568,6 +605,8 @@ async function fetchOrSeedUserDatasetImpl(
     investments,
     subscriptions,
     subscriptionPayments,
+    recurringWalletTransfers,
+    recurringWalletTransferOccurrences,
     bills,
     loans,
     loanTransactions,

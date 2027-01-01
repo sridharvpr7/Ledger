@@ -11,6 +11,7 @@ import { TransactionsPage } from './pages/TransactionsPage';
 import { WalletsPage } from './pages/WalletsPage';
 import type { Transaction, TransactionType } from './types/ledger';
 
+const RecurringTransfersPage = lazy(() => import('./pages/RecurringTransfersPage').then(m => ({ default: m.RecurringTransfersPage })));
 const CalendarPage = lazy(() => import('./pages/CalendarPage').then(m => ({ default: m.CalendarPage })));
 const StatisticsPage = lazy(() => import('./pages/StatisticsPage').then(m => ({ default: m.StatisticsPage })));
 const BudgetsPage = lazy(() => import('./pages/BudgetsPage').then(m => ({ default: m.BudgetsPage })));
@@ -198,6 +199,7 @@ function LedgerWorkspace({ skipSplash = false }: { skipSplash?: boolean }) {
       )}
       {route === 'calendar' && <CalendarPage />}
       {route === 'statistics' && <StatisticsPage />}
+      {route === 'recurring-transfers' && <RecurringTransfersPage />}
       {route === 'wallets' && (
         <WalletsPage
           addWalletOpen={addWalletOpen}

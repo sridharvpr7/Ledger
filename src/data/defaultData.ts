@@ -69,6 +69,8 @@ export function createBlankUserData(profileOverrides: Partial<Profile> = {}): Le
     assetsLiabilities: [],
     investments: [],
     subscriptions: [],
+    recurringWalletTransfers: [],
+    recurringWalletTransferOccurrences: [],
     bills: [],
     loans: [],
     notifications: [],
@@ -390,6 +392,8 @@ export function createDemoDataset(): LedgerDataset {
         icon: 'cloud',
       },
     ],
+    recurringWalletTransfers: [],
+    recurringWalletTransferOccurrences: [],
     bills: [
       {
         id: 'bill-1',
