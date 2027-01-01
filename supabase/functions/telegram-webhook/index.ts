@@ -254,7 +254,7 @@ Deno.serve(async (req) => {
         await answerCallbackQuery(botToken,cq.id);
         await sendTelegramMessage(botToken,chatId,'Choose a field to edit:',{inline_keyboard:[
           [{text:'Amount',callback_data:`voice_field:${targetId}:amount`},{text:'Type',callback_data:`voice_field:${targetId}:transaction_type`}],
-          [{text:'Description',callback_data:`voice_field:${targetId}:description`},{text:'Date',callback_data:`voice_field:${targetId}:transaction_date`}],\n          [{text:'Category',callback_data:`voice_category:${targetId}`},{text:'Account',callback_data:`voice_wallets:${targetId}`}],
+          [{text:'Description',callback_data:`voice_field:${targetId}:description`},{text:'Date',callback_data:`voice_field:${targetId}:transaction_date`}],\n          [{text:'Category',callback_data:`voice_category:${targetId}`},{text:'Account',callback_data:`voice_wallets:${targetId}`}],\n          [{text:'Currency',callback_data:`voice_field:${targetId}:currency`}],
         ]});
         return new Response('OK',{status:200});
       }
@@ -296,14 +296,14 @@ Deno.serve(async (req) => {
         return new Response('OK',{status:200});
       }
       if (action === 'voice_field' && targetId && extra) {
-        const allowed=['amount','transaction_type','description','transaction_date'];
+        const allowed=['amount','transaction_type','description','transaction_date','currency'];
         if(!allowed.includes(extra)){await answerCallbackQuery(botToken,cq.id,'Invalid field.');return new Response('OK',{status:200});}
         const {data: pending}=await supabase.from('telegram_pending_voice_transactions').select('id,draft')
           .eq('id',targetId).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending').gt('expires_at',new Date().toISOString()).maybeSingle();
         if(!pending){await answerCallbackQuery(botToken,cq.id,'Draft expired.');return new Response('OK',{status:200});}
         const draft={...(pending.draft as Record<string,unknown>),editing_field:extra};
         await supabase.from('telegram_pending_voice_transactions').update({draft,status:'awaiting_details',updated_at:new Date().toISOString()}).eq('id',targetId).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending');
-        const prompts:Record<string,string>={amount:'Send the new positive amount:',transaction_type:'Reply income or expense:',description:'Send the new description:',transaction_date:'Send the date as YYYY-MM-DD:'};
+        const prompts:Record<string,string>={amount:'Send the new positive amount:',transaction_type:'Reply income or expense:',description:'Send the new description:',transaction_date:'Send the date as YYYY-MM-DD:',currency:'Send currency code: INR, USD, EUR or GBP'};
         await answerCallbackQuery(botToken,cq.id);
         await sendTelegramMessage(botToken,chatId,prompts[extra]);
         return new Response('OK',{status:200});
@@ -1895,7 +1895,7 @@ Deno.serve(async (req) => {
         let valid=true;
         if(field==='amount'){const n=Number(text);valid=/^\d{1,12}(?:\.\d{1,2})?$/.test(text)&&Number.isFinite(n)&&n>0&&n<=999999999999.99;if(valid)draft.amount=n;}
         else if(field==='transaction_type'){const v=text.toLowerCase();valid=v==='income'||v==='expense';if(valid){if(draft.transaction_type!==v){draft.category_id=null;draft.category_name=null;}draft.transaction_type=v;}}
-        else if(field==='description'){valid=text.length<=500&&text.trim().length>0;if(valid)draft.description=text.trim();}
+        else if(field==='description'){valid=text.length<=500&&text.trim().length>0;if(valid)draft.description=text.trim();}\n        else if(field==='currency'){const v=text.trim().toUpperCase();valid=['INR','USD','EUR','GBP'].includes(v);if(valid){draft.currency=v;if(draft.wallet_id){const {data: oldWallet}=await supabase.from('wallets').select('currency').eq('id',draft.wallet_id).eq('user_id',linked.userId).maybeSingle();if(oldWallet?.currency!==v){draft.wallet_id=null;draft.wallet_name=null;}}}}
         else if(field==='transaction_date'){const d=new Date(`${text}T00:00:00.000Z`);valid=/^\d{4}-\d{2}-\d{2}$/.test(text)&&!Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===text;if(valid)draft.transaction_date=text;}
         else valid=false;
         if(!valid){await sendTelegramMessage(botToken,chatId,'⚠️ That value is invalid. Please try again using the requested format.');return new Response('OK',{status:200});}
