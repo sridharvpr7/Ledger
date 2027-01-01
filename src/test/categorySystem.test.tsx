@@ -202,7 +202,7 @@ describe('Telegram voice AI category creation', () => {
     const resolveIndex = webhookSrc.indexOf('resolveOrCreateVoiceCategory(supabase', voiceStart);
     expect(voiceStart).toBeGreaterThan(-1);
     expect(resolveIndex).toBeGreaterThan(voiceStart);
-    expect(webhookSrc).toContain("category_created_by_ai:true");
+    expect(webhookSrc).toContain("category_created_by_ai:resolved.createdByAi");
     expect(webhookSrc).toContain("(AI Created)");
   });
 });
