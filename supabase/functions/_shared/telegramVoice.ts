@@ -27,7 +27,7 @@ export interface VoiceTransactionDraft {
 }
 
 function getApiKey(): string | null {
-  return Deno.env.get('AI_PROVIDER_API_KEY')?.trim() || null;
+  const runtime = globalThis as unknown as { Deno?: { env?: { get(name: string): string | undefined } } };\n  return runtime.Deno?.env?.get('AI_PROVIDER_API_KEY')?.trim() || null;
 }
 
 function toBase64(bytes: Uint8Array): string {
