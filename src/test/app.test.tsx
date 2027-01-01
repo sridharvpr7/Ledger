@@ -100,7 +100,9 @@ describe('LEDGER application integration', () => {
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm received' }));
     expect(await screen.findByRole('button', { name: 'Settled' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'View Transactions (2)' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /View Transactions for/i }));
+    expect(await screen.findByRole('heading', { name: /Transactions —/ })).toBeInTheDocument();
+    expect((await screen.findAllByText(/Received ·/)).length).toBe(2);
   });
 
   it('adds an expense transaction and updates total balance', () => {
