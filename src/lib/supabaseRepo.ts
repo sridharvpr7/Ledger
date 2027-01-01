@@ -362,6 +362,7 @@ async function fetchOrSeedUserDatasetImpl(
     toWalletId: s.to_wallet_id,
     amount: Number(s.amount),
     currency: s.currency,
+    timezone: s.timezone ?? 'Asia/Kolkata',
     description: s.description,
     cadence: s.cadence,
     startAt: s.start_at,
