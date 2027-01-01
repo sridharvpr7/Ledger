@@ -7,6 +7,10 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Globe,
+  Instagram,
+  Linkedin,
+  MessageCircle,
   Loader2,
   LogOut,
   RotateCcw,
@@ -1062,6 +1066,40 @@ export function SettingsPage() {
           </div>
         </section>
       </div>
+
+      <section className="ledger-card p-5 space-y-4">
+        <div>
+          <h2>Developer</h2>
+          <p className="text-[12px] mt-1" style={{ color: 'var(--muted)' }}>
+            Connect with the developer and explore more work.
+          </p>
+        </div>
+        <div className="space-y-2.5">
+          <a href="https://sridhar-vpr-portfolio.onrender.com" target="_blank" rel="noreferrer"
+            className="flex items-center justify-between gap-3 rounded-xl p-3"
+            style={{ background: 'var(--field)', color: 'var(--text)', border: '1px solid var(--edge)' }}>
+            <span className="inline-flex items-center gap-3"><Globe size={17} style={{ color: 'var(--accent)' }} /> Portfolio</span>
+            <ExternalLink size={15} style={{ color: 'var(--muted)' }} />
+          </a>
+          <a href="https://www.instagram.com/sridhar._vpr/" target="_blank" rel="noreferrer"
+            className="flex items-center justify-between gap-3 rounded-xl p-3"
+            style={{ background: 'var(--field)', color: 'var(--text)', border: '1px solid var(--edge)' }}>
+            <span className="inline-flex items-center gap-3"><Instagram size={17} style={{ color: 'var(--accent)' }} /> Instagram · @sridhar._vpr</span>
+            <ExternalLink size={15} style={{ color: 'var(--muted)' }} />
+          </a>
+          <a href="https://wa.me/916385475419" target="_blank" rel="noreferrer"
+            className="flex items-center justify-between gap-3 rounded-xl p-3"
+            style={{ background: 'var(--field)', color: 'var(--text)', border: '1px solid var(--edge)' }}>
+            <span className="inline-flex items-center gap-3"><MessageCircle size={17} style={{ color: 'var(--accent)' }} /> WhatsApp · +91 63854 75419</span>
+            <ExternalLink size={15} style={{ color: 'var(--muted)' }} />
+          </a>
+          <div className="flex items-center gap-3 rounded-xl p-3 text-[13px]"
+            style={{ background: 'var(--field)', color: 'var(--muted)', border: '1px solid var(--edge)' }}>
+            <Linkedin size={17} style={{ color: 'var(--accent)' }} />
+            <span>LinkedIn · profile URL needed to activate</span>
+          </div>
+        </div>
+      </section>
 
       <SecurityModal open={securityOpen} onClose={() => setSecurityOpen(false)} />
       <Modal
