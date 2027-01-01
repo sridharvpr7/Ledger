@@ -145,7 +145,8 @@ function voiceKeyboard(
   hasMoreWallets = false,
 ) {
   const rows: Array<Array<{text:string;callback_data:string}>> = [
-    [{text:'✅ Confirm Transaction',callback_data:`voice_confirm:${encodeUuid(id)}`},{text:'✏️ Edit Details',callback_data:`voice_edit:${encodeUuid(id)}`}],
+    [{text:'📂 Choose Existing Category',callback_data:`voice_category:${encodeUuid(id)}`}],
+    [{text:'✅ Confirm Transaction',callback_data:`voice_confirm:${encodeUuid(id)}'},{text:'✏️ Edit Details',callback_data:`voice_edit:${encodeUuid(id)}`}],
     [{text:'❌ Cancel',callback_data:`voice_cancel:${encodeUuid(id)}`}],
   ];
   if (walletOptions.length > 0) {
@@ -163,11 +164,12 @@ function voiceKeyboard(
 function receiptKeyboard(pendingId: string) {
   return {
     inline_keyboard: [
+      [{ text: '📂 Choose Existing Category', callback_data: `rcpt_category:${encodeUuid(pendingId)}` }],
       [
-        { text: '✅ Confirm & Save', callback_data: `rcpt_confirm:${pendingId}` },
-        { text: '✏️ Edit Details', callback_data: `rcpt_edit:${pendingId}` },
+        { text: '✅ Confirm & Save', callback_data: `rcpt_confirm:${encodeUuid(pendingId)}` },
+        { text: '✏️ Edit Details', callback_data: `rcpt_edit:${encodeUuid(pendingId)}` },
       ],
-      [{ text: '❌ Cancel', callback_data: `rcpt_cancel:${pendingId}` }],
+      [{ text: '❌ Cancel', callback_data: `rcpt_cancel:${encodeUuid(pendingId)}` }],
     ],
   };
 }
@@ -247,7 +249,7 @@ Deno.serve(async (req) => {
 
       const [action, rawTargetId, rawExtra] = dataStr.split(':');
       const targetId = rawTargetId ? (decodeUuid(rawTargetId) ?? rawTargetId) : undefined;
-      const extra = rawExtra && (action === 'voice_wallet' || action === 'voice_set_category')
+      const extra = rawExtra && ['voice_wallet', 'voice_set_category', 'rcpt_set_category'].includes(action)
         ? (decodeUuid(rawExtra) ?? rawExtra)
         : rawExtra;
 
@@ -570,6 +572,61 @@ Deno.serve(async (req) => {
             await finalizeBudgetAlert(supabase, alert, 'sent');
           }
         }
+        return new Response('OK', { status: 200 });
+      }
+
+      if (action === 'rcpt_category' && targetId) {
+        const { data: pending } = await supabase.from('telegram_pending_receipts').select('id,status,expires_at')
+          .eq('id', targetId).eq('user_id', linked.userId).eq('telegram_user_id', tgUserId).maybeSingle();
+        if (!pending || pending.status !== 'pending' || new Date(pending.expires_at).getTime() <= Date.now()) {
+          await answerCallbackQuery(botToken, cq.id, 'Receipt expired or unavailable.');
+          return new Response('OK', { status: 200 });
+        }
+        const { data: categories } = await supabase.from('categories').select('id,name')
+          .eq('user_id', linked.userId).eq('type', 'expense').order('sort_order').order('name').limit(20);
+        if (!categories?.length) {
+          await answerCallbackQuery(botToken, cq.id, 'No existing expense categories found.');
+          await sendTelegramMessage(botToken, chatId, '⚠️ Create an expense category in EXPENSA first.');
+          return new Response('OK', { status: 200 });
+        }
+        await answerCallbackQuery(botToken, cq.id);
+        await sendTelegramMessage(botToken, chatId, 'Choose one of your existing expense categories:', {
+          inline_keyboard: categories.map((category) => [{
+            text: String(category.name).slice(0, 55),
+            callback_data: `rcpt_set_category:${encodeUuid(targetId)}:${encodeUuid(String(category.id))}`,
+          }]),
+        });
+        return new Response('OK', { status: 200 });
+      }
+
+      if (action === 'rcpt_set_category' && targetId && extra) {
+        const { data: pending } = await supabase.from('telegram_pending_receipts').select('*')
+          .eq('id', targetId).eq('user_id', linked.userId).eq('telegram_user_id', tgUserId)
+          .eq('status', 'pending').gt('expires_at', new Date().toISOString()).maybeSingle();
+        const { data: category } = await supabase.from('categories').select('id,name')
+          .eq('id', extra).eq('user_id', linked.userId).eq('type', 'expense').maybeSingle();
+        if (!pending || !category) {
+          await answerCallbackQuery(botToken, cq.id, 'Category or receipt unavailable.');
+          return new Response('OK', { status: 200 });
+        }
+        const extracted = {
+          ...(pending.extracted_data as ExtractedReceiptData),
+          categoryId: category.id,
+          categoryName: category.name,
+          suggestedCategory: category.name,
+          categoryCreatedByAi: false,
+        };
+        const { data: updated } = await supabase.from('telegram_pending_receipts').update({
+          extracted_data: extracted,
+          updated_at: new Date().toISOString(),
+        }).eq('id', pending.id).eq('user_id', linked.userId).eq('telegram_user_id', tgUserId)
+          .eq('status', 'pending').select('id').maybeSingle();
+        if (!updated) {
+          await answerCallbackQuery(botToken, cq.id, 'Receipt changed or expired.');
+          return new Response('OK', { status: 200 });
+        }
+        await answerCallbackQuery(botToken, cq.id, 'Existing category selected.');
+        await sendTelegramMessage(botToken, chatId, formatReceiptPreview(extracted), receiptKeyboard(String(pending.id)));
         return new Response('OK', { status: 200 });
       }
 
@@ -1819,7 +1876,7 @@ Deno.serve(async (req) => {
       const downloaded = await downloadTelegramAudio(botToken,voiceFile.file_id,voiceFile.mime_type);
       if ('error' in downloaded) { await sendTelegramMessage(botToken,chatId,`❌ ${downloaded.error}`); return new Response('OK',{status:200}); }
       const transcript = await transcribeTelegramVoice(downloaded.bytes,downloaded.mimeType);
-      const {data: cats}=await supabase.from('categories').select('id,name,type').eq('user_id',linked.userId);
+      const {data: cats}=await supabase.from('categories').select('id,name,type').eq('user_id',linked.userId).order('sort_order').order('name');
       const categoryRows=(cats??[]) as Array<{id:string;name:string;type:string}>;
       const extracted=await extractVoiceTransaction(transcript.transcription,categoryRows.map(c=>c.name),currency,new Date().toLocaleDateString('en-CA',{timeZone:profile?.timezone||'UTC'}));
       const matched=categoryRows.find(c=>c.name===extracted.category&&c.type===extracted.transaction_type);
