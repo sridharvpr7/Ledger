@@ -3,6 +3,7 @@ import { computeLoanRepaymentBreakdown } from '../lib/loanCalculator';
 
 describe('loan repayment principal and interest accounting', () => {
   const reducingAnnualLoan = {
+    totalAmount: 1000,
     remainingAmount: 1000,
     interestRate: 12,
     interestRatePeriod: 'annual' as const,
@@ -17,6 +18,24 @@ describe('loan repayment principal and interest accounting', () => {
       principalAmount: 90,
       interestAmount: 10,
       nextRemainingBalance: 910,
+    });
+  });
+
+
+  it('allocates flat interest using the original principal rather than the remaining balance', () => {
+    const result = computeLoanRepaymentBreakdown({
+      ...reducingAnnualLoan,
+      remainingAmount: 800,
+      interestRate: 2,
+      interestRatePeriod: 'monthly',
+      calculationMethod: 'flat',
+    }, 100);
+
+    // Flat interest is 2% of the original 1,000 principal per month.
+    expect(result).toEqual({
+      principalAmount: 80,
+      interestAmount: 20,
+      nextRemainingBalance: 720,
     });
   });
 
