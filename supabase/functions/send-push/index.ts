@@ -2,7 +2,6 @@
 // Sends Web Push to the authenticated user's active subscriptions and records per-device outcomes.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import webpush from 'npm:web-push@3.6.7';
-import { resolvePushTargetUserId } from '../_shared/pushAuthorization.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -45,9 +44,9 @@ Deno.serve(async (req) => {
       const { data: userRes, error: userError } = await supabase.auth.getUser(token);
       if (!userError) authenticatedUserId = userRes.user?.id ?? null;
     }
-    const targetUserId = resolvePushTargetUserId({
-      isServiceRoleRequest, authenticatedUserId, requestedUserId: payload.userId,
-    });
+    const targetUserId = isServiceRoleRequest
+      ? payload.userId?.trim() || null
+      : authenticatedUserId?.trim() || null;
     if (!targetUserId) return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
