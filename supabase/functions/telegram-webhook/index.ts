@@ -254,7 +254,8 @@ Deno.serve(async (req) => {
         await answerCallbackQuery(botToken,cq.id);
         await sendTelegramMessage(botToken,chatId,'Choose a field to edit:',{inline_keyboard:[
           [{text:'Amount',callback_data:`voice_field:${targetId}:amount`},{text:'Type',callback_data:`voice_field:${targetId}:transaction_type`}],
-          [{text:'Description',callback_data:`voice_field:${targetId}:description`},{text:'Date',callback_data:`voice_field:${targetId}:transaction_date`}],\n          [{text:'Category',callback_data:`voice_category:${targetId}`},{text:'Account',callback_data:`voice_wallets:${targetId}`}],\n          [{text:'Currency',callback_data:`voice_field:${targetId}:currency`}],
+          [{text:'Description',callback_data:`voice_field:${targetId}:description`},{text:'Date',callback_data:`voice_field:${targetId}:transaction_date`}],
+          [{text:'Category',callback_data:`voice_category:${targetId}`},{text:'Account',callback_data:`voice_wallets:${targetId}`}],\n          [{text:'Currency',callback_data:`voice_field:${targetId}:currency`}],
         ]});
         return new Response('OK',{status:200});
       }
