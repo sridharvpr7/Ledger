@@ -12,7 +12,7 @@ import {
   shouldCreateAiCategory,
 } from '../../supabase/functions/_shared/aiCategoryRules';
 import { normalizeExtractedReceipt } from '../../supabase/functions/_shared/receiptNormalizer';
-import { resolveOrCreateReceiptCategory } from '../../supabase/functions/_shared/aiCategoryResolver';
+import { resolveOrCreateReceiptCategory, resolveOrCreateVoiceCategory } from '../../supabase/functions/_shared/aiCategoryResolver';
 import webhookSrc from '../../supabase/functions/telegram-webhook/index.ts?raw';
 import aiCatSql from '../../supabase/migrations/20261228083401_ai_category_metadata_and_dedupe.sql?raw';
 import repoSrc from '../lib/supabaseRepo.ts?raw';
@@ -153,6 +153,57 @@ describe('AI Receipt Category Resolution & Concurrency Safety', () => {
     const snippet = webhookSrc.slice(rcptConfirmIdx, rcptConfirmIdx + 10000);
     expect(snippet).toContain('confirm_telegram_receipt');
     expect(snippet).toContain('p_category_id:');
+  });
+});
+
+describe('Telegram voice AI category creation', () => {
+  const voiceInput = {
+    amount: 1200,
+    description: 'Pet vaccination',
+    transcription: 'Paid 1200 for pet vaccination at vet clinic',
+    confidence: 0.94,
+    suggestedCategory: null,
+    proposedNewCategory: 'Pet Care',
+  };
+
+  it('creates a specific category only after strong voice evidence and uses the safe RPC', async () => {
+    let rpcArgs: Record<string, unknown> | null = null;
+    const supabase = { rpc: async (_name: string, args: Record<string, unknown>) => {
+      rpcArgs = args;
+      return { data: { id: 'cat-pet', name: 'Pet Care', is_ai_created: true }, error: null };
+    } } as never;
+    const result = await resolveOrCreateVoiceCategory(supabase, 'user-1', 'expense', voiceInput, []);
+    expect(rpcArgs).toEqual({ p_user_id: 'user-1', p_name: 'Pet Care', p_type: 'expense', p_icon: 'sparkles', p_color: '#A791FF' });
+    expect(result).toEqual({ categoryId: 'cat-pet', categoryName: 'Pet Care', createdByAi: true });
+  });
+
+  it('reuses existing categories and enforces transaction type before creating', async () => {
+    let calls = 0;
+    const supabase = { rpc: async () => { calls++; return { data: null, error: null }; } } as never;
+    const result = await resolveOrCreateVoiceCategory(supabase, 'user-1', 'expense',
+      { ...voiceInput, suggestedCategory: 'Food' },
+      [{ id: 'food', name: 'Food & Dining', type: 'expense' }]);
+    expect(result.categoryId).toBe('food');
+    expect(result.createdByAi).toBe(false);
+    expect(calls).toBe(0);
+  });
+
+  it('rejects weak confidence, generic names, and incomplete voice evidence', async () => {
+    let calls = 0;
+    const supabase = { rpc: async () => { calls++; return { data: null, error: null }; } } as never;
+    await resolveOrCreateVoiceCategory(supabase, 'user-1', 'expense', { ...voiceInput, confidence: 0.6 }, []);
+    await resolveOrCreateVoiceCategory(supabase, 'user-1', 'expense', { ...voiceInput, proposedNewCategory: 'Other' }, []);
+    await resolveOrCreateVoiceCategory(supabase, 'user-1', 'expense', { ...voiceInput, amount: null }, []);
+    expect(calls).toBe(0);
+  });
+
+  it('persists the voice draft before AI category resolution and shows AI-created status', () => {
+    const voiceStart = webhookSrc.indexOf('const {data:pending,error:pendingError}=await supabase.from(\'telegram_pending_voice_transactions\').insert({');
+    const resolveIndex = webhookSrc.indexOf('resolveOrCreateVoiceCategory(supabase', voiceStart);
+    expect(voiceStart).toBeGreaterThan(-1);
+    expect(resolveIndex).toBeGreaterThan(voiceStart);
+    expect(webhookSrc).toContain("category_created_by_ai:true");
+    expect(webhookSrc).toContain("(AI Created)");
   });
 });
 
