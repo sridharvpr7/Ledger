@@ -52,7 +52,7 @@ create or replace function public.record_subscription_payment(
   p_transaction jsonb
 ) returns uuid
 language plpgsql
-security invoker
+security definer
 set search_path = pg_catalog, public
 as $$
 declare
@@ -113,7 +113,7 @@ $$;
 create or replace function public.reverse_subscription_payment(p_payment_id uuid)
 returns void
 language plpgsql
-security invoker
+security definer
 set search_path = pg_catalog, public
 as $$
 declare
