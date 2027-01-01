@@ -1028,14 +1028,14 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             },
             queuedAt: new Date().toISOString(),
           });
-          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
         } catch (err) {
           showToast(`Transaction saved, but notification could not be queued: ${String(err)}`, 'error');
         }
       }
       if (sessionMode === 'supabase') {
-        queuePushDelivery(data.profile.id, notification, data.profile.pushNotificationsEnabled, isOnline,
+        queuePushDelivery(data.profile.id, notification, data.profile.pushNotificationsEnabled,
           msg => showToast(`Transaction saved; push delivery failed: ${msg}`, 'error'));
+        if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
       }
       setData((prev) => ({
         ...prev,
@@ -2048,14 +2048,14 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             },
             queuedAt: new Date().toISOString(),
           });
-          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
         } catch (err) {
           showToast(`Payment saved, but notification could not be queued: ${String(err)}`, 'error');
         }
       }
       if (sessionMode === 'supabase') {
-        queuePushDelivery(data.profile.id, paymentNotification, data.profile.pushNotificationsEnabled, isOnline,
+        queuePushDelivery(data.profile.id, paymentNotification, data.profile.pushNotificationsEnabled,
           msg => showToast(`Payment saved; push delivery failed: ${msg}`, 'error'));
+        if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
       }
       setData(prev => ({
         ...prev,
