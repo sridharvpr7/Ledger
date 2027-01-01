@@ -487,6 +487,17 @@ describe('Telegram Multi-Word /add, /income, /incom, Confirmation & Undo', () =>
 });
 
 describe('Receipt Extraction & Web Receipt Scanner Completion', () => {
+  it('escapes untrusted OCR fields before rendering Telegram HTML previews', () => {
+    const previewStart = webhookSrc.indexOf('function formatReceiptPreview');
+    const previewEnd = webhookSrc.indexOf('function generateUndoToken', previewStart);
+    const preview = webhookSrc.slice(previewStart, previewEnd);
+    expect(preview).toContain('escapeTelegramHtml(d.merchant');
+    expect(preview).toContain('escapeTelegramHtml(i.name)');
+    expect(preview).toContain('escapeTelegramHtml(d.paymentMethod');
+    expect(preview).toContain('escapeTelegramHtml(d.notes)');
+    expect(preview).toContain('d.uncertainFields.map(escapeTelegramHtml)');
+  });
+
   it('normalizes extracted receipt data with suggestedDescription without inventing missing fields', () => {
     const ext = normalizeExtractedReceipt(
       {
