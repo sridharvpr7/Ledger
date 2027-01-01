@@ -47,6 +47,7 @@ const MAIN_MENU: NavItem[] = [
   { id: 'calendar', label: 'Calendar', icon: Calendar },
   { id: 'statistics', label: 'Statistics', icon: BarChart3 },
   { id: 'wallets', label: 'Wallets', icon: WalletIcon },
+  { id: 'recurring-transfers', label: 'Recurring transfers', icon: ArrowLeftRight },
 ];
 
 const PLANNING_MENU: NavItem[] = [
@@ -70,6 +71,7 @@ const FOOTER_MENU: NavItem[] = [
 const PAGE_TITLES: Record<AppRoute, string> = {
   overview: 'Overview',
   transactions: 'Transactions',
+  'recurring-transfers': 'Recurring transfers',
   calendar: 'Calendar',
   statistics: 'Statistics',
   wallets: 'Wallets',
