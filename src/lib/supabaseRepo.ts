@@ -17,6 +17,7 @@ import type {
   ReceiptScanRecord,
   ReminderDeliveryLog,
   Subscription,
+  SubscriptionPayment,
   TelegramConnection,
   TelegramNotificationPreferences,
   ThemeMode,
@@ -87,6 +88,7 @@ async function fetchOrSeedUserDatasetImpl(
     alRes,
     invRes,
     subsRes,
+    subPaymentsRes,
     billsRes,
     loansRes,
     notifRes,
@@ -112,6 +114,7 @@ async function fetchOrSeedUserDatasetImpl(
     supabase.from('assets_liabilities').select('*').eq('user_id', userId),
     supabase.from('investments').select('*').eq('user_id', userId),
     supabase.from('subscriptions').select('*').eq('user_id', userId),
+    supabase.from('subscription_payments').select('*').eq('user_id', userId).order('paid_at', { ascending: false }),
     supabase.from('bills').select('*').eq('user_id', userId).order('due_date'),
     supabase.from('loans').select('*').eq('user_id', userId),
     supabase.from('notifications').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
@@ -131,7 +134,7 @@ async function fetchOrSeedUserDatasetImpl(
 
   // A failed read must never be interpreted as an empty account.
   const failedRead = [profileRes, walletsRes, categoriesRes, txRes, budgetsRes, goalsRes,
-    alRes, invRes, subsRes, billsRes, loansRes, notifRes, remindersRes, pushSubsRes,
+    alRes, invRes, subsRes, subPaymentsRes, billsRes, loansRes, notifRes, remindersRes, pushSubsRes,
     deliveryLogsRes, tgConnRes, tgPrefsRes, receiptScansRes, invSettingsRes,
     mfTxRes, stockTxRes, watchlistRes, goalTxRes, loanTxRes].find(result => result.error);
   if (failedRead?.error) throw new Error(failedRead.error.message);
@@ -346,6 +349,17 @@ async function fetchOrSeedUserDatasetImpl(
     color: s.color ?? '#A791FF',
   }));
 
+  const subscriptionPayments: SubscriptionPayment[] = (subPaymentsRes.data ?? []).map((p) => ({
+    id: p.id,
+    subscriptionId: p.subscription_id ?? undefined,
+    walletId: p.wallet_id ?? undefined,
+    transactionId: p.transaction_id ?? undefined,
+    amount: Number(p.amount),
+    currency: p.currency,
+    paidAt: p.paid_at,
+    status: p.status,
+    reversedAt: p.reversed_at ?? undefined,
+  }));
   const bills: Bill[] = (billsRes.data ?? []).map((b) => ({
     id: b.id,
     name: b.name,
@@ -553,6 +567,7 @@ async function fetchOrSeedUserDatasetImpl(
     assetsLiabilities,
     investments,
     subscriptions,
+    subscriptionPayments,
     bills,
     loans,
     loanTransactions,
@@ -669,6 +684,23 @@ async function flushQueueSnapshot(userId: string): Promise<number> {
           p_tx_type: item.payload.tx_type,
           p_amount: item.payload.amount,
           p_description: item.payload.description ?? null,
+        });
+        err = res.error;
+      } else if (item.table === 'subscription_payment') {
+        const res = await supabase.rpc('record_subscription_payment', {
+          p_payment_id: item.payload.payment_id,
+          p_subscription_id: item.payload.subscription_id,
+          p_wallet_id: item.payload.wallet_id,
+          p_amount: item.payload.amount,
+          p_currency: item.payload.currency,
+          p_paid_at: item.payload.paid_at,
+          p_idempotency_key: item.payload.idempotency_key,
+          p_transaction: item.payload.transaction,
+        });
+        err = res.error;
+      } else if (item.table === 'subscription_payment_reversal') {
+        const res = await supabase.rpc('reverse_subscription_payment', {
+          p_payment_id: item.payload.payment_id,
         });
         err = res.error;
       } else if (item.table === 'financial_payment') {

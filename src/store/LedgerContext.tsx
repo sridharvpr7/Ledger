@@ -24,6 +24,7 @@ import type {
   Profile,
   ReceiptScanRecord,
   Subscription,
+  SubscriptionPayment,
   TelegramNotificationPreferences,
   Transaction,
   UserReminder,
@@ -143,6 +144,8 @@ interface LedgerContextValue {
   addSubscription: (sub: Omit<Subscription, 'id'>) => void;
   updateSubscription: (sub: Subscription) => void;
   toggleSubscriptionStatus: (id: string) => void;
+  recordSubscriptionPayment: (subscriptionId: string, amount: number, walletId: string, paidAt: string, options?: { allowNegative?: boolean }) => boolean;
+  reverseSubscriptionPayment: (paymentId: string) => void;
   deleteSubscription: (id: string) => void;
 
   addBill: (bill: Omit<Bill, 'id'>) => void;
@@ -1787,6 +1790,72 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     [data.profile.id, sessionMode, showToast],
   );
 
+  const recordSubscriptionPayment = useCallback(
+    (subscriptionId: string, amount: number, walletId: string, paidAt: string, options?: { allowNegative?: boolean }) => {
+      const subscription = data.subscriptions.find(item => item.id === subscriptionId);
+      const wallet = data.wallets.find(item => item.id === walletId);
+      const cleanAmount = Math.round(amount * 100) / 100;
+      const paidTimestamp = new Date(paidAt);
+      if (!subscription || subscription.status !== 'active') { showToast('Choose an active subscription.', 'error'); return false; }
+      if (!wallet) { showToast('Choose a valid payment wallet.', 'error'); return false; }
+      if (wallet.currency !== data.profile.currency) { showToast('Choose a wallet using your profile currency for this payment.', 'error'); return false; }
+      if (!Number.isFinite(cleanAmount) || cleanAmount <= 0 || cleanAmount > 999999999999.99 || Number(cleanAmount.toFixed(2)) !== cleanAmount) {
+        showToast('Enter a valid payment amount with at most two decimals.', 'error'); return false;
+      }
+      if (!paidAt || Number.isNaN(paidTimestamp.getTime())) { showToast('Choose a valid payment date and time.', 'error'); return false; }
+      const impact = evaluateNegativeBalanceImpact(data.wallets, [{ walletId, delta: -cleanAmount }]);
+      if (impact.requiresConfirmation && !options?.allowNegative) {
+        showToast('This payment will make the wallet balance negative. Confirm to continue.', 'error'); return false;
+      }
+      const paymentId = makeId('subpay');
+      const transactionId = makeId('tx');
+      const transaction: Transaction = {
+        id: transactionId, type: 'expense', amount: cleanAmount, description: subscription.name,
+        categoryId: subscription.categoryId, walletId, occurredAt: paidTimestamp.toISOString(),
+        memo: 'Subscription payment',
+      };
+      const payment: SubscriptionPayment = {
+        id: paymentId, subscriptionId, walletId, transactionId, amount: cleanAmount,
+        currency: data.profile.currency, paidAt: paidTimestamp.toISOString(), status: 'paid',
+      };
+      if (sessionMode === 'supabase' && supabase && !queueFinancialMutation(data.profile.id,
+        'subscription_payment', 'upsert', {
+          payment_id: paymentId, subscription_id: subscriptionId, wallet_id: walletId,
+          amount: cleanAmount, currency: data.profile.currency, paid_at: paidTimestamp.toISOString(),
+          idempotency_key: paymentId, transaction: transactionRow(transaction, data.profile.id, Boolean(options?.allowNegative)),
+        }, isOnline, msg => showToast(`Sync error: ${msg}`, 'error'))) return false;
+      setData(prev => ({
+        ...prev,
+        transactions: [transaction, ...prev.transactions],
+        subscriptionPayments: [payment, ...(prev.subscriptionPayments ?? [])],
+        wallets: prev.wallets.map(item => item.id === walletId ? { ...item, balance: addMoney(item.balance, -cleanAmount) } : item),
+      }));
+      showToast('Subscription payment recorded', 'success');
+      return true;
+    },
+    [data.profile.currency, data.profile.id, data.subscriptions, data.wallets, isOnline, sessionMode, showToast],
+  );
+
+  const reverseSubscriptionPayment = useCallback(
+    (paymentId: string) => {
+      const payment = (data.subscriptionPayments ?? []).find(item => item.id === paymentId);
+      if (!payment || payment.status === 'reversed') return;
+      if (sessionMode === 'supabase' && supabase && !queueFinancialMutation(data.profile.id,
+        'subscription_payment_reversal', 'upsert', { payment_id: paymentId },
+        isOnline, msg => showToast(`Sync error: ${msg}`, 'error'))) return;
+      setData(prev => ({
+        ...prev,
+        subscriptionPayments: (prev.subscriptionPayments ?? []).map(item => item.id === paymentId
+          ? { ...item, status: 'reversed', reversedAt: new Date().toISOString() } : item),
+        transactions: prev.transactions.filter(item => item.id !== payment.transactionId),
+        wallets: payment.walletId ? prev.wallets.map(item => item.id === payment.walletId
+          ? { ...item, balance: addMoney(item.balance, payment.amount) } : item) : prev.wallets,
+      }));
+      showToast('Subscription payment reversed', 'success');
+    },
+    [data.profile.id, data.subscriptionPayments, isOnline, sessionMode, showToast],
+  );
+
   const updateSubscription = useCallback(
     (sub: Subscription) => {
       if (!sub.name.trim() || !Number.isFinite(sub.amount) || sub.amount <= 0) return;
@@ -3136,6 +3205,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       addSubscription,
       updateSubscription,
       toggleSubscriptionStatus,
+      recordSubscriptionPayment,
+      reverseSubscriptionPayment,
       deleteSubscription,
       addBill,
       updateBill,
@@ -3225,6 +3296,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       addSubscription,
       updateSubscription,
       toggleSubscriptionStatus,
+      recordSubscriptionPayment,
+      reverseSubscriptionPayment,
       deleteSubscription,
       addBill,
       updateBill,
