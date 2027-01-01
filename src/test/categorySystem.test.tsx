@@ -157,6 +157,15 @@ describe('AI Receipt Category Resolution & Concurrency Safety', () => {
 });
 
 describe('Receipt OCR AI category creation', () => {
+  it('persists the pending receipt before attempting AI category creation', () => {
+    const insertIndex = webhookSrc.indexOf(".from('telegram_pending_receipts')\n        .insert({");
+    const resolveIndex = webhookSrc.indexOf('const resolvedCat = await resolveOrCreateReceiptCategory');
+    const enrichIndex = webhookSrc.indexOf(".from('telegram_pending_receipts')\n        .update({\n          extracted_data: enrichedData");
+    expect(insertIndex).toBeGreaterThan(-1);
+    expect(resolveIndex).toBeGreaterThan(insertIndex);
+    expect(enrichIndex).toBeGreaterThan(resolveIndex);
+  });
+
   const receipt = {
     merchant: 'Paws Veterinary Clinic',
     amount: 1200,
