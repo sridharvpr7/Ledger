@@ -2354,7 +2354,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       const payment: Transaction = {
         id: makeId('tx'), type: isOwedByMe ? 'expense' : 'income', amount: applied,
         description: loan.name, walletId: wallet.id, occurredAt: nowIso,
-        memo: options?.description?.trim() || 'Loan repayment',
+        memo: options?.description?.trim() || (isOwedByMe ? 'Loan repayment' : 'Debt payment received'),
         financialRecordId: loanId, financialRecordKind: 'loan',
       };
       const loanTx: LoanTransaction = {
@@ -2408,7 +2408,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         notifications: hasDuplicateNotification(prev.notifications, repayNotif.dedupeKey)
           ? prev.notifications : [repayNotif, ...prev.notifications],
       }));
-      showToast('Repayment recorded', 'success');
+      showToast(isOwedByMe ? 'Repayment recorded' : 'Payment received recorded', 'success');
 
     },
     [data.loans, data.notifications, data.profile.id, data.profile.pushNotificationsEnabled, data.wallets, isOnline, sessionMode, showToast],
