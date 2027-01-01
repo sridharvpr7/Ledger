@@ -224,6 +224,13 @@ Deno.serve(async (req) => {
         return new Response('OK', { status: 200 });
       }
 
+      const { data: callbackProfile } = await supabase
+        .from('profiles')
+        .select('currency')
+        .eq('id', linked.userId)
+        .maybeSingle();
+      const currency = (callbackProfile?.currency as 'INR' | 'USD' | 'EUR' | 'GBP') ?? 'INR';
+
       const [action, targetId, extra] = dataStr.split(':');
 
       if (action === 'voice_cancel' && targetId) {
@@ -240,7 +247,7 @@ Deno.serve(async (req) => {
           .eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending').gt('expires_at',new Date().toISOString()).maybeSingle();
         const {data: wallet}=await supabase.from('wallets').select('id,name,currency').eq('id',walletId).eq('user_id',linked.userId).maybeSingle();
         if(!pending||!wallet){await answerCallbackQuery(botToken,cq.id,'Draft or account unavailable.');return new Response('OK',{status:200});}
-        const draft={...(pending.draft as Record<string,unknown>),wallet_id:wallet.id,wallet_name:wallet.name};
+        const draft: Record<string,unknown>={...(pending.draft as Record<string,unknown>),wallet_id:wallet.id,wallet_name:wallet.name};
         if(draft.currency!==wallet.currency){await answerCallbackQuery(botToken,cq.id,'Account currency does not match.');return new Response('OK',{status:200});}
         await supabase.from('telegram_pending_voice_transactions').update({draft,updated_at:new Date().toISOString()}).eq('id',pending.id).eq('user_id',linked.userId).eq('status','pending');
         await answerCallbackQuery(botToken,cq.id,'Account selected.');
@@ -280,7 +287,7 @@ Deno.serve(async (req) => {
         const {data: category}=await supabase.from('categories').select('id,name')
           .eq('id',extra).eq('user_id',linked.userId).eq('type',pending?.draft?.transaction_type).maybeSingle();
         if(!pending||!category){await answerCallbackQuery(botToken,cq.id,'Category or draft unavailable.');return new Response('OK',{status:200});}
-        const draft={...(pending.draft as Record<string,unknown>),category_id:category.id,category_name:category.name};
+        const draft: Record<string,unknown>={...(pending.draft as Record<string,unknown>),category_id:category.id,category_name:category.name};
         await supabase.from('telegram_pending_voice_transactions').update({draft,updated_at:new Date().toISOString()}).eq('id',pending.id).eq('user_id',linked.userId).eq('status','pending');
         await answerCallbackQuery(botToken,cq.id,'Category updated.');
         const walletName=String(draft.wallet_name??'Not selected');
@@ -314,7 +321,7 @@ Deno.serve(async (req) => {
         const {data: pending}=await supabase.from('telegram_pending_voice_transactions').select('*').eq('id',targetId)
           .eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending').gt('expires_at',new Date().toISOString()).maybeSingle();
         if(!pending){await answerCallbackQuery(botToken,cq.id,'Draft expired or unavailable.');return new Response('OK',{status:200});}
-        const draft={...(pending.draft as Record<string,unknown>),allow_negative:true};
+        const draft: Record<string,unknown>={...(pending.draft as Record<string,unknown>),allow_negative:true};
         await supabase.from('telegram_pending_voice_transactions').update({draft,updated_at:new Date().toISOString()}).eq('id',pending.id).eq('user_id',linked.userId).eq('status','pending');
         const {data: result,error}=await supabase.rpc('confirm_telegram_voice_transaction',{p_pending_id:pending.id,p_user_id:linked.userId,p_telegram_user_id:tgUserId});
         if(error||!result?.success){console.error('Voice overdraft confirmation failed:',error);await answerCallbackQuery(botToken,cq.id,'Not saved.');await sendTelegramMessage(botToken,chatId,'⚠️ Transaction was not saved. Please review it in EXPENSA.');return new Response('OK',{status:200});}
