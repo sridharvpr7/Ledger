@@ -71,7 +71,7 @@ export function LoansPage({
     e.preventDefault();
     const num = Number(totalAmount);
     if (!name.trim() || !counterparty.trim()) {
-      setError('Enter loan name and counterparty.');
+      setError(view === 'receivables' ? 'Enter what the money is for and who owes you.' : 'Enter loan name and counterparty.');
       return;
     }
     if (!Number.isFinite(num) || num <= 0) {
@@ -605,7 +605,7 @@ export function LoansPage({
             </p>
           )}
           <button type="submit" className="ledger-btn-primary w-full">
-            Save loan
+            {view === 'receivables' ? 'Save amount to collect' : 'Save loan'}
           </button>
         </form>
       </Modal>
