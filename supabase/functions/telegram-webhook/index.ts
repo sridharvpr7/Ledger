@@ -1973,7 +1973,7 @@ Deno.serve(async (req) => {
       const idempotencyKey = `tg-${update.update_id ?? msg.message_id}`;
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
-      const { data: pending } = await supabase
+      const { data: pending, error: pendingInsertError } = await supabase
         .from('telegram_pending_receipts')
         .insert({
           user_id: linked.userId,
@@ -1987,6 +1987,16 @@ Deno.serve(async (req) => {
         })
         .select()
         .single();
+
+      if (pendingInsertError || !pending) {
+        console.error('Could not create pending Telegram receipt draft:', pendingInsertError?.message ?? 'No pending receipt returned');
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          '⚠️ I read the receipt, but could not save a review draft. No transaction was created. Please try sending the receipt again.',
+        );
+        return new Response('OK', { status: 200 });
+      }
 
       if (pending) {
         await sendTelegramMessage(
