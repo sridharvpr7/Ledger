@@ -1775,6 +1775,17 @@ Deno.serve(async (req) => {
     const voiceFile = msg.voice ?? msg.audio;
     if (voiceFile) {
       try {
+      const voiceUpdateId=update.update_id??msg.message_id;
+      const {data: rateLimit,error: rateLimitError}=await supabase.rpc('claim_telegram_voice_request',{
+        p_user_id:linked.userId,p_telegram_user_id:tgUserId,p_telegram_update_id:voiceUpdateId,
+      });
+      if(rateLimitError||!rateLimit?.allowed){
+        const retry=Number(rateLimit?.retry_after_seconds??60);
+        await sendTelegramMessage(botToken,chatId,rateLimitError
+          ? '⚠️ Voice assistant is temporarily unavailable. Please try again shortly.'
+          : `⏳ Voice request limit reached. Please try again in about ${retry} seconds.`);
+        return new Response('OK',{status:200});
+      }
       const downloaded = await downloadTelegramAudio(botToken,voiceFile.file_id,voiceFile.mime_type);
       if ('error' in downloaded) { await sendTelegramMessage(botToken,chatId,`❌ ${downloaded.error}`); return new Response('OK',{status:200}); }
       const transcript = await transcribeTelegramVoice(downloaded.bytes,downloaded.mimeType);
