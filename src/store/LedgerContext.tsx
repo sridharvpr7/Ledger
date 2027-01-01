@@ -239,17 +239,25 @@ function dispatchPushNotification(
   onError: (message: string) => void,
 ): void {
   if (!supabase || !userId || !pushEnabled || !isOnline) return;
-  void supabase.functions.invoke('send-push', {
-    body: {
-      userId,
-      notificationId: record.id,
-      title: record.title,
-      body: record.body,
-      actionRoute: record.actionRoute ?? 'overview',
-    },
-  }).then(({ error }) => {
-    if (error) onError(error.message);
-  }).catch(err => onError(String(err)));
+  void (async () => {
+    try {
+      // Flush the notification row first; send-push validates ownership against
+      // the persisted row before it attempts delivery.
+      await flushOfflineQueue(userId);
+      const { error } = await supabase.functions.invoke('send-push', {
+        body: {
+          userId,
+          notificationId: record.id,
+          title: record.title,
+          body: record.body,
+          actionRoute: record.actionRoute ?? 'overview',
+        },
+      });
+      if (error) onError(error.message);
+    } catch (err) {
+      onError(String(err));
+    }
+  })();
 }
 
 function queueNotificationRecord(
