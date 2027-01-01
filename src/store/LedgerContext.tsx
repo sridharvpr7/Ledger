@@ -25,7 +25,6 @@ import type {
   RecurringWalletTransfer,
   RecurringTransferCadence,
   RecurringTransferStatus,
-  RecurringWalletTransferOccurrence,
   ReceiptScanRecord,
   Subscription,
   SubscriptionPayment,
@@ -1148,7 +1147,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         showToast('Check the recurring transfer amount and wallets.', 'error'); return false;
       }
       const old = (data.recurringWalletTransfers ?? []).find(item => item.id === schedule.id);
-      if (!old || old.status === 'cancelled' || old.status === 'completed') return false;
+      const start = new Date(schedule.startAt);
+      const end = schedule.endAt ? new Date(schedule.endAt) : null;
+      if (!old || old.status === 'cancelled' || old.status === 'completed'
+        || Number.isNaN(start.getTime()) || (end && (Number.isNaN(end.getTime()) || end < start))) return false;
       const next = { ...schedule, description: schedule.description.trim() || 'Recurring wallet transfer', updatedAt: new Date().toISOString() };
       if (sessionMode === 'supabase' && supabase) {
         try {
