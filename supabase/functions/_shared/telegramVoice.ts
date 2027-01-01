@@ -170,9 +170,13 @@ export async function extractVoiceTransaction(
   const category = typeof parsed.category === 'string' && categories.includes(parsed.category)
     ? parsed.category
     : null;
-  const date = typeof parsed.transaction_date === 'string'
-    && /^\d{4}-\d{2}-\d{2}$/.test(parsed.transaction_date)
-    ? parsed.transaction_date
+  const rawDate = typeof parsed.transaction_date === 'string' ? parsed.transaction_date : '';
+  const parsedDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(rawDate)
+    ? new Date(`${rawDate}T00:00:00.000Z`)
+    : null;
+  const date = parsedDate && !Number.isNaN(parsedDate.getTime())
+    && parsedDate.toISOString().slice(0, 10) === rawDate
+    ? rawDate
     : null;
   const confidence = typeof parsed.confidence === 'number' && Number.isFinite(parsed.confidence)
     ? Math.min(1, Math.max(0, parsed.confidence))
