@@ -162,9 +162,11 @@ export async function extractVoiceTransaction(
     && Math.round(parsed.amount * 100) === parsed.amount * 100
     ? parsed.amount
     : null;
-  const currency = ['INR', 'USD', 'EUR', 'GBP'].includes(String(parsed.currency))
+  const currency: VoiceCurrency | null = ['INR', 'USD', 'EUR', 'GBP'].includes(String(parsed.currency))
     ? parsed.currency as VoiceCurrency
-    : defaultCurrency;
+    : (parsed.currency === null || parsed.currency === undefined || parsed.currency === '')
+      ? defaultCurrency
+      : null;
   const description = typeof parsed.description === 'string'
     ? parsed.description.trim().slice(0, 500) || null
     : null;
@@ -200,7 +202,7 @@ export async function extractVoiceTransaction(
     confidence,
     clarification: clarification
       ?? (!type ? 'Was this an income or an expense?' : null)
-      ?? (!amount ? 'I could not identify a valid amount. What amount should I use?' : null)
+      ?? (!amount ? 'I could not identify a valid amount. What amount should I use?' : null)\n      ?? (!currency ? 'I could not match the spoken currency to a supported currency. Please clarify the currency.' : null)
       ?? (!description ? 'What was this transaction for?' : null)
       ?? (!date ? 'What date should I use? Please say the date clearly.' : null)
       ?? (confidence === null || confidence < 0.7
