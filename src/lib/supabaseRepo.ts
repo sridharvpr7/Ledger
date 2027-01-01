@@ -686,6 +686,23 @@ async function flushQueueSnapshot(userId: string): Promise<number> {
           p_description: item.payload.description ?? null,
         });
         err = res.error;
+      } else if (item.table === 'subscription_payment') {
+        const res = await supabase.rpc('record_subscription_payment', {
+          p_payment_id: item.payload.payment_id,
+          p_subscription_id: item.payload.subscription_id,
+          p_wallet_id: item.payload.wallet_id,
+          p_amount: item.payload.amount,
+          p_currency: item.payload.currency,
+          p_paid_at: item.payload.paid_at,
+          p_idempotency_key: item.payload.idempotency_key,
+          p_transaction: item.payload.transaction,
+        });
+        err = res.error;
+      } else if (item.table === 'subscription_payment_reversal') {
+        const res = await supabase.rpc('reverse_subscription_payment', {
+          p_payment_id: item.payload.payment_id,
+        });
+        err = res.error;
       } else if (item.table === 'financial_payment') {
         const res = await supabase.rpc('apply_financial_payment', {
           p_kind: item.payload.kind, p_record_id: item.payload.record_id,
