@@ -81,13 +81,16 @@ export function TransactionsPage({
     for (const tx of data.transactions) {
       const wallet = walletMap.get(tx.walletId);
       const destination = tx.toWalletId ? walletMap.get(tx.toWalletId) : undefined;
+      const linkedSource: FeedSource = tx.financialRecordKind ?? 'transaction';
+      const linkedSourceLabel = tx.financialRecordKind === 'loan' ? 'Loan payment'
+        : tx.financialRecordKind === 'bill' ? 'Bill payment'
+          : tx.financialRecordKind === 'challenge' ? 'Savings challenge'
+            : tx.financialRecordKind === 'subscription' ? 'Subscription payment' : 'Wallet';
       rows.push({
         id: tx.id,
         key: `transaction:${tx.id}`,
-        source: 'transaction',
-        sourceLabel: tx.financialRecordKind
-          ? tx.financialRecordKind === 'loan' ? 'Loan payment' : tx.financialRecordKind === 'bill' ? 'Bill payment' : 'Linked payment'
-          : 'Wallet',
+        source: linkedSource,
+        sourceLabel: linkedSourceLabel,
         description: tx.description,
         occurredAt: tx.occurredAt,
         amount: tx.type === 'expense' ? -tx.amount : tx.type === 'income' ? tx.amount : tx.amount,
@@ -291,7 +294,7 @@ export function TransactionsPage({
 
         <div className="flex flex-wrap items-center gap-2 text-[12px]" style={{ color: 'var(--muted)' }}>
           <span className="font-medium" style={{ color: 'var(--text)' }}>{filtered.length} entries</span>
-          <span>across wallet, loans, goals, savings, investments and bills</span>
+          <span>across wallets, goals, loans, savings, investments, bills and subscriptions</span>
         </div>
 
         {showFilters && (
@@ -310,7 +313,9 @@ export function TransactionsPage({
               <option value="goal">Goals</option>
               <option value="challenge">Savings challenges</option>
               <option value="investment">Investments</option>
+              <option value="challenge">Savings challenges</option>
               <option value="bill">Bills</option>
+              <option value="subscription">Subscriptions</option>
             </select>
             <select aria-label="Filter by wallet" value={walletFilter} onChange={(e) => setWalletFilter(e.target.value)} className="ledger-field">
               <option value="all">All wallets</option>
@@ -348,7 +353,7 @@ export function TransactionsPage({
                           <div className="min-w-0">
                             <div className="text-[14px] font-medium truncate">{item.description}</div>
                             <div className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>
-                              {formatTimeShort(item.occurredAt)} · {item.walletLabel ?? item.sourceLabel}
+                              {formatTimeShort(item.occurredAt)} · {item.type === 'income' ? 'Income' : item.type === 'expense' ? 'Expense' : item.type === 'transfer' ? 'Transfer' : 'Adjustment'} · {item.walletLabel ?? item.sourceLabel}
                               {item.detail ? ` · ${item.detail}` : ''}
                               {item.reversed ? ' · Reversed' : ''}
                             </div>
