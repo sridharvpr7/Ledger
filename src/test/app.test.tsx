@@ -94,7 +94,7 @@ describe('LEDGER application integration', () => {
     expect(screen.getByRole('heading', { name: 'Record received payment' })).toBeInTheDocument();
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '2000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm received' }));
-    expect(await screen.findByText('₹3,000')).toBeInTheDocument();
+    expect((await screen.findAllByText('₹3,000')).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Record received' }));
     fireEvent.change(screen.getByLabelText(/Amount received/), { target: { value: '3000' } });
