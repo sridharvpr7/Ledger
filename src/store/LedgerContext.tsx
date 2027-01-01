@@ -1813,6 +1813,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         id: transactionId, type: 'expense', amount: cleanAmount, description: subscription.name,
         categoryId: subscription.categoryId, walletId, occurredAt: paidTimestamp.toISOString(),
         memo: 'Subscription payment',
+        financialRecordId: paymentId,
+        financialRecordKind: 'subscription',
       };
       const payment: SubscriptionPayment = {
         id: paymentId, subscriptionId, walletId, transactionId, amount: cleanAmount,
