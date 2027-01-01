@@ -16,7 +16,8 @@ create table if not exists public.recurring_wallet_transfers (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint recurring_wallet_transfer_distinct_wallets check (from_wallet_id <> to_wallet_id),
-  constraint recurring_wallet_transfer_end_after_start check (end_at is null or end_at >= start_at)
+  constraint recurring_wallet_transfer_end_after_start check (end_at is null or end_at >= start_at),
+  constraint recurring_wallet_transfer_active_has_next_run check (status <> 'active' or next_run_at is not null)
 );
 
 create index if not exists idx_recurring_wallet_transfers_due
@@ -35,7 +36,17 @@ drop policy if exists "Users manage own recurring wallet transfers" on public.re
 create policy "Users manage own recurring wallet transfers"
   on public.recurring_wallet_transfers for all
   using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
+  with check (
+    (select auth.uid()) = user_id
+    and exists (
+      select 1 from public.wallets w
+      where w.id = from_wallet_id and w.user_id = (select auth.uid()) and w.currency = currency
+    )
+    and exists (
+      select 1 from public.wallets w
+      where w.id = to_wallet_id and w.user_id = (select auth.uid()) and w.currency = currency
+    )
+  );
 revoke all on public.recurring_wallet_transfers from anon;
 grant select, insert, update, delete on public.recurring_wallet_transfers to authenticated;
 
@@ -117,11 +128,22 @@ begin
   if v_schedule.status <> 'active' then
     return jsonb_build_object('status',v_schedule.status);
   end if;
-  if p_scheduled_for <> v_schedule.next_run_at then
+  if v_schedule.next_run_at is null or p_scheduled_for <> v_schedule.next_run_at then
     raise exception 'Occurrence does not match the schedule next-run time';
   end if;
   if p_scheduled_for > statement_timestamp() then
     raise exception 'Cannot execute a future occurrence';
+  end if;
+  if not exists (
+    select 1 from public.wallets source
+    join public.wallets destination on destination.id = v_schedule.to_wallet_id
+    where source.id = v_schedule.from_wallet_id
+      and source.user_id = v_schedule.user_id
+      and destination.user_id = v_schedule.user_id
+      and source.currency = v_schedule.currency
+      and destination.currency = v_schedule.currency
+  ) then
+    raise exception 'Source and destination wallets must belong to the user and use the schedule currency';
   end if;
 
   v_tx_id := gen_random_uuid();
