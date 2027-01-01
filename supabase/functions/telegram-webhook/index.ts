@@ -370,7 +370,7 @@ Deno.serve(async (req) => {
             const {data: wallet}=await supabase.from('wallets').select('name,balance').eq('id',draft.wallet_id).eq('user_id',linked.userId).maybeSingle();
             const balance=Number(wallet?.balance??0), amount=Number(draft.amount), nextBalance=Math.round((balance-amount)*100)/100;
             await answerCallbackQuery(botToken,cq.id,'Overdraft approval required.');
-            await sendTelegramMessage(botToken,chatId,`⚠️ <b>Negative balance warning</b>\n${escapeTelegramHtml(String(wallet?.name??'Account'))}: ${formatCurrency(balance,String(draft.currency))} → <b>${formatCurrency(nextBalance,String(draft.currency))}</b>\n\nDo you explicitly want to continue?`,{inline_keyboard:[[{text:'⚠️ Continue and Save',callback_data:`voice_overdraft:${encodeUuid(String(pending.id))}`},{text:'❌ Cancel',callback_data:`voice_cancel:${pending.id}`}]]});
+            await sendTelegramMessage(botToken,chatId,`⚠️ <b>Negative balance warning</b>\n${escapeTelegramHtml(String(wallet?.name??'Account'))}: ${formatCurrency(balance,String(draft.currency))} → <b>${formatCurrency(nextBalance,String(draft.currency))}</b>\n\nDo you explicitly want to continue?`,{inline_keyboard:[[{text:'⚠️ Continue and Save',callback_data:`voice_overdraft:${encodeUuid(String(pending.id))}`},{text:'❌ Cancel',callback_data:`voice_cancel:${encodeUuid(String(pending.id))}`}]]});
             return new Response('OK',{status:200});
           }
           console.error('Telegram voice confirmation failed:',error);
