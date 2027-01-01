@@ -16,25 +16,65 @@ export interface ResolvedCategoryResult {
   createdByAi: boolean;
 }
 
+/**
+ * Resolve OCR category suggestions against this user's categories first.
+ * Only a sufficiently complete receipt may create a new category, through the
+ * service-role-only, advisory-lock-protected create_ai_category_safe RPC.
+ * RPC failures are non-fatal: the receipt remains reviewable and the user can
+ * choose an existing category manually.
+ */
 export async function resolveOrCreateReceiptCategory(
-  _supabase: SupabaseClient,
-  _userId: string,
+  supabase: SupabaseClient,
+  userId: string,
   type: 'expense' | 'income',
   extraction: ExtractedReceiptData,
   existingCategories: CategoryRecord[],
 ): Promise<ResolvedCategoryResult> {
-  // Telegram receipt capture must reuse existing user categories only.
-  // Never create a category from OCR/AI suggestions.
   const matched = findMatchingCategory(
     existingCategories,
     extraction.suggestedCategory,
     type,
   );
-  return matched
-    ? {
-        categoryId: matched.id,
-        categoryName: matched.name,
-        createdByAi: Boolean(matched.is_ai_created),
-      }
-    : { categoryId: null, categoryName: null, createdByAi: false };
+  if (matched) {
+    return {
+      categoryId: matched.id,
+      categoryName: matched.name,
+      createdByAi: Boolean(matched.is_ai_created),
+    };
+  }
+
+  const proposedName = isValidProposedCategoryName(extraction.proposedNewCategory);
+  if (!proposedName || !shouldCreateAiCategory(extraction)) {
+    return { categoryId: null, categoryName: null, createdByAi: false };
+  }
+
+  const { data, error } = await supabase.rpc('create_ai_category_safe', {
+    p_user_id: userId,
+    p_name: proposedName,
+    p_type: type,
+    p_icon: 'sparkles',
+    p_color: '#A791FF',
+  });
+
+  if (error || !data || typeof data !== 'object') {
+    console.error('AI receipt category creation failed:', error?.message ?? 'Invalid RPC response');
+    return { categoryId: null, categoryName: null, createdByAi: false };
+  }
+
+  const result = data as {
+    id?: unknown;
+    name?: unknown;
+    created?: unknown;
+    is_ai_created?: unknown;
+  };
+  if (typeof result.id !== 'string' || typeof result.name !== 'string') {
+    console.error('AI receipt category creation returned an invalid category');
+    return { categoryId: null, categoryName: null, createdByAi: false };
+  }
+
+  return {
+    categoryId: result.id,
+    categoryName: result.name,
+    createdByAi: Boolean(result.is_ai_created),
+  };
 }
