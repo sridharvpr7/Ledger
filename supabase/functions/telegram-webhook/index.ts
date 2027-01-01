@@ -503,6 +503,7 @@ Deno.serve(async (req) => {
             p_merchant: merchant,
             p_amount: amount,
             p_date: dateStr,
+            p_time: normalizeLocalTime(extracted.time) ?? '12:00',
             p_memo: memo,
             p_allow_negative: isOverdraftConfirm,
           },
@@ -699,6 +700,7 @@ Deno.serve(async (req) => {
             ],
             [
               { text: 'Date', callback_data: `rcpt_field:${targetId}:date` },
+              { text: 'Time', callback_data: `rcpt_field:${targetId}:time` },
               { text: 'Payment', callback_data: `rcpt_field:${targetId}:payment` },
               { text: 'Notes', callback_data: `rcpt_field:${targetId}:notes` },
             ],
@@ -708,7 +710,7 @@ Deno.serve(async (req) => {
       }
 
       if (action === 'rcpt_field' && targetId && extra) {
-        const allowedFields = ['amount', 'merchant', 'category', 'date', 'payment', 'notes'];
+        const allowedFields = ['amount', 'merchant', 'category', 'date', 'time', 'payment', 'notes'];
         if (!allowedFields.includes(extra)) {
           await answerCallbackQuery(botToken, cq.id, 'Invalid receipt field.');
           return new Response('OK', { status: 200 });
@@ -734,7 +736,7 @@ Deno.serve(async (req) => {
         await sendTelegramMessage(
           botToken,
           chatId,
-          `✏️ Reply with the new <b>${extra}</b>${extra === 'date' ? ' (YYYY-MM-DD)' : ''}:`,
+          `✏️ Reply with the new <b>${extra}</b>${extra === 'date' ? ' (YYYY-MM-DD)' : extra === 'time' ? ' (HH:mm, 24-hour)' : ''}:`,
         );
         return new Response('OK', { status: 200 });
       }
@@ -1986,6 +1988,9 @@ Deno.serve(async (req) => {
         await sendTelegramMessage(botToken, chatId, `❌ ${extraction.error || 'Could not analyze receipt.'}`);
         return new Response('OK', { status: 200 });
       }
+      const receiptLocalNow = getLocalDateTimeParts(new Date(), String(profile?.timezone || 'UTC'));
+      extraction.data.date = extraction.data.date && isValidLocalDate(extraction.data.date) ? extraction.data.date : receiptLocalNow.date;
+      extraction.data.time = normalizeLocalTime(extraction.data.time) ?? receiptLocalNow.time;
 
       const idempotencyKey = `tg-${update.update_id ?? msg.message_id}`;
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
@@ -2142,7 +2147,7 @@ Deno.serve(async (req) => {
 
         const d = { ...(editingReceipt.extracted_data as ExtractedReceiptData) };
         const field = editingReceipt.editing_field as string;
-        const allowedFields = ['amount', 'merchant', 'category', 'date', 'payment', 'notes'];
+        const allowedFields = ['amount', 'merchant', 'category', 'date', 'time', 'payment', 'notes'];
 
         if (!allowedFields.includes(field)) {
           await sendTelegramMessage(botToken, chatId, '⚠️ Invalid receipt field. Please reopen receipt editing.');
@@ -2190,6 +2195,13 @@ Deno.serve(async (req) => {
             return new Response('OK', { status: 200 });
           }
           d.date = value;
+        } else if (field === 'time') {
+          const value = normalizeLocalTime(text.trim());
+          if (!value) {
+            await sendTelegramMessage(botToken, chatId, '⚠️ Enter a valid time as HH:mm (24-hour format).');
+            return new Response('OK', { status: 200 });
+          }
+          d.time = value;
         } else if (field === 'payment') {
           const value = text.trim();
           if (!value || value.length > 80) {
