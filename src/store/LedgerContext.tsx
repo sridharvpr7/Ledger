@@ -1468,6 +1468,15 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       setData((prev) => ({
         ...prev,
         wallets: prev.wallets.filter((w) => w.id !== id),
+        recurringWalletTransfers: (prev.recurringWalletTransfers ?? []).filter(
+          schedule => schedule.fromWalletId !== id && schedule.toWalletId !== id,
+        ),
+        recurringWalletTransferOccurrences: (prev.recurringWalletTransferOccurrences ?? []).map(
+          occurrence => occurrence.scheduleId && (prev.recurringWalletTransfers ?? []).some(
+            schedule => schedule.id === occurrence.scheduleId
+              && (schedule.fromWalletId === id || schedule.toWalletId === id),
+          ) ? { ...occurrence, scheduleId: undefined } : occurrence,
+        ),
       }));
       showToast('Wallet removed', 'info');
       if (sessionMode === 'supabase' && supabase) {
@@ -1482,7 +1491,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [data.profile.id, data.transactions, data.savingChallenges, isOnline, sessionMode, showToast],
+    [data.profile.id, data.transactions, data.savingChallenges, data.recurringWalletTransfers, isOnline, sessionMode, showToast],
   );
 
   // Budgets
@@ -3479,6 +3488,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       updateTransaction,
       deleteTransaction,
       transferBetweenWallets,
+      createRecurringWalletTransfer,
+      updateRecurringWalletTransfer,
+      setRecurringWalletTransferStatus,
+      processDueRecurringWalletTransfers,
       addWallet,
       updateWallet,
       deleteWallet,
@@ -3571,6 +3584,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       updateTransaction,
       deleteTransaction,
       transferBetweenWallets,
+      createRecurringWalletTransfer,
+      updateRecurringWalletTransfer,
+      setRecurringWalletTransferStatus,
+      processDueRecurringWalletTransfers,
       addWallet,
       updateWallet,
       deleteWallet,
