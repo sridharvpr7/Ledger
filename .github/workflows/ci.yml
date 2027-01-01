@@ -46,6 +46,13 @@ jobs:
           node-version: 22
           cache: npm
 
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check Telegram webhook and voice Edge Function imports
+        run: deno check --no-lock supabase/functions/telegram-webhook/index.ts
+
       - run: npm ci
 
       - name: Install PostgreSQL for isolated financial migration tests

@@ -1,5 +1,11 @@
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import type { ExtractedReceiptData } from './receiptExtractor.ts';
+import type { ExtractedReceiptData } from './receiptNormalizer.ts';
+
+interface CategoryRpcClient {
+  rpc(
+    functionName: string,
+    args: Record<string, unknown>,
+  ): PromiseLike<{ data: unknown; error: { message?: string } | null }>;
+}
 import {
   findMatchingCategory,
   isValidProposedCategoryName,
@@ -16,59 +22,50 @@ export interface ResolvedCategoryResult {
   createdByAi: boolean;
 }
 
+/**
+ * Resolve OCR category suggestions against this user's categories first.
+ * Only a sufficiently complete receipt may create a new category, through the
+ * service-role-only, advisory-lock-protected create_ai_category_safe RPC.
+ * RPC failures are non-fatal: the receipt remains reviewable and the user can
+ * choose an existing category manually.
+ */
 export async function resolveOrCreateReceiptCategory(
-  supabase: SupabaseClient,
+  supabase: CategoryRpcClient,
   userId: string,
   type: 'expense' | 'income',
   extraction: ExtractedReceiptData,
   existingCategories: CategoryRecord[],
 ): Promise<ResolvedCategoryResult> {
-  // 1. Prefer existing category matched by suggestedCategory
-  const matchedSuggested = findMatchingCategory(existingCategories, extraction.suggestedCategory, type);
-  if (matchedSuggested) {
+  const matched = findMatchingCategory(
+    existingCategories,
+    extraction.suggestedCategory,
+    type,
+  );
+  if (matched) {
     return {
-      categoryId: matchedSuggested.id,
-      categoryName: matchedSuggested.name,
-      createdByAi: Boolean(matchedSuggested.is_ai_created),
+      categoryId: matched.id,
+      categoryName: matched.name,
+      createdByAi: Boolean(matched.is_ai_created),
     };
   }
 
-  // 2. Check if proposedNewCategory actually already matches an existing category
   const proposedName = isValidProposedCategoryName(extraction.proposedNewCategory);
-  if (proposedName) {
-    const matchedProposed = findMatchingCategory(existingCategories, proposedName, type);
-    if (matchedProposed) {
-      return {
-        categoryId: matchedProposed.id,
-        categoryName: matchedProposed.name,
-        createdByAi: Boolean(matchedProposed.is_ai_created),
-      };
-    }
-  }
-
-  // 3. Only create when receipt data is sufficient and proposal is valid
   if (!proposedName || !shouldCreateAiCategory(extraction)) {
     return { categoryId: null, categoryName: null, createdByAi: false };
   }
 
-  // 4. Re-check Supabase fresh before attempting creation
-  const { data: freshCats } = await supabase
-    .from('categories')
-    .select('id, name, type, is_ai_created')
-    .eq('user_id', userId)
-    .eq('type', type);
-
-  const freshMatch = findMatchingCategory((freshCats ?? []) as CategoryRecord[], proposedName, type);
-  if (freshMatch) {
+  // OCR may label an existing category as "new" when the wording differs.
+  // Reuse a fuzzy match before calling the exact-name database RPC.
+  const matchedProposal = findMatchingCategory(existingCategories, proposedName, type);
+  if (matchedProposal) {
     return {
-      categoryId: freshMatch.id,
-      categoryName: freshMatch.name,
-      createdByAi: Boolean(freshMatch.is_ai_created),
+      categoryId: matchedProposal.id,
+      categoryName: matchedProposal.name,
+      createdByAi: Boolean(matchedProposal.is_ai_created),
     };
   }
 
-  // 5. Create safely via concurrency-safe PostgreSQL RPC (advisory lock)
-  const { data: rpcRes, error: rpcErr } = await supabase.rpc('create_ai_category_safe', {
+  const { data, error } = await supabase.rpc('create_ai_category_safe', {
     p_user_id: userId,
     p_name: proposedName,
     p_type: type,
@@ -76,14 +73,103 @@ export async function resolveOrCreateReceiptCategory(
     p_color: '#A791FF',
   });
 
-  if (rpcErr || !rpcRes?.id) {
-    console.warn('AI category creation skipped:', rpcErr?.message ?? 'RPC unavailable');
+  if (error || !data || typeof data !== 'object') {
+    console.error('AI receipt category creation failed:', error?.message ?? 'Invalid RPC response');
+    return { categoryId: null, categoryName: null, createdByAi: false };
+  }
+
+  const result = data as {
+    id?: unknown;
+    name?: unknown;
+    created?: unknown;
+    is_ai_created?: unknown;
+  };
+  if (typeof result.id !== 'string' || typeof result.name !== 'string') {
+    console.error('AI receipt category creation returned an invalid category');
     return { categoryId: null, categoryName: null, createdByAi: false };
   }
 
   return {
-    categoryId: String(rpcRes.id),
-    categoryName: String(rpcRes.name ?? proposedName),
-    createdByAi: Boolean(rpcRes.is_ai_created ?? rpcRes.created),
+    categoryId: result.id,
+    categoryName: result.name,
+    createdByAi: Boolean(result.is_ai_created),
+  };
+}
+
+
+export interface VoiceCategoryInput {
+  amount: number | null;
+  description: string | null;
+  transcription: string;
+  confidence: number | null;
+  suggestedCategory: string | null;
+  proposedNewCategory: string | null;
+}
+
+/**
+ * Resolve a voice category against the linked user's categories first.
+ * A new category is created only for a clear, high-confidence transaction
+ * with a valid amount and meaningful description, via the protected RPC.
+ */
+export async function resolveOrCreateVoiceCategory(
+  supabase: CategoryRpcClient,
+  userId: string,
+  type: 'expense' | 'income',
+  extraction: VoiceCategoryInput,
+  existingCategories: CategoryRecord[],
+): Promise<ResolvedCategoryResult> {
+  const matched = findMatchingCategory(existingCategories, extraction.suggestedCategory, type);
+  if (matched) {
+    return {
+      categoryId: matched.id,
+      categoryName: matched.name,
+      createdByAi: Boolean(matched.is_ai_created),
+    };
+  }
+
+  const proposedName = isValidProposedCategoryName(extraction.proposedNewCategory);
+  const description = extraction.description?.trim() ?? '';
+  const transcription = extraction.transcription.trim();
+  if (
+    !proposedName ||
+    !Number.isFinite(extraction.amount) ||
+    (extraction.amount ?? 0) <= 0 ||
+    description.length < 3 ||
+    transcription.length < 3 ||
+    extraction.confidence === null ||
+    extraction.confidence < 0.8
+  ) {
+    return { categoryId: null, categoryName: null, createdByAi: false };
+  }
+
+  const matchedProposal = findMatchingCategory(existingCategories, proposedName, type);
+  if (matchedProposal) {
+    return {
+      categoryId: matchedProposal.id,
+      categoryName: matchedProposal.name,
+      createdByAi: Boolean(matchedProposal.is_ai_created),
+    };
+  }
+
+  const { data, error } = await supabase.rpc('create_ai_category_safe', {
+    p_user_id: userId,
+    p_name: proposedName,
+    p_type: type,
+    p_icon: 'sparkles',
+    p_color: '#A791FF',
+  });
+  if (error || !data || typeof data !== 'object') {
+    console.error('AI voice category creation failed:', error?.message ?? 'Invalid RPC response');
+    return { categoryId: null, categoryName: null, createdByAi: false };
+  }
+  const result = data as { id?: unknown; name?: unknown; is_ai_created?: unknown };
+  if (typeof result.id !== 'string' || typeof result.name !== 'string') {
+    console.error('AI voice category creation returned an invalid category');
+    return { categoryId: null, categoryName: null, createdByAi: false };
+  }
+  return {
+    categoryId: result.id,
+    categoryName: result.name,
+    createdByAi: Boolean(result.is_ai_created),
   };
 }

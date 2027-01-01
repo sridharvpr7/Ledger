@@ -12,6 +12,7 @@ import {
   shouldCreateAiCategory,
 } from '../../supabase/functions/_shared/aiCategoryRules';
 import { normalizeExtractedReceipt } from '../../supabase/functions/_shared/receiptNormalizer';
+import { resolveOrCreateReceiptCategory, resolveOrCreateVoiceCategory } from '../../supabase/functions/_shared/aiCategoryResolver';
 import webhookSrc from '../../supabase/functions/telegram-webhook/index.ts?raw';
 import aiCatSql from '../../supabase/migrations/20261228083401_ai_category_metadata_and_dedupe.sql?raw';
 import repoSrc from '../lib/supabaseRepo.ts?raw';
@@ -149,9 +150,202 @@ describe('AI Receipt Category Resolution & Concurrency Safety', () => {
 
   it('keeps receipt confirmation mandatory when passing resolved categoryId', () => {
     const rcptConfirmIdx = webhookSrc.indexOf("action === 'rcpt_confirm'");
-    const snippet = webhookSrc.slice(rcptConfirmIdx, rcptConfirmIdx + 4200);
+    const snippet = webhookSrc.slice(rcptConfirmIdx, rcptConfirmIdx + 10000);
     expect(snippet).toContain('confirm_telegram_receipt');
     expect(snippet).toContain('p_category_id:');
+  });
+});
+
+describe('Telegram voice AI category creation', () => {
+  const voiceInput = {
+    amount: 1200,
+    description: 'Pet vaccination',
+    transcription: 'Paid 1200 for pet vaccination at vet clinic',
+    confidence: 0.94,
+    suggestedCategory: null,
+    proposedNewCategory: 'Pet Care',
+  };
+
+  it('creates a specific category only after strong voice evidence and uses the safe RPC', async () => {
+    let rpcArgs: Record<string, unknown> | null = null;
+    const supabase = { rpc: async (_name: string, args: Record<string, unknown>) => {
+      rpcArgs = args;
+      return { data: { id: 'cat-pet', name: 'Pet Care', is_ai_created: true }, error: null };
+    } } as never;
+    const result = await resolveOrCreateVoiceCategory(supabase, 'user-1', 'expense', voiceInput, []);
+    expect(rpcArgs).toEqual({ p_user_id: 'user-1', p_name: 'Pet Care', p_type: 'expense', p_icon: 'sparkles', p_color: '#A791FF' });
+    expect(result).toEqual({ categoryId: 'cat-pet', categoryName: 'Pet Care', createdByAi: true });
+  });
+
+  it('reuses existing categories and enforces transaction type before creating', async () => {
+    let calls = 0;
+    const supabase = { rpc: async () => { calls++; return { data: null, error: null }; } } as never;
+    const result = await resolveOrCreateVoiceCategory(supabase, 'user-1', 'expense',
+      { ...voiceInput, suggestedCategory: 'Food' },
+      [{ id: 'food', name: 'Food & Dining', type: 'expense' }]);
+    expect(result.categoryId).toBe('food');
+    expect(result.createdByAi).toBe(false);
+    expect(calls).toBe(0);
+  });
+
+  it('rejects weak confidence, generic names, and incomplete voice evidence', async () => {
+    let calls = 0;
+    const supabase = { rpc: async () => { calls++; return { data: null, error: null }; } } as never;
+    await resolveOrCreateVoiceCategory(supabase, 'user-1', 'expense', { ...voiceInput, confidence: 0.6 }, []);
+    await resolveOrCreateVoiceCategory(supabase, 'user-1', 'expense', { ...voiceInput, proposedNewCategory: 'Other' }, []);
+    await resolveOrCreateVoiceCategory(supabase, 'user-1', 'expense', { ...voiceInput, amount: null }, []);
+    expect(calls).toBe(0);
+  });
+
+  it('persists the voice draft before AI category resolution and shows AI-created status', () => {
+    const voiceStart = webhookSrc.indexOf('const {data:pending,error:pendingError}=await supabase.from(\'telegram_pending_voice_transactions\').insert({');
+    const resolveIndex = webhookSrc.indexOf('resolveOrCreateVoiceCategory(supabase', voiceStart);
+    expect(voiceStart).toBeGreaterThan(-1);
+    expect(resolveIndex).toBeGreaterThan(voiceStart);
+    expect(webhookSrc).toContain("category_created_by_ai:resolved.createdByAi");
+    expect(webhookSrc).toContain("(AI Created)");
+  });
+});
+
+describe('Receipt OCR AI category creation', () => {
+  it('persists the pending receipt before attempting AI category creation', () => {
+    const insertIndex = webhookSrc.indexOf(".from('telegram_pending_receipts')\n        .insert({");
+    const resolveIndex = webhookSrc.indexOf('const resolvedCat = await resolveOrCreateReceiptCategory');
+    const enrichIndex = webhookSrc.indexOf(".from('telegram_pending_receipts')\n        .update({\n          extracted_data: enrichedData");
+    expect(insertIndex).toBeGreaterThan(-1);
+    expect(resolveIndex).toBeGreaterThan(insertIndex);
+    expect(enrichIndex).toBeGreaterThan(resolveIndex);
+    expect(webhookSrc).toContain(".select('id')\n        .maybeSingle()");
+    expect(webhookSrc).toContain("if (resolvedCat.createdByAi && resolvedCat.categoryId)");
+    expect(webhookSrc).toContain(".eq('is_ai_created', true)");
+  });
+
+  const receipt = {
+    merchant: 'Paws Veterinary Clinic',
+    amount: 1200,
+    currency: 'INR' as const,
+    date: '2027-01-01',
+    items: [{ name: 'Vaccination', price: 1200 }],
+    suggestedCategory: null,
+    proposedNewCategory: 'Pet Care',
+    uncertainFields: [],
+  };
+
+  it('reuses a matching existing category without calling the creation RPC', async () => {
+    let rpcCalled = false;
+    const supabase = {
+      rpc: async () => {
+        rpcCalled = true;
+        return { data: null, error: null };
+      },
+    } as never;
+    const result = await resolveOrCreateReceiptCategory(
+      supabase,
+      'user-1',
+      'expense',
+      { ...receipt, suggestedCategory: 'Food' },
+      [{ id: 'cat-food', name: 'Food & Dining', type: 'expense' }],
+    );
+    expect(result).toEqual({
+      categoryId: 'cat-food',
+      categoryName: 'Food & Dining',
+      createdByAi: false,
+    });
+    expect(rpcCalled).toBe(false);
+  });
+
+  it('reuses an existing category when the proposed new name is a fuzzy match', async () => {
+    let calls = 0;
+    const supabase = {
+      rpc: async () => {
+        calls += 1;
+        return { data: null, error: null };
+      },
+    } as never;
+    const result = await resolveOrCreateReceiptCategory(
+      supabase,
+      'user-1',
+      'expense',
+      { ...receipt, suggestedCategory: null, proposedNewCategory: 'Food' },
+      [{ id: 'cat-food', name: 'Food & Dining', type: 'expense' }],
+    );
+    expect(result.categoryId).toBe('cat-food');
+    expect(result.categoryName).toBe('Food & Dining');
+    expect(calls).toBe(0);
+  });
+
+  it('creates a specific category through the safe RPC when no existing category matches', async () => {
+    let rpcArgs: Record<string, unknown> | null = null;
+    const supabase = {
+      rpc: async (_name: string, args: Record<string, unknown>) => {
+        rpcArgs = args;
+        return {
+          data: { created: true, id: 'cat-pet', name: 'Pet Care', is_ai_created: true },
+          error: null,
+        };
+      },
+    } as never;
+    const result = await resolveOrCreateReceiptCategory(
+      supabase,
+      'user-1',
+      'expense',
+      receipt,
+      [{ id: 'cat-food', name: 'Food & Dining', type: 'expense' }],
+    );
+    expect(rpcArgs).toEqual({
+      p_user_id: 'user-1',
+      p_name: 'Pet Care',
+      p_type: 'expense',
+      p_icon: 'sparkles',
+      p_color: '#A791FF',
+    });
+    expect(result).toEqual({
+      categoryId: 'cat-pet',
+      categoryName: 'Pet Care',
+      createdByAi: true,
+    });
+  });
+
+  it('does not create generic categories or create when receipt evidence is incomplete', async () => {
+    let calls = 0;
+    const supabase = {
+      rpc: async () => {
+        calls += 1;
+        return { data: null, error: null };
+      },
+    } as never;
+    const generic = await resolveOrCreateReceiptCategory(
+      supabase,
+      'user-1',
+      'expense',
+      { ...receipt, proposedNewCategory: 'Other' },
+      [],
+    );
+    const incomplete = await resolveOrCreateReceiptCategory(
+      supabase,
+      'user-1',
+      'expense',
+      { ...receipt, amount: null },
+      [],
+    );
+    expect(generic.categoryId).toBeNull();
+    expect(incomplete.categoryId).toBeNull();
+    expect(calls).toBe(0);
+  });
+
+  it('keeps the receipt reviewable if the safe category RPC fails', async () => {
+    const supabase = {
+      rpc: async () => ({ data: null, error: { message: 'RPC unavailable' } }),
+    } as never;
+    const result = await resolveOrCreateReceiptCategory(
+      supabase,
+      'user-1',
+      'expense',
+      receipt,
+      [],
+    );
+    expect(result.categoryId).toBeNull();
+    expect(result.createdByAi).toBe(false);
   });
 });
 
@@ -356,6 +550,17 @@ describe('Telegram Multi-Word /add, /income, /incom, Confirmation & Undo', () =>
 });
 
 describe('Receipt Extraction & Web Receipt Scanner Completion', () => {
+  it('escapes untrusted OCR fields before rendering Telegram HTML previews', () => {
+    const previewStart = webhookSrc.indexOf('function formatReceiptPreview');
+    const previewEnd = webhookSrc.indexOf('function generateUndoToken', previewStart);
+    const preview = webhookSrc.slice(previewStart, previewEnd);
+    expect(preview).toContain('escapeTelegramHtml(d.merchant');
+    expect(preview).toContain('escapeTelegramHtml(i.name)');
+    expect(preview).toContain('escapeTelegramHtml(d.paymentMethod');
+    expect(preview).toContain('escapeTelegramHtml(d.notes)');
+    expect(preview).toContain('d.uncertainFields.map(escapeTelegramHtml)');
+  });
+
   it('normalizes extracted receipt data with suggestedDescription without inventing missing fields', () => {
     const ext = normalizeExtractedReceipt(
       {
