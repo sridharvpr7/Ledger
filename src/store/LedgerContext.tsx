@@ -177,6 +177,7 @@ interface LedgerContextValue {
   markAllNotificationsRead: () => void;
   deleteNotification: (id: string) => void;
   clearAllNotifications: () => void;
+  retryPushNotification: (id: string) => Promise<void>;
 
   // Reminders & Push
   addReminder: (
@@ -2942,6 +2943,43 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     setData(prev => ({ ...prev, notifications: [] }));
   }, [data.notifications.length, data.profile.id, queueNotificationMutation]);
 
+  const retryPushNotification = useCallback(async (id: string) => {
+    const notification = data.notifications.find(item => item.id === id);
+    if (!notification) return;
+    if (!data.profile.pushNotificationsEnabled) {
+      showToast('Enable push notifications in Settings first.', 'info'); return;
+    }
+    if (sessionMode !== 'supabase' || !supabase) {
+      showToast('Sign in to retry push delivery.', 'info'); return;
+    }
+    if (!isOnline) {
+      showToast('Connect to the internet before retrying push delivery.', 'error'); return;
+    }
+    try {
+      await flushOfflineQueue(data.profile.id);
+      const { data: result, error } = await supabase.functions.invoke('send-push', {
+        body: {
+          userId: data.profile.id,
+          notificationId: notification.id,
+          title: notification.title,
+          body: notification.body,
+          actionRoute: notification.actionRoute ?? 'overview',
+        },
+      });
+      if (error) throw error;
+      showToast(
+        result?.sent > 0
+          ? `Push sent to ${result.sent} device(s)`
+          : result?.failed > 0
+            ? `Push failed on ${result.failed} device(s)`
+            : 'No active device subscription needs delivery.',
+        result?.failed > 0 ? 'error' : 'success',
+      );
+    } catch (err) {
+      showToast(`Push retry failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  }, [data.notifications, data.profile.id, data.profile.pushNotificationsEnabled, isOnline, sessionMode, showToast]);
+
   // Reminders & Web Push
   const addReminder = useCallback(
     (
@@ -3577,6 +3615,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       markAllNotificationsRead,
       deleteNotification,
       clearAllNotifications,
+      retryPushNotification,
       addReminder,
       updateReminder,
       deleteReminder,
@@ -3673,6 +3712,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       markAllNotificationsRead,
       deleteNotification,
       clearAllNotifications,
+      retryPushNotification,
       addReminder,
       updateReminder,
       deleteReminder,
