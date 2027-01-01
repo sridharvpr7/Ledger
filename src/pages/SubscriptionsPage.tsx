@@ -205,19 +205,26 @@ export function SubscriptionsPage({
           <section className="ledger-card p-5">
             <h2 className="mb-4">Payment history</h2>
             <div className="divide-y" style={{ borderColor: 'var(--edge)' }}>
-              {activeSubs.map((sub) => (
-                <div key={sub.id} className="py-2.5 flex items-center justify-between">
-                  <div>
-                    <div className="text-[14px] font-medium">{sub.name}</div>
-                    <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
-                      {formatDateShort(sub.nextRenewalDate)}
+              {(data.subscriptionPayments ?? []).length === 0 ? (
+                <p className="py-6 text-center text-[13px]" style={{ color: 'var(--muted)' }}>
+                  No completed subscription payments recorded yet.
+                </p>
+              ) : (data.subscriptionPayments ?? []).map((payment) => {
+                const subscription = data.subscriptions.find((item) => item.id === payment.subscriptionId);
+                return (
+                  <div key={payment.id} className="py-2.5 flex items-center justify-between">
+                    <div>
+                      <div className="text-[14px] font-medium">{subscription?.name ?? 'Subscription payment'}</div>
+                      <div className="text-[12px]" style={{ color: 'var(--muted)' }}>
+                        {formatDateShort(payment.paidAt)} · {payment.status === 'reversed' ? 'Reversed' : 'Paid'}
+                      </div>
                     </div>
+                    <span className="text-[14px] font-semibold tabular-nums">
+                      {formatMoney(payment.amount, payment.currency, { masked })}
+                    </span>
                   </div>
-                  <span className="text-[14px] font-semibold tabular-nums">
-                    {formatMoney(sub.amount, currency, { masked })}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         </div>
