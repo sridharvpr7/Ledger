@@ -1093,11 +1093,12 @@ export function SettingsPage() {
             <span className="inline-flex items-center gap-3"><MessageCircle size={17} style={{ color: 'var(--accent)' }} /> WhatsApp · +91 63854 75419</span>
             <ExternalLink size={15} style={{ color: 'var(--muted)' }} />
           </a>
-          <div className="flex items-center gap-3 rounded-xl p-3 text-[13px]"
-            style={{ background: 'var(--field)', color: 'var(--muted)', border: '1px solid var(--edge)' }}>
-            <Linkedin size={17} style={{ color: 'var(--accent)' }} />
-            <span>LinkedIn · profile URL needed to activate</span>
-          </div>
+          <a href="https://www.linkedin.com/in/sridhar-manivannan-468ba035b" target="_blank" rel="noreferrer"
+            className="flex items-center justify-between gap-3 rounded-xl p-3"
+            style={{ background: 'var(--field)', color: 'var(--text)', border: '1px solid var(--edge)' }}>
+            <span className="inline-flex items-center gap-3"><Linkedin size={17} style={{ color: 'var(--accent)' }} /> LinkedIn · er.sridhar._vpr</span>
+            <ExternalLink size={15} style={{ color: 'var(--muted)' }} />
+          </a>
         </div>
       </section>
 
