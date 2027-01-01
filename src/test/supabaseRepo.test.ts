@@ -101,8 +101,8 @@ describe('Supabase dataset hydration', () => {
     const second = fetchOrSeedUserDataset('user-concurrent', 'test@example.com', 'Test User');
 
     // Async callers may receive distinct wrapper promises, but only one
-    // underlying 24-table read fan-out should start for this user.
-    expect(mockFrom).toHaveBeenCalledTimes(24);
+    // underlying 25-table read fan-out should start for this user.
+    expect(mockFrom).toHaveBeenCalledTimes(25);
 
     const [firstDataset, secondDataset] = await Promise.all([first, second]);
     expect(secondDataset).toBe(firstDataset);
