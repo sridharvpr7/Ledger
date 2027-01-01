@@ -1081,10 +1081,10 @@ export function SettingsPage() {
             <span className="inline-flex items-center gap-3"><Globe size={17} style={{ color: 'var(--accent)' }} /> Portfolio</span>
             <ExternalLink size={15} style={{ color: 'var(--muted)' }} />
           </a>
-          <a href="https://www.instagram.com/sridhar._vpr/" target="_blank" rel="noreferrer"
+          <a href="https://www.instagram.com/er.sridhar._vpr/" target="_blank" rel="noreferrer"
             className="flex items-center justify-between gap-3 rounded-xl p-3"
             style={{ background: 'var(--field)', color: 'var(--text)', border: '1px solid var(--edge)' }}>
-            <span className="inline-flex items-center gap-3"><Instagram size={17} style={{ color: 'var(--accent)' }} /> Instagram · @sridhar._vpr</span>
+            <span className="inline-flex items-center gap-3"><Instagram size={17} style={{ color: 'var(--accent)' }} /> Instagram · @er.sridhar._vpr</span>
             <ExternalLink size={15} style={{ color: 'var(--muted)' }} />
           </a>
           <a href="https://wa.me/916385475419" target="_blank" rel="noreferrer"
