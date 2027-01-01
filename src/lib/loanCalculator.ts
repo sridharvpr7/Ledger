@@ -95,7 +95,7 @@ export function computeLoanSchedule(params: {
 }
 
 export function computeLoanRepaymentBreakdown(
-  loan: Pick<Loan, 'remainingAmount' | 'interestRate' | 'interestRatePeriod' | 'calculationMethod'>,
+  loan: Pick<Loan, 'totalAmount' | 'remainingAmount' | 'interestRate' | 'interestRatePeriod' | 'calculationMethod'>,
   paymentAmount: number,
 ): { principalAmount: number; interestAmount: number; nextRemainingBalance: number } {
   const cleanPayment = roundMoney(Math.max(0, paymentAmount));
@@ -110,6 +110,9 @@ export function computeLoanRepaymentBreakdown(
   let interestAmount = 0;
   if (method === 'reducing_balance' && monthlyRate > 0) {
     interestAmount = Math.min(cleanPayment, roundMoney(loan.remainingAmount * monthlyRate));
+  } else if (method === 'flat' && monthlyRate > 0) {
+    // Flat interest is calculated on the original principal, not the declining balance.
+    interestAmount = Math.min(cleanPayment, roundMoney(loan.totalAmount * monthlyRate));
   }
   const rawPrincipal = roundMoney(Math.max(0, cleanPayment - interestAmount));
   const principalAmount = Math.min(loan.remainingAmount, rawPrincipal > 0 ? rawPrincipal : cleanPayment);
