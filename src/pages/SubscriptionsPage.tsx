@@ -23,10 +23,20 @@ export function SubscriptionsPage({
     updateSubscription,
     toggleSubscriptionStatus,
     deleteSubscription,
+    recordSubscriptionPayment,
+    reverseSubscriptionPayment,
   } = useLedger();
   const [tab, setTab] = useState<'active' | 'cancelled'>('active');
   const [editingSub, setEditingSub] = useState<Subscription | null>(null);
   const [editSubError, setEditSubError] = useState<string | null>(null);
+  const [payingSub, setPayingSub] = useState<Subscription | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentWalletId, setPaymentWalletId] = useState('');
+  const [paymentAt, setPaymentAt] = useState(() => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  });
+  const [allowNegative, setAllowNegative] = useState(false);
 
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
@@ -141,6 +151,25 @@ export function SubscriptionsPage({
                     <span className="text-[14px] font-semibold tabular-nums">
                       {formatMoney(sub.amount, currency, { masked })}
                     </span>
+                    {sub.status === 'active' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayingSub(sub);
+                          setPaymentAmount(String(sub.amount));
+                          setPaymentWalletId(sub.walletId ?? data.wallets[0]?.id ?? '');
+                          setPaymentAt(() => {
+                            const now = new Date();
+                            return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+                          });
+                          setAllowNegative(false);
+                        }}
+                        className="text-[11px] px-2.5 py-1.5 rounded-lg font-medium"
+                        style={{ color: 'var(--accent)', background: 'var(--field)' }}
+                      >
+                        Record payment
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -229,6 +258,93 @@ export function SubscriptionsPage({
           </section>
         </div>
       </div>
+
+      <Modal
+        open={Boolean(payingSub)}
+        onClose={() => setPayingSub(null)}
+        title={payingSub ? `Record payment · ${payingSub.name}` : 'Record payment'}
+      >
+        {payingSub && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const amountValue = Number(paymentAmount);
+              const wallet = data.wallets.find(item => item.id === paymentWalletId);
+              if (!Number.isFinite(amountValue) || amountValue <= 0 || !wallet || !paymentAt) return;
+              const paid = recordSubscriptionPayment(payingSub.id, amountValue, paymentWalletId, new Date(paymentAt).toISOString(), { allowNegative });
+              if (paid) setPayingSub(null);
+            }}
+            className="space-y-4"
+          >
+            <div>
+              <label htmlFor="subscription-payment-amount" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
+                Paid amount ({currency})
+              </label>
+              <input
+                id="subscription-payment-amount"
+                type="number"
+                min="0.01"
+                step="0.01"
+                required
+                value={paymentAmount}
+                onChange={e => setPaymentAmount(e.target.value)}
+                className="ledger-field"
+              />
+            </div>
+            <div>
+              <label htmlFor="subscription-payment-wallet" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
+                Paid from wallet
+              </label>
+              <select
+                id="subscription-payment-wallet"
+                required
+                value={paymentWalletId}
+                onChange={e => { setPaymentWalletId(e.target.value); setAllowNegative(false); }}
+                className="ledger-field"
+              >
+                <option value="">Select wallet</option>
+                {data.wallets.map(wallet => (
+                  <option key={wallet.id} value={wallet.id}>{wallet.name} · {formatMoney(wallet.balance, wallet.currency, { masked })}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="subscription-payment-date" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
+                Payment date and time
+              </label>
+              <input
+                id="subscription-payment-date"
+                type="datetime-local"
+                required
+                value={paymentAt}
+                onChange={e => setPaymentAt(e.target.value)}
+                className="ledger-field"
+              />
+            </div>
+            {(() => {
+              const wallet = data.wallets.find(item => item.id === paymentWalletId);
+              const value = Number(paymentAmount);
+              const wouldBeNegative = Boolean(wallet && Number.isFinite(value) && value > wallet.balance);
+              return wouldBeNegative ? (
+                <label className="flex items-start gap-2 text-[12px] rounded-lg p-3" style={{ color: 'var(--muted)', background: 'var(--field)' }}>
+                  <input type="checkbox" checked={allowNegative} onChange={e => setAllowNegative(e.target.checked)} className="mt-0.5" />
+                  Allow this payment to make the wallet balance negative (explicit confirmation).
+                </label>
+              ) : null;
+            })()}
+            <div className="flex gap-3">
+              <button type="button" onClick={() => setPayingSub(null)} className="ledger-btn-secondary flex-1">Cancel</button>
+              <button
+                type="submit"
+                disabled={!paymentWalletId || !paymentAmount || (Number(paymentAmount) > (data.wallets.find(item => item.id === paymentWalletId)?.balance ?? 0) && !allowNegative)}
+                className="ledger-btn-primary flex-1 disabled:opacity-50"
+              >
+                Confirm payment
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       <Modal
         open={Boolean(editingSub)}
