@@ -1902,9 +1902,10 @@ Deno.serve(async (req) => {
       const {data: cats}=await supabase.from('categories').select('id,name,type').eq('user_id',linked.userId).order('sort_order').order('name');
       const categoryRows=(cats??[]) as Array<{id:string;name:string;type:string}>;
       const timezone=String(profile?.timezone||'UTC');
-      const localNow=getLocalDateTimeParts(new Date(),timezone);
+      const capturedAt=new Date();
+      const localNow=getLocalDateTimeParts(capturedAt,timezone);
       const extracted=await extractVoiceTransaction(transcript.transcription,categoryRows.map(c=>c.name),currency,localNow.date,localNow.time);
-      const resolvedDateTime=resolveVoiceDateTime(transcript.transcription,extracted.transaction_date,extracted.transaction_time,new Date(),timezone);
+      const resolvedDateTime=resolveVoiceDateTime(transcript.transcription,extracted.transaction_date,extracted.transaction_time,capturedAt,timezone);
       extracted.transaction_date=resolvedDateTime.date;
       extracted.transaction_time=resolvedDateTime.time;
       if(extracted.clarification==='What date should I use? Please say the date clearly.')extracted.clarification=null;
