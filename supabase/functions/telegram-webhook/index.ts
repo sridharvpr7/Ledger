@@ -503,7 +503,6 @@ Deno.serve(async (req) => {
             p_merchant: merchant,
             p_amount: amount,
             p_date: dateStr,
-            p_time: normalizeLocalTime(extracted.time) ?? '12:00',
             p_memo: memo,
             p_allow_negative: isOverdraftConfirm,
           },
