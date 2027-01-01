@@ -49,3 +49,8 @@ export function getRequestedReminderChannels(reminder: {
 export function isDuplicateDeliveryError(error: { code?: string } | null | undefined): boolean {
   return error?.code === '23505';
 }
+
+/** Only terminal channel states allow the reminder occurrence to advance. */
+export function isReminderDeliveryTerminal(status: string | null | undefined): boolean {
+  return status === 'sent' || status === 'skipped';
+}

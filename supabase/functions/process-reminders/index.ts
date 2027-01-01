@@ -9,6 +9,7 @@ import {
   getReminderPreferenceSkipReason,
   getRequestedReminderChannels,
   isDuplicateDeliveryError,
+  isReminderDeliveryTerminal,
 } from '../_shared/reminderPolicy.ts';
 
 const corsHeaders = {
@@ -100,23 +101,48 @@ Deno.serve(async (req) => {
       const skipReason = getReminderPreferenceSkipReason(reminder.category, preferences);
 
       if (skipReason) {
-        const channels = getRequestedReminderChannels(reminder);
-        if (channels.length) {
-          const { error: logError } = await supabase.from('reminder_delivery_logs').upsert(
-            channels.map((channel) => ({
-              user_id: userId,
-              reminder_id: reminder.id,
-              scheduled_for: scheduledFor,
-              channel,
-              status: 'skipped',
-              error_message: skipReason,
-            })),
-            { onConflict: 'reminder_id,scheduled_for,channel', ignoreDuplicates: true },
-          );
-          if (logError) throw new Error(`Could not record skipped reminder: ${logError.message}`);
+        let skipComplete = true;
+        for (const channel of getRequestedReminderChannels(reminder)) {
+          const { data: claims, error: claimError } = await supabase.rpc('claim_reminder_delivery', {
+            p_user_id: userId,
+            p_reminder_id: reminder.id,
+            p_scheduled_for: scheduledFor,
+            p_channel: channel,
+            p_lease_seconds: 300,
+          });
+          if (claimError) throw new Error(`Could not claim skipped ${channel} delivery: ${claimError.message}`);
+          const claim = claims?.[0];
+          if (!claim?.delivery_id || !claim?.delivery_claim_token) {
+            const { data: existing, error: existingError } = await supabase
+              .from('reminder_delivery_logs')
+              .select('status')
+              .eq('reminder_id', reminder.id)
+              .eq('scheduled_for', scheduledFor)
+              .eq('channel', channel)
+              .maybeSingle();
+            if (existingError) throw new Error(`Could not inspect skipped ${channel} delivery: ${existingError.message}`);
+            if (!isReminderDeliveryTerminal(existing?.status)) skipComplete = false;
+            continue;
+          }
+
+          const { data: finalized, error: finalizeError } = await supabase.rpc('finalize_reminder_delivery', {
+            p_delivery_id: claim.delivery_id,
+            p_claim_token: claim.delivery_claim_token,
+            p_status: 'skipped',
+            p_error_message: skipReason,
+            p_retry_after_seconds: 60,
+          });
+          if (finalizeError || finalized !== true) {
+            skipComplete = false;
+            console.error('Could not finalize preference-suppressed reminder:', finalizeError?.message ?? 'Claim expired or replaced');
+          }
         }
 
-        const nextTrigger = computeNextReminderDate(nowIso, reminder.repeat_frequency);
+        if (!skipComplete) {
+          processed += 1;
+          continue;
+        }
+        const nextTrigger = computeNextReminderDate(scheduledFor, reminder.repeat_frequency);
         const { error: advanceError } = await supabase.from('user_reminders').update({
           last_notified_at: nowIso,
           next_trigger_at: nextTrigger,
@@ -128,62 +154,68 @@ Deno.serve(async (req) => {
         continue;
       }
 
-      if (reminder.notify_in_app) {
-        const { error: claimError } = await supabase.from('reminder_delivery_logs').insert({
-          user_id: userId,
-          reminder_id: reminder.id,
-          scheduled_for: scheduledFor,
-          channel: 'in_app',
-          status: 'failed',
-          error_message: 'Delivery started',
+      let allChannelsComplete = true;
+      const channels = getRequestedReminderChannels(reminder);
+
+      for (const channel of channels) {
+        const pushAllowed = channel !== 'push' ||
+          (preferences?.pushNotificationsEnabled === true && webPushConfigured);
+
+        const { data: claims, error: claimError } = await supabase.rpc('claim_reminder_delivery', {
+          p_user_id: userId,
+          p_reminder_id: reminder.id,
+          p_scheduled_for: scheduledFor,
+          p_channel: channel,
+          p_lease_seconds: 300,
         });
+        if (claimError) throw new Error(`Could not claim ${channel} reminder delivery: ${claimError.message}`);
 
-        if (!claimError) {
-          const { error: notificationError } = await supabase.from('notifications').insert({
-            user_id: userId,
-            title: reminder.title,
-            body: reminder.description || `Reminder due (${reminder.due_date})`,
-            kind: 'bill',
-            action_route: 'reminders',
-          });
-          const { error: logUpdateError } = await supabase.from('reminder_delivery_logs').update({
-            status: notificationError ? 'failed' : 'sent',
-            error_message: notificationError ? notificationError.message : null,
-          }).eq('reminder_id', reminder.id).eq('scheduled_for', scheduledFor).eq('channel', 'in_app');
-          if (logUpdateError) throw new Error(`Could not update in-app delivery log: ${logUpdateError.message}`);
-          if (notificationError) failed += 1;
-        } else if (!isDuplicateDeliveryError(claimError)) {
-          throw new Error(`Could not claim in-app delivery: ${claimError.message}`);
+        const claim = claims?.[0];
+        if (!claim?.delivery_id || !claim?.delivery_claim_token) {
+          // Another worker may own a live lease, the retry delay may not have
+          // elapsed, or this occurrence may already be complete. Only sent or
+          // skipped occurrences allow the reminder schedule to advance.
+          const { data: existing, error: existingError } = await supabase
+            .from('reminder_delivery_logs')
+            .select('status')
+            .eq('reminder_id', reminder.id)
+            .eq('scheduled_for', scheduledFor)
+            .eq('channel', channel)
+            .maybeSingle();
+          if (existingError) throw new Error(`Could not inspect ${channel} delivery state: ${existingError.message}`);
+          if (!isReminderDeliveryTerminal(existing?.status)) allChannelsComplete = false;
+          continue;
         }
-      }
 
-      if (reminder.notify_push) {
-        const pushAllowed = preferences?.pushNotificationsEnabled === true;
-        if (!pushAllowed || !webPushConfigured) {
-          const reason = !pushAllowed ? 'Web Push is disabled in user preferences' : 'Web Push server keys are not configured';
-          const { error: skippedError } = await supabase.from('reminder_delivery_logs').upsert({
-            user_id: userId,
-            reminder_id: reminder.id,
-            scheduled_for: scheduledFor,
-            channel: 'push',
-            status: 'skipped',
-            error_message: reason,
-          }, { onConflict: 'reminder_id,scheduled_for,channel', ignoreDuplicates: true });
-          if (skippedError) throw new Error(`Could not record skipped push: ${skippedError.message}`);
-        } else {
-          const { error: claimError } = await supabase.from('reminder_delivery_logs').insert({
-            user_id: userId,
-            reminder_id: reminder.id,
-            scheduled_for: scheduledFor,
-            channel: 'push',
-            status: 'failed',
-            error_message: 'Delivery started',
-          });
-
-          if (!claimError) {
+        let finalStatus: 'sent' | 'failed' | 'skipped' = 'sent';
+        let finalError: string | null = null;
+        try {
+          if (!pushAllowed) {
+            finalStatus = 'skipped';
+            finalError = channel === 'push'
+              ? (!preferences?.pushNotificationsEnabled
+                  ? 'Web Push is disabled in user preferences'
+                  : 'Web Push server keys are not configured')
+              : null;
+          } else if (channel === 'in_app') {
+            const { error: notificationError } = await supabase.from('notifications').insert({
+              user_id: userId,
+              title: reminder.title,
+              body: reminder.description || `Reminder due (${reminder.due_date})`,
+              kind: 'bill',
+              action_route: 'reminders',
+              dedupe_key: `reminder:${reminder.id}:${scheduledFor}:in_app`,
+              entity_id: reminder.id,
+            });
+            // A duplicate dedupe key means the notification was already
+            // persisted by a previous attempt whose finalization was interrupted.
+            if (notificationError && !isDuplicateDeliveryError(notificationError)) {
+              throw new Error(notificationError.message);
+            }
+          } else {
             const { data: subscriptions, error: subscriptionsError } = await supabase
               .from('push_subscriptions').select('*').eq('user_id', userId).eq('is_active', true);
-            if (subscriptionsError) throw new Error(`Could not load push subscriptions: ${subscriptionsError.message}`);
+            if (subscriptionsError) throw new Error(subscriptionsError.message);
 
             let deliveredForUser = 0;
             const deliveryErrors: string[] = [];
@@ -213,18 +245,44 @@ Deno.serve(async (req) => {
               }
             }
 
-            const finalStatus = deliveredForUser > 0 ? 'sent' : (deliveryErrors.length ? 'failed' : 'skipped');
-            const { error: logUpdateError } = await supabase.from('reminder_delivery_logs').update({
-              status: finalStatus,
-              error_message: deliveryErrors.length ? deliveryErrors.join('; ').slice(0, 1000) :
-                (finalStatus === 'skipped' ? 'No active push subscriptions' : null),
-            }).eq('reminder_id', reminder.id).eq('scheduled_for', scheduledFor).eq('channel', 'push');
-            if (logUpdateError) throw new Error(`Could not update push delivery log: ${logUpdateError.message}`);
-            if (finalStatus === 'failed') failed += 1;
-          } else if (!isDuplicateDeliveryError(claimError)) {
-            throw new Error(`Could not claim push delivery: ${claimError.message}`);
+            if (deliveredForUser === 0 && deliveryErrors.length) {
+              throw new Error(deliveryErrors.join('; ').slice(0, 1000));
+            }
+            if (deliveredForUser === 0) {
+              finalStatus = 'skipped';
+              finalError = 'No active push subscriptions';
+            }
           }
+        } catch (deliveryError) {
+          finalStatus = 'failed';
+          finalError = deliveryError instanceof Error ? deliveryError.message : 'Reminder delivery failed';
         }
+
+        const { data: finalized, error: finalizeError } = await supabase.rpc('finalize_reminder_delivery', {
+          p_delivery_id: claim.delivery_id,
+          p_claim_token: claim.delivery_claim_token,
+          p_status: finalStatus,
+          p_error_message: finalError,
+          p_retry_after_seconds: 60,
+        });
+        if (finalizeError || finalized !== true) {
+          allChannelsComplete = false;
+          failed += 1;
+          console.error('Could not finalize reminder delivery claim:', finalizeError?.message ?? 'Claim expired or replaced');
+          continue;
+        }
+        if (finalStatus === 'failed') {
+          allChannelsComplete = false;
+          failed += 1;
+        }
+      }
+
+      // Keep the occurrence due while any channel is failed, waiting for retry,
+      // or owned by another worker. A later run can then claim it after its
+      // retry delay/lease expires without creating a new occurrence key.
+      if (!allChannelsComplete) {
+        processed += 1;
+        continue;
       }
 
       const nextTrigger = computeNextReminderDate(scheduledFor, reminder.repeat_frequency);
