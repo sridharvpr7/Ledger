@@ -181,6 +181,12 @@ describe('Telegram voice transaction foundation', () => {
     expect(resolveVoiceDateTime('இன்னைக்கு tea 40', '2026-01-01', null, now, 'Asia/Kolkata').date).toBe('2027-01-01');
   });
 
+  it('uses the profile timezone when yesterday crosses a UTC date boundary', () => {
+    const now = new Date('2027-01-01T20:30:00.000Z');
+    expect(resolveVoiceDateTime('yesterday dinner', null, null, now, 'Asia/Kolkata'))
+      .toEqual({ date: '2027-01-02', time: '02:00' });
+  });
+
   it('does not accept a model-generated time when the transcript has no time phrase', () => {
     const now = new Date('2027-01-01T03:45:00.000Z');
     expect(hasExplicitSpokenTime('Nethu tea 45 rooba')).toBe(false);
