@@ -28,4 +28,4 @@ No new secret is introduced. The existing Edge Function secret `AI_PROVIDER_API_
 
 ## Current implementation limits
 
-The current branch is still a draft. Atomic database confirmation, explicit overdraft approval, atomic per-Telegram-user rate limiting (5 voice requests/minute), and basic webhook preview/edit/cancel/confirm callbacks have been implemented. Automated CI, full concurrency/replay testing, complete multi-wallet pagination, and authenticated Telegram end-to-end validation are not yet accepted. No Production migration or Edge Function deployment is authorized by this document.
+The current branch is still a draft. Atomic database confirmation, explicit overdraft approval, atomic per-Telegram-user rate limiting (5 voice requests/minute), and preview/edit/cancel/confirm callbacks and paginated multi-wallet selection have been implemented. Automated CI, full concurrency/replay testing, authenticated Telegram end-to-end validation are not yet accepted. No Production migration or Edge Function deployment is authorized by this document.
