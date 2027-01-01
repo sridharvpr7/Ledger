@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { enqueueOfflineMutation, loadOfflineQueue, type OfflineMutation } from '../lib/syncEngine';
 
-const { upsert, rpc } = vi.hoisted(() => ({ upsert: vi.fn(), rpc: vi.fn() }));
-vi.mock('../lib/supabase', () => ({ supabase: { from: () => ({ upsert }), rpc } }));
+const { upsert, rpc, insert } = vi.hoisted(() => ({ upsert: vi.fn(), rpc: vi.fn(), insert: vi.fn() }));
+vi.mock('../lib/supabase', () => ({ supabase: { from: () => ({ upsert, insert }), rpc } }));
 import { flushOfflineQueue } from '../lib/supabaseRepo';
 
 const item = (id: string): OfflineMutation => ({
@@ -10,7 +10,7 @@ const item = (id: string): OfflineMutation => ({
 });
 
 describe('offline flush', () => {
-  beforeEach(() => { localStorage.clear(); upsert.mockReset(); rpc.mockReset(); });
+  beforeEach(() => { localStorage.clear(); upsert.mockReset(); rpc.mockReset(); insert.mockReset(); });
 
   it('retries the same atomic ledger operation after a failed response', async () => {
     const operation: OfflineMutation = { ...item('op'), table: 'ledger_transaction',
@@ -23,6 +23,19 @@ describe('offline flush', () => {
       p_transaction: operation.payload, p_delete: false,
     });
     expect(rpc.mock.calls[1]).toEqual(rpc.mock.calls[0]);
+    expect(loadOfflineQueue('user')).toEqual([]);
+  });
+
+  it('treats a duplicate notification insert as an already-synced idempotent retry', async () => {
+    const notification: OfflineMutation = {
+      id: 'notification-op', table: 'notifications', operation: 'insert',
+      payload: { id: 'notification-id', user_id: 'user', dedupe_key: 'transaction-created-tx-1' },
+      queuedAt: '2027-01-01T00:00:00.000Z',
+    };
+    insert.mockResolvedValueOnce({ error: { code: '23505', message: 'duplicate key value violates unique constraint' } });
+    enqueueOfflineMutation('user', notification);
+    expect(await flushOfflineQueue('user')).toBe(1);
+    expect(insert).toHaveBeenCalledWith(notification.payload);
     expect(loadOfflineQueue('user')).toEqual([]);
   });
 
