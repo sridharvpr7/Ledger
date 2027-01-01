@@ -563,7 +563,7 @@ export function LoansPage({
               </select>
             </div>
           </div>}
-          <div className="grid grid-cols-2 gap-3">
+          <div className={`grid ${view === 'receivables' ? 'grid-cols-1' : 'grid-cols-2'} gap-3`}>
             {view === 'all' && <div>
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Start date
@@ -574,10 +574,10 @@ export function LoansPage({
                 onChange={(e) => setStartDate(e.target.value)}
                 className="ledger-field"
               />
-            </div>
+            </div>}
             <div>
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
-                Next payment date
+                {view === 'receivables' ? 'Expected collection date' : 'Next payment date'}
               </label>
               <input
                 type="date"
