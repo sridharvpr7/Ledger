@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bell, ChevronRight, Trash2 } from 'lucide-react';
+import { Bell, ChevronRight, RefreshCw, Trash2 } from 'lucide-react';
 import { useLedger } from '../../store/LedgerContext';
 import { formatDateShort, formatTimeShort } from '../../lib/format';
 import { Modal } from '../ui/Modal';
@@ -23,6 +23,7 @@ export function NotificationsModal({ open, onClose }: { open: boolean; onClose: 
     markAllNotificationsRead,
     deleteNotification,
     clearAllNotifications,
+    retryPushNotification,
     setRoute,
   } = useLedger();
   const [filter, setFilter] = useState<'all' | NotificationKind>('all');
@@ -123,6 +124,18 @@ export function NotificationsModal({ open, onClose }: { open: boolean; onClose: 
                   </div>
                   <ChevronRight size={15} className="shrink-0" style={{ color: 'var(--muted)' }} />
                 </button>
+                {data.profile.pushNotificationsEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => void retryPushNotification(n.id)}
+                    aria-label={`Retry push for ${n.title}`}
+                    title="Retry push delivery"
+                    className="w-8 h-8 min-h-0 rounded-lg opacity-60 hover:opacity-100 shrink-0"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    <RefreshCw size={14} />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => deleteNotification(n.id)}

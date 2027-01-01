@@ -756,6 +756,16 @@ async function flushQueueSnapshot(userId: string): Promise<number> {
           ...(item.expected ? { p_expected: item.expected } : {}),
         });
         err = res.error;
+      } else if (item.table === 'push_notification' && item.operation === 'upsert') {
+        // Push is best-effort and must never block later financial queue writes.
+        // Delivery failures are audited by send-push when possible and can be
+        // retried manually from the notification center.
+        try {
+          await supabase.functions.invoke('send-push', { body: item.payload });
+        } catch {
+          // Keep the in-app notification and continue syncing financial records.
+        }
+        err = null;
       } else if (item.table === 'notifications' && item.operation === 'insert') {
         const res = await supabase.from('notifications').insert(item.payload);
         // Another device may have inserted the same dedupe key while this

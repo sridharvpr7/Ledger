@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { enqueueOfflineMutation, loadOfflineQueue, type OfflineMutation } from '../lib/syncEngine';
 
-const { upsert, rpc, insert } = vi.hoisted(() => ({ upsert: vi.fn(), rpc: vi.fn(), insert: vi.fn() }));
-vi.mock('../lib/supabase', () => ({ supabase: { from: () => ({ upsert, insert }), rpc } }));
+const { upsert, rpc, insert, invoke } = vi.hoisted(() => ({ upsert: vi.fn(), rpc: vi.fn(), insert: vi.fn(), invoke: vi.fn() }));
+vi.mock('../lib/supabase', () => ({ supabase: { from: () => ({ upsert, insert }), rpc, functions: { invoke } } }));
 import { flushOfflineQueue } from '../lib/supabaseRepo';
 
 const item = (id: string): OfflineMutation => ({
@@ -10,7 +10,7 @@ const item = (id: string): OfflineMutation => ({
 });
 
 describe('offline flush', () => {
-  beforeEach(() => { localStorage.clear(); upsert.mockReset(); rpc.mockReset(); insert.mockReset(); });
+  beforeEach(() => { localStorage.clear(); upsert.mockReset(); rpc.mockReset(); insert.mockReset(); invoke.mockReset(); });
 
   it('retries the same atomic ledger operation after a failed response', async () => {
     const operation: OfflineMutation = { ...item('op'), table: 'ledger_transaction',
@@ -36,6 +36,42 @@ describe('offline flush', () => {
     enqueueOfflineMutation('user', notification);
     expect(await flushOfflineQueue('user')).toBe(1);
     expect(insert).toHaveBeenCalledWith(notification.payload);
+    expect(loadOfflineQueue('user')).toEqual([]);
+  });
+
+  it('flushes queued push delivery after the notification row is persisted', async () => {
+    const pushPayload = {
+      userId: 'user', notificationId: 'notification-id',
+      title: 'Payment recorded', body: '500 INR paid.',
+      actionRoute: 'transactions',
+    };
+    invoke.mockResolvedValueOnce({ data: { sent: 1, failed: 0 }, error: null });
+    enqueueOfflineMutation('user', {
+      id: 'push-op', table: 'push_notification', operation: 'upsert',
+      payload: pushPayload, queuedAt: '2027-01-01T00:00:00.000Z',
+    });
+    expect(await flushOfflineQueue('user')).toBe(1);
+    expect(invoke).toHaveBeenCalledWith('send-push', { body: pushPayload });
+    expect(loadOfflineQueue('user')).toEqual([]);
+  });
+
+  it('does not let a failed push attempt block later financial queue writes', async () => {
+    invoke.mockResolvedValueOnce({ data: null, error: { message: 'Push endpoint temporarily unavailable' } });
+    rpc.mockResolvedValueOnce({ error: null });
+    enqueueOfflineMutation('user', {
+      id: 'push-op-failed', table: 'push_notification', operation: 'upsert',
+      payload: { userId: 'user', notificationId: 'n-1', title: 'Test', body: 'Test' },
+      queuedAt: '2027-01-01T00:00:00.000Z',
+    });
+    enqueueOfflineMutation('user', {
+      id: 'financial-op-after-push', table: 'ledger_transaction', operation: 'upsert',
+      payload: { id: 'tx-1', user_id: 'user', type: 'expense', amount: 10 },
+      queuedAt: '2027-01-01T00:00:01.000Z',
+    });
+
+    expect(await flushOfflineQueue('user')).toBe(2);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith('apply_ledger_transaction', expect.any(Object));
     expect(loadOfflineQueue('user')).toEqual([]);
   });
 

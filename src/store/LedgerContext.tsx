@@ -177,6 +177,7 @@ interface LedgerContextValue {
   markAllNotificationsRead: () => void;
   deleteNotification: (id: string) => void;
   clearAllNotifications: () => void;
+  retryPushNotification: (id: string) => Promise<void>;
 
   // Reminders & Push
   addReminder: (
@@ -231,13 +232,42 @@ function makeId(_prefix: string): string {
   return newUuid();
 }
 
+function queuePushDelivery(
+  userId: string,
+  record: ReturnType<typeof buildNotificationRecord>,
+  pushEnabled: boolean,
+  onError: (message: string) => void,
+): void {
+  if (!supabase || !userId || !pushEnabled) return;
+  try {
+    enqueueOfflineMutation(userId, {
+      id: makeId('mutation'),
+      table: 'push_notification',
+      operation: 'upsert',
+      payload: {
+        userId,
+        notificationId: record.id,
+        title: record.title,
+        body: record.body,
+        actionRoute: record.actionRoute ?? 'overview',
+      },
+      queuedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    onError(String(err));
+  }
+}
+
+
 function queueNotificationRecord(
   userId: string,
   record: ReturnType<typeof buildNotificationRecord>,
   isOnline: boolean,
   onError: (message: string) => void,
+  persistToCloud = true,
+  pushEnabled = false,
 ): void {
-  if (!supabase || !userId) return;
+  if (!supabase || !userId || !persistToCloud) return;
   try {
     enqueueOfflineMutation(userId, {
       id: makeId('mutation'),
@@ -250,6 +280,7 @@ function queueNotificationRecord(
       },
       queuedAt: new Date().toISOString(),
     });
+    queuePushDelivery(userId, record, pushEnabled, onError);
     if (isOnline) void flushOfflineQueue(userId).catch(err => onError(String(err)));
   } catch (err) {
     onError(String(err));
@@ -985,6 +1016,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         entityId: id,
         dedupeKey: `transaction-created-${id}`,
       });
+      let notificationQueued = false;
       if (sessionMode === 'supabase' && supabase) {
         try {
           enqueueOfflineMutation(data.profile.id, {
@@ -997,10 +1029,15 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             },
             queuedAt: new Date().toISOString(),
           });
-          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
+          notificationQueued = true;
         } catch (err) {
           showToast(`Transaction saved, but notification could not be queued: ${String(err)}`, 'error');
         }
+      }
+      if (sessionMode === 'supabase' && notificationQueued) {
+        queuePushDelivery(data.profile.id, notification, data.profile.pushNotificationsEnabled,
+          msg => showToast(`Transaction saved; push delivery failed: ${msg}`, 'error'));
+        if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
       }
       setData((prev) => ({
         ...prev,
@@ -1747,7 +1784,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       for (const notification of notificationRecords) {
         if (!hasDuplicateNotification(data.notifications, notification.dedupeKey)) {
           queueNotificationRecord(data.profile.id, notification, isOnline,
-            msg => showToast(`Goal saved; notification sync pending: ${msg}`, 'error'));
+            msg => showToast(`Goal saved; notification sync pending: ${msg}`, 'error'), sessionMode === 'supabase', data.profile.pushNotificationsEnabled);
         }
       }
       setData(prev => ({
@@ -1761,7 +1798,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       }));
       showToast('Contribution added to goal', 'success');
     },
-    [data.goals, data.notifications, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+    [data.goals, data.notifications, data.profile.id, data.profile.pushNotificationsEnabled, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const deleteGoal = useCallback(
@@ -2000,6 +2037,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         entityId: paymentId,
         dedupeKey: `subscription-payment-${paymentId}`,
       });
+      let paymentNotificationQueued = false;
       if (sessionMode === 'supabase' && supabase) {
         try {
           enqueueOfflineMutation(data.profile.id, {
@@ -2013,10 +2051,15 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             },
             queuedAt: new Date().toISOString(),
           });
-          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
+          paymentNotificationQueued = true;
         } catch (err) {
           showToast(`Payment saved, but notification could not be queued: ${String(err)}`, 'error');
         }
+      }
+      if (sessionMode === 'supabase' && paymentNotificationQueued) {
+        queuePushDelivery(data.profile.id, paymentNotification, data.profile.pushNotificationsEnabled,
+          msg => showToast(`Payment saved; push delivery failed: ${msg}`, 'error'));
+        if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
       }
       setData(prev => ({
         ...prev,
@@ -2029,7 +2072,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       showToast('Subscription payment recorded', 'success');
       return true;
     },
-    [data.profile.currency, data.profile.id, data.subscriptions, data.wallets, isOnline, sessionMode, showToast],
+    [data.profile.currency, data.profile.id, data.profile.pushNotificationsEnabled, data.subscriptions, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const reverseSubscriptionPayment = useCallback(
@@ -2204,7 +2247,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       });
       if (!hasDuplicateNotification(data.notifications, billNotification.dedupeKey)) {
         queueNotificationRecord(data.profile.id, billNotification, isOnline,
-          msg => showToast(`Bill saved; notification sync pending: ${msg}`, 'error'));
+          msg => showToast(`Bill saved; notification sync pending: ${msg}`, 'error'), sessionMode === 'supabase', data.profile.pushNotificationsEnabled);
       }
       setData(prev => ({
         ...prev,
@@ -2217,7 +2260,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       showToast('Bill marked as paid', 'success');
 
     },
-    [data.bills, data.categories, data.notifications, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+    [data.bills, data.categories, data.notifications, data.profile.id, data.profile.pushNotificationsEnabled, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const deleteBill = useCallback(
@@ -2352,7 +2395,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       });
       if (!hasDuplicateNotification(data.notifications, repayNotif.dedupeKey)) {
         queueNotificationRecord(data.profile.id, repayNotif, isOnline,
-          msg => showToast(`Repayment saved; notification sync pending: ${msg}`, 'error'));
+          msg => showToast(`Repayment saved; notification sync pending: ${msg}`, 'error'), sessionMode === 'supabase', data.profile.pushNotificationsEnabled);
       }
       setData(prev => ({
         ...prev,
@@ -2368,7 +2411,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       showToast('Repayment recorded', 'success');
 
     },
-    [data.loans, data.notifications, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+    [data.loans, data.notifications, data.profile.id, data.profile.pushNotificationsEnabled, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const recordLoanAdjustment = useCallback(
@@ -2416,7 +2459,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       });
       if (!hasDuplicateNotification(data.notifications, adjustmentNotification.dedupeKey)) {
         queueNotificationRecord(data.profile.id, adjustmentNotification, isOnline,
-          msg => showToast(`Loan updated; notification sync pending: ${msg}`, 'error'));
+          msg => showToast(`Loan updated; notification sync pending: ${msg}`, 'error'), sessionMode === 'supabase', data.profile.pushNotificationsEnabled);
       }
       setData(prev => ({
         ...prev,
@@ -2427,7 +2470,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       }));
       showToast(txType === 'interest' ? 'Interest entry recorded' : 'Loan adjustment recorded', 'info');
     },
-    [data.loans, data.notifications, data.profile.id, isOnline, sessionMode, showToast],
+    [data.loans, data.notifications, data.profile.id, data.profile.pushNotificationsEnabled, isOnline, sessionMode, showToast],
   );
 
   const deleteLoan = useCallback(
@@ -2660,6 +2703,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       payload: Record<string, unknown>;
       match?: Record<string, unknown>;
     },
+    flush = true,
   ): boolean => {
     if (sessionMode !== 'supabase' || !supabase) return true;
     try {
@@ -2671,7 +2715,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         ...(mutation.match ? { match: mutation.match } : {}),
         queuedAt: new Date().toISOString(),
       });
-      if (isOnline) {
+      if (isOnline && flush) {
         void flushOfflineQueue(data.profile.id).catch(err =>
           showToast(`Notification sync pending: ${err instanceof Error ? err.message : String(err)}`, 'error'),
         );
@@ -2772,12 +2816,17 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           dedupe_key: record.dedupeKey ?? null,
           entity_id: record.entityId ?? null,
         },
-      })) return;
+      }, false)) return;
+      if (sessionMode === 'supabase') {
+        queuePushDelivery(data.profile.id, record, data.profile.pushNotificationsEnabled,
+          msg => showToast(`Notification saved; push delivery failed: ${msg}`, 'error'));
+        if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
+      }
       setData(prev => hasDuplicateNotification(prev.notifications, draft.dedupeKey)
         ? prev
         : { ...prev, notifications: [record, ...prev.notifications] });
     },
-    [data.notifications, data.profile.id, queueNotificationMutation],
+    [data.notifications, data.profile.id, data.profile.pushNotificationsEnabled, isOnline, queueNotificationMutation, sessionMode, showToast],
   );
 
   const deleteNotification = useCallback(
@@ -2897,6 +2946,43 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     })) return;
     setData(prev => ({ ...prev, notifications: [] }));
   }, [data.notifications.length, data.profile.id, queueNotificationMutation]);
+
+  const retryPushNotification = useCallback(async (id: string) => {
+    const notification = data.notifications.find(item => item.id === id);
+    if (!notification) return;
+    if (!data.profile.pushNotificationsEnabled) {
+      showToast('Enable push notifications in Settings first.', 'info'); return;
+    }
+    if (sessionMode !== 'supabase' || !supabase) {
+      showToast('Sign in to retry push delivery.', 'info'); return;
+    }
+    if (!isOnline) {
+      showToast('Connect to the internet before retrying push delivery.', 'error'); return;
+    }
+    try {
+      await flushOfflineQueue(data.profile.id);
+      const { data: result, error } = await supabase.functions.invoke('send-push', {
+        body: {
+          userId: data.profile.id,
+          notificationId: notification.id,
+          title: notification.title,
+          body: notification.body,
+          actionRoute: notification.actionRoute ?? 'overview',
+        },
+      });
+      if (error) throw error;
+      showToast(
+        result?.sent > 0
+          ? `Push sent to ${result.sent} device(s)`
+          : result?.failed > 0
+            ? `Push failed on ${result.failed} device(s)`
+            : 'No active device subscription needs delivery.',
+        result?.failed > 0 ? 'error' : 'success',
+      );
+    } catch (err) {
+      showToast(`Push retry failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  }, [data.notifications, data.profile.id, data.profile.pushNotificationsEnabled, isOnline, sessionMode, showToast]);
 
   // Reminders & Web Push
   const addReminder = useCallback(
@@ -3533,6 +3619,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       markAllNotificationsRead,
       deleteNotification,
       clearAllNotifications,
+      retryPushNotification,
       addReminder,
       updateReminder,
       deleteReminder,
@@ -3629,6 +3716,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       markAllNotificationsRead,
       deleteNotification,
       clearAllNotifications,
+      retryPushNotification,
       addReminder,
       updateReminder,
       deleteReminder,

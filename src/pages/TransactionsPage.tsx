@@ -11,7 +11,7 @@ import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { NegativeBalanceConfirmModal } from '../components/modals/NegativeBalanceConfirmModal';
 import type { Transaction, TransactionType } from '../types/ledger';
 
-type FeedSource = 'transaction' | 'loan' | 'goal' | 'challenge' | 'investment' | 'bill' | 'subscription';
+type FeedSource = 'transaction' | 'loan' | 'goal' | 'challenge' | 'investment' | 'bill' | 'subscription' | 'recurring-transfer';
 type FeedType = TransactionType | 'other';
 
 interface FeedItem {
@@ -81,11 +81,12 @@ export function TransactionsPage({
     for (const tx of data.transactions) {
       const wallet = walletMap.get(tx.walletId);
       const destination = tx.toWalletId ? walletMap.get(tx.toWalletId) : undefined;
-      const linkedSource: FeedSource = tx.financialRecordKind ?? 'transaction';
-      const linkedSourceLabel = tx.financialRecordKind === 'loan' ? 'Loan payment'
-        : tx.financialRecordKind === 'bill' ? 'Bill payment'
-          : tx.financialRecordKind === 'challenge' ? 'Savings challenge'
-            : tx.financialRecordKind === 'subscription' ? 'Subscription payment' : 'Wallet';
+      const linkedSource: FeedSource = tx.isRecurring ? 'recurring-transfer' : tx.financialRecordKind ?? 'transaction';
+      const linkedSourceLabel = tx.isRecurring ? 'Recurring transfer'
+        : tx.financialRecordKind === 'loan' ? 'Loan payment'
+          : tx.financialRecordKind === 'bill' ? 'Bill payment'
+            : tx.financialRecordKind === 'challenge' ? 'Savings challenge'
+              : tx.financialRecordKind === 'subscription' ? 'Subscription payment' : 'Wallet';
       rows.push({
         id: tx.id,
         key: `transaction:${tx.id}`,
@@ -315,6 +316,7 @@ export function TransactionsPage({
               <option value="investment">Investments</option>
               <option value="bill">Bills</option>
               <option value="subscription">Subscriptions</option>
+              <option value="recurring-transfer">Recurring transfers</option>
             </select>
             <select aria-label="Filter by wallet" value={walletFilter} onChange={(e) => setWalletFilter(e.target.value)} className="ledger-field">
               <option value="all">All wallets</option>
