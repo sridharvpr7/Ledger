@@ -359,6 +359,16 @@ Deno.serve(async (req) => {
         const draft=pending.draft as Record<string,unknown>;
         if(pending.status!=='pending'||new Date(pending.expires_at).getTime()<=Date.now()){await answerCallbackQuery(botToken,cq.id,'Draft expired or unavailable.');return new Response('OK',{status:200});}
         if(draft.clarification){await answerCallbackQuery(botToken,cq.id,'Please clarify first.');await sendTelegramMessage(botToken,chatId,String(draft.clarification));return new Response('OK',{status:200});}
+        if(!draft.category_id){
+          await answerCallbackQuery(botToken,cq.id,'Choose an existing category first.');
+          const {data: categories}=await supabase.from('categories').select('id,name')
+            .eq('user_id',linked.userId).eq('type',draft.transaction_type).order('sort_order').order('name').limit(20);
+          if(!categories?.length){await sendTelegramMessage(botToken,chatId,'⚠️ No matching existing categories found. Create a category in EXPENSA first.');}
+          else await sendTelegramMessage(botToken,chatId,'📂 Choose one of your existing categories before saving:',{
+            inline_keyboard:categories.map(category=>[{text:String(category.name).slice(0,55),callback_data:`voice_set_category:${encodeUuid(String(pending.id))}:${encodeUuid(String(category.id))}`}]),
+          });
+          return new Response('OK',{status:200});
+        }
         if(!draft.wallet_id){
           const {data: wallets}=await supabase.from('wallets').select('id,name').eq('user_id',linked.userId).order('sort_order').order('name');
           await answerCallbackQuery(botToken,cq.id,'Select an account first.');
@@ -414,6 +424,13 @@ Deno.serve(async (req) => {
         }
 
         const extracted = pending.extracted_data as ExtractedReceiptData;
+        if (!extracted.categoryId) {
+          await answerCallbackQuery(botToken, cq.id, 'Choose an existing category first.');
+          await sendTelegramMessage(botToken, chatId, '📂 Please choose one of your existing expense categories before saving this receipt.', {
+            inline_keyboard: [[{ text: 'Choose Existing Category', callback_data: `rcpt_category:${encodeUuid(String(pending.id))}` }]],
+          });
+          return new Response('OK', { status: 200 });
+        }
         if (!extracted.amount || extracted.amount <= 0) {
           await answerCallbackQuery(botToken, cq.id, 'Please set a valid amount first.');
           await sendTelegramMessage(botToken, chatId, '⚠️ Amount is unclear. Tap <b>Edit Details</b> to set the amount.');
