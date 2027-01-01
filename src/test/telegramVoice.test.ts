@@ -194,6 +194,7 @@ describe('Telegram voice transaction foundation', () => {
       .toEqual({ date: '2026-12-31', time: '09:15' });
     expect(hasExplicitSpokenTime('Nethu 4:30 PM tea 45 rupees')).toBe(true);
     expect(hasExplicitSpokenTime('Tea at 4')).toBe(true);
+    expect(hasExplicitSpokenTime('நேத்து காலை 9 மணிக்கு tea')).toBe(true);
   });
 
   it('validates local times and falls back to profile-local current time', () => {
