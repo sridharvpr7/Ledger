@@ -5,7 +5,7 @@ import {
   transcribeTelegramVoice,
 } from '../../supabase/functions/_shared/telegramVoice';
 import { decodeUuid, encodeUuid } from '../../supabase/functions/_shared/telegramFlow';
-import { getLocalDateTimeParts, resolveVoiceDateTime, normalizeLocalTime } from '../../supabase/functions/_shared/telegramDateTime';
+import { getLocalDateTimeParts, resolveVoiceDateTime, normalizeLocalTime, hasExplicitSpokenTime } from '../../supabase/functions/_shared/telegramDateTime';
 
 function geminiResponse(text: string): Response {
   return new Response(JSON.stringify({
@@ -179,6 +179,15 @@ describe('Telegram voice transaction foundation', () => {
     const now = new Date('2027-01-01T03:45:00.000Z');
     expect(resolveVoiceDateTime('நேத்து dinner 200', null, null, now, 'Asia/Kolkata').date).toBe('2026-12-31');
     expect(resolveVoiceDateTime('இன்னைக்கு tea 40', '2026-01-01', null, now, 'Asia/Kolkata').date).toBe('2027-01-01');
+  });
+
+  it('does not accept a model-generated time when the transcript has no time phrase', () => {
+    const now = new Date('2027-01-01T03:45:00.000Z');
+    expect(hasExplicitSpokenTime('Nethu tea 45 rooba')).toBe(false);
+    expect(resolveVoiceDateTime('Nethu tea 45 rooba', '2027-01-01', '16:30', now, 'Asia/Kolkata'))
+      .toEqual({ date: '2026-12-31', time: '09:15' });
+    expect(hasExplicitSpokenTime('Nethu 4:30 PM tea 45 rupees')).toBe(true);
+    expect(hasExplicitSpokenTime('Tea at 4')).toBe(true);
   });
 
   it('validates local times and falls back to profile-local current time', () => {
