@@ -97,30 +97,27 @@ export function computeLoanSchedule(params: {
 export function computeLoanRepaymentBreakdown(
   loan: Pick<Loan, 'totalAmount' | 'remainingAmount' | 'interestRate' | 'interestRatePeriod' | 'calculationMethod'>,
   paymentAmount: number,
-): { principalAmount: number; interestAmount: number; nextRemainingBalance: number } {
+): { principalAmount: number; interestAmount: number; nextRemainingBalance: number; excessAmount: number } {
   const cleanPayment = roundMoney(Math.max(0, paymentAmount));
   if (cleanPayment <= 0 || loan.remainingAmount <= 0) {
-    return { principalAmount: 0, interestAmount: 0, nextRemainingBalance: loan.remainingAmount };
+    return { principalAmount: 0, interestAmount: 0, nextRemainingBalance: loan.remainingAmount, excessAmount: cleanPayment };
   }
   const rate = Math.max(0, loan.interestRate ?? 0);
   const method = rate === 0 ? 'zero_interest' : (loan.calculationMethod ?? 'reducing_balance');
   const monthlyRate =
     (loan.interestRatePeriod ?? 'annual') === 'annual' ? rate / 12 / 100 : rate / 100;
 
-  let interestAmount = 0;
+  let interestDue = 0;
   if (method === 'reducing_balance' && monthlyRate > 0) {
-    interestAmount = Math.min(cleanPayment, roundMoney(loan.remainingAmount * monthlyRate));
+    interestDue = roundMoney(loan.remainingAmount * monthlyRate);
   } else if (method === 'flat' && monthlyRate > 0) {
     // Flat interest is calculated on the original principal, not the declining balance.
-    interestAmount = Math.min(cleanPayment, roundMoney(loan.totalAmount * monthlyRate));
+    interestDue = roundMoney(loan.totalAmount * monthlyRate);
   }
-  const rawPrincipal = roundMoney(Math.max(0, cleanPayment - interestAmount));
-  const principalAmount = Math.min(loan.remainingAmount, rawPrincipal > 0 ? rawPrincipal : cleanPayment);
+  const interestAmount = Math.min(cleanPayment, interestDue);
+  const principalAmount = Math.min(loan.remainingAmount, roundMoney(Math.max(0, cleanPayment - interestAmount)));
   const nextRemainingBalance = roundMoney(Math.max(0, loan.remainingAmount - principalAmount));
+  const excessAmount = roundMoney(Math.max(0, cleanPayment - interestDue - loan.remainingAmount));
 
-  return {
-    principalAmount,
-    interestAmount: roundMoney(Math.max(0, Math.min(interestAmount, cleanPayment - principalAmount))),
-    nextRemainingBalance,
-  };
+  return { principalAmount, interestAmount, nextRemainingBalance, excessAmount };
 }
