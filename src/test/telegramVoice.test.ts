@@ -3,6 +3,7 @@ import {
   extractVoiceTransaction,
   transcribeTelegramVoice,
 } from '../../supabase/functions/_shared/telegramVoice';
+import { decodeUuid, encodeUuid } from '../../supabase/functions/_shared/telegramFlow';
 
 function geminiResponse(text: string): Response {
   return new Response(JSON.stringify({
@@ -136,6 +137,18 @@ describe('Telegram voice transaction foundation', () => {
     const draft = await extractVoiceTransaction('Spent 50 on tea on February 31', [], 'INR', '2027-01-01');
     expect(draft.transaction_date).toBeNull();
     expect(draft.clarification).toContain('date');
+  });
+
+  it('keeps compact voice callback identifiers within Telegram 64-byte limits', () => {
+    const pendingId = encodeUuid('11111111-1111-4111-8111-111111111111');
+    const walletId = encodeUuid('22222222-2222-4222-8222-222222222222');
+    const callbacks = [
+      `voice_wallet:${pendingId}:${walletId}`,
+      `voice_set_category:${pendingId}:${walletId}`,
+      `voice_field:${pendingId}:transaction_type`,
+    ];
+    expect(decodeUuid(pendingId)).toBe('11111111-1111-4111-8111-111111111111');
+    expect(callbacks.every((value) => new TextEncoder().encode(value).byteLength <= 64)).toBe(true);
   });
 
 });
