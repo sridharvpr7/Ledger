@@ -13,6 +13,7 @@ const FILTERS: ReadonlyArray<{ id: 'all' | NotificationKind; label: string }> = 
   { id: 'debt', label: 'Debts' },
   { id: 'transaction', label: 'Activity' },
   { id: 'bill', label: 'Bills' },
+  { id: 'system', label: 'System' },
 ];
 
 export function NotificationsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -21,6 +22,7 @@ export function NotificationsModal({ open, onClose }: { open: boolean; onClose: 
     markNotificationRead,
     markAllNotificationsRead,
     deleteNotification,
+    clearAllNotifications,
     setRoute,
   } = useLedger();
   const [filter, setFilter] = useState<'all' | NotificationKind>('all');
@@ -136,14 +138,26 @@ export function NotificationsModal({ open, onClose }: { open: boolean; onClose: 
         )}
 
         {data.notifications.length > 0 && (
-          <button
-            type="button"
-            onClick={markAllNotificationsRead}
-            className="w-full text-[13px] font-medium pt-1"
-            style={{ color: 'var(--text)' }}
-          >
-            Mark all as read
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <button
+              type="button"
+              onClick={markAllNotificationsRead}
+              className="text-[13px] font-medium"
+              style={{ color: 'var(--text)' }}
+            >
+              Mark all as read
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm('Clear all notifications? This cannot be undone.')) clearAllNotifications();
+              }}
+              className="text-[13px] font-medium"
+              style={{ color: 'var(--neg)' }}
+            >
+              Clear all
+            </button>
+          </div>
         )}
       </div>
     </Modal>
