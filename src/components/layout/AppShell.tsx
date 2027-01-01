@@ -60,6 +60,7 @@ const PLANNING_MENU: NavItem[] = [
   { id: 'bills', label: 'Bills & reminders', icon: FileText },
   { id: 'reminders', label: 'Reminders & alerts', icon: Clock },
   { id: 'loans', label: 'Loans & debts', icon: HandCoins },
+  { id: 'receivables', label: 'Money to collect', icon: HandCoins },
   { id: 'categories', label: 'Categories', icon: Tag },
 ];
 
@@ -84,6 +85,7 @@ const PAGE_TITLES: Record<AppRoute, string> = {
   bills: 'Bills & reminders',
   reminders: 'Reminders & alerts',
   loans: 'Loans & debts',
+  receivables: 'Money to collect',
   categories: 'Categories',
   insights: 'AI financial insights',
   settings: 'Settings',
