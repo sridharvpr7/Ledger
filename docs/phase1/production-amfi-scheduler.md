@@ -4,25 +4,47 @@
 
 Production `amfi-nav-sync` is active with gateway JWT verification disabled. Its handler requires the exact `Authorization: Bearer <CRON_SECRET>` value and fails closed when the secret is absent or mismatched. It does not accept the Supabase service-role key as a substitute.
 
-## Proposed external scheduler
+The owner confirmed on 2027-01-01 that the same dedicated high-entropy value was saved directly in:
+- Production Supabase Edge Function secret `CRON_SECRET`.
+- GitHub Actions repository secret `EXPENSA_AMFI_CRON_SECRET`.
 
-The companion workflow `.github/workflows/production-amfi-nav-sync.yml` invokes the Production function:
+Secret values are intentionally not recorded in source, logs, or this document.
+
+## Active external scheduler
+
+The workflow `.github/workflows/production-amfi-nav-sync.yml` is merged into `main` (PR #89) and enabled:
 - Schedule: weekdays at 18:00 UTC (23:30 India Standard Time).
 - Manual trigger: GitHub Actions `workflow_dispatch`.
 - Concurrency: one invocation at a time.
 - Retries: up to two retries for transient curl failures.
 - Response acceptance: the JSON response must contain `ok: true`.
 
-The workflow is intentionally not merged/activated until the repository owner configures the GitHub Actions repository secret `EXPENSA_AMFI_CRON_SECRET` with the exact same value as the Production Supabase `CRON_SECRET`. Configure it directly in GitHub Settings → Secrets and variables → Actions. Never paste the value into ChatGPT, commit it, or print it in workflow logs. Once configured, verify it with a manual workflow dispatch and confirm that `public.amfi_sync_status.last_success_at`, `latest_nav_date`, and `schemes_processed` update.
+## Verified invocation — 2027-01-01
 
-## Verification still required
+A manual dispatch on `main` completed successfully:
+- Workflow run: [#53090211774](https://github.com/sridharvpr7/Ledger/actions/runs/53090211774).
+- Job: `Invoke authenticated Production AMFI sync`.
+- Result: success in 53 seconds.
 
-1. Confirm the Production Supabase `CRON_SECRET` exists without revealing its value.
-2. Configure the matching GitHub Actions secret.
-3. Merge the workflow only after the secret is configured and the branch CI passes.
-4. Confirm the manual caller succeeds and the AMFI status row updates.
-5. Monitor scheduled runs and failures; do not mark the scheduler complete from the workflow file alone.
+Production database postflight after the run:
+- `amfi_sync_status.last_success_at`: `2027-01-01 04:45:38.51+00`.
+- `latest_nav_date`: `2026-12-31`.
+- `schemes_processed`: `14335`.
+- `last_error`: `NULL`.
+- `mutual_fund_schemes` rows: `14335`.
+- `mutual_fund_nav_history` rows: `14419`.
+- Latest persisted NAV date: `2026-12-31`.
+
+This confirms the authenticated caller and the Production upsert/persistence path. Continue monitoring scheduled runs; one successful manual dispatch does not prove every future scheduled invocation will succeed.
+
+## Related Telegram schedulers
+
+Production separately has active `pg_cron` jobs:
+- `process-reminders`: every minute.
+- `telegram-budget-alerts`: every five minutes.
+
+Both invoke their Edge Functions using the Vault-held `expensa_service_role_key` as the service-role JWT. This is separate from the dedicated AMFI `CRON_SECRET` contract. No secret values are included here.
 
 ## Scope
 
-This workflow only invokes the existing AMFI sync endpoint. It does not deploy Edge Functions, alter secrets, enable database extensions, change the database schema, or publish an app release. It does not configure a caller for `telegram-budget-alerts`; that function's owner and schedule remain to be identified separately.
+The AMFI workflow only invokes the existing sync endpoint. It does not deploy Edge Functions, alter secrets, change the database schema, or publish an app release. The sync is an idempotent/upsert refresh of scheme and NAV data.
