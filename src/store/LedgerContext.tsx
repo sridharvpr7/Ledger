@@ -2008,7 +2008,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       const applied = Math.min(Math.round(amount * 100) / 100, loan.remainingAmount);
       if (applied <= 0) return;
       const breakdown = computeLoanRepaymentBreakdown(loan, applied);
-      const nextRemaining = Math.max(0, addMoney(loan.remainingAmount, -applied));
+      const nextRemaining = breakdown.nextRemainingBalance;
       const wallet = loan.walletId
         ? data.wallets.find((w) => w.id === loan.walletId)
         : data.wallets[0];
