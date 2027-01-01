@@ -12,6 +12,7 @@ import {
   shouldCreateAiCategory,
 } from '../../supabase/functions/_shared/aiCategoryRules';
 import { normalizeExtractedReceipt } from '../../supabase/functions/_shared/receiptNormalizer';
+import { resolveOrCreateReceiptCategory } from '../../supabase/functions/_shared/aiCategoryResolver';
 import webhookSrc from '../../supabase/functions/telegram-webhook/index.ts?raw';
 import aiCatSql from '../../supabase/migrations/20261228083401_ai_category_metadata_and_dedupe.sql?raw';
 import repoSrc from '../lib/supabaseRepo.ts?raw';
@@ -152,6 +153,116 @@ describe('AI Receipt Category Resolution & Concurrency Safety', () => {
     const snippet = webhookSrc.slice(rcptConfirmIdx, rcptConfirmIdx + 10000);
     expect(snippet).toContain('confirm_telegram_receipt');
     expect(snippet).toContain('p_category_id:');
+  });
+});
+
+describe('Receipt OCR AI category creation', () => {
+  const receipt = {
+    merchant: 'Paws Veterinary Clinic',
+    amount: 1200,
+    currency: 'INR' as const,
+    date: '2027-01-01',
+    items: [{ name: 'Vaccination', price: 1200 }],
+    suggestedCategory: null,
+    proposedNewCategory: 'Pet Care',
+    uncertainFields: [],
+  };
+
+  it('reuses a matching existing category without calling the creation RPC', async () => {
+    let rpcCalled = false;
+    const supabase = {
+      rpc: async () => {
+        rpcCalled = true;
+        return { data: null, error: null };
+      },
+    } as never;
+    const result = await resolveOrCreateReceiptCategory(
+      supabase,
+      'user-1',
+      'expense',
+      { ...receipt, suggestedCategory: 'Food' },
+      [{ id: 'cat-food', name: 'Food & Dining', type: 'expense' }],
+    );
+    expect(result).toEqual({
+      categoryId: 'cat-food',
+      categoryName: 'Food & Dining',
+      createdByAi: false,
+    });
+    expect(rpcCalled).toBe(false);
+  });
+
+  it('creates a specific category through the safe RPC when no existing category matches', async () => {
+    let rpcArgs: Record<string, unknown> | null = null;
+    const supabase = {
+      rpc: async (_name: string, args: Record<string, unknown>) => {
+        rpcArgs = args;
+        return {
+          data: { created: true, id: 'cat-pet', name: 'Pet Care', is_ai_created: true },
+          error: null,
+        };
+      },
+    } as never;
+    const result = await resolveOrCreateReceiptCategory(
+      supabase,
+      'user-1',
+      'expense',
+      receipt,
+      [{ id: 'cat-food', name: 'Food & Dining', type: 'expense' }],
+    );
+    expect(rpcArgs).toEqual({
+      p_user_id: 'user-1',
+      p_name: 'Pet Care',
+      p_type: 'expense',
+      p_icon: 'sparkles',
+      p_color: '#A791FF',
+    });
+    expect(result).toEqual({
+      categoryId: 'cat-pet',
+      categoryName: 'Pet Care',
+      createdByAi: true,
+    });
+  });
+
+  it('does not create generic categories or create when receipt evidence is incomplete', async () => {
+    let calls = 0;
+    const supabase = {
+      rpc: async () => {
+        calls += 1;
+        return { data: null, error: null };
+      },
+    } as never;
+    const generic = await resolveOrCreateReceiptCategory(
+      supabase,
+      'user-1',
+      'expense',
+      { ...receipt, proposedNewCategory: 'Other' },
+      [],
+    );
+    const incomplete = await resolveOrCreateReceiptCategory(
+      supabase,
+      'user-1',
+      'expense',
+      { ...receipt, amount: null },
+      [],
+    );
+    expect(generic.categoryId).toBeNull();
+    expect(incomplete.categoryId).toBeNull();
+    expect(calls).toBe(0);
+  });
+
+  it('keeps the receipt reviewable if the safe category RPC fails', async () => {
+    const supabase = {
+      rpc: async () => ({ data: null, error: { message: 'RPC unavailable' } }),
+    } as never;
+    const result = await resolveOrCreateReceiptCategory(
+      supabase,
+      'user-1',
+      'expense',
+      receipt,
+      [],
+    );
+    expect(result.categoryId).toBeNull();
+    expect(result.createdByAi).toBe(false);
   });
 });
 
