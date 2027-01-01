@@ -107,7 +107,7 @@ export function LoansPage({
     if (!repayLoanId || !Number.isFinite(num) || num <= 0) return;
     const loan = data.loans.find((l) => l.id === repayLoanId);
     if (loan && loan.direction === 'owed_by_me') {
-      const applied = Math.min(Math.round(num * 100) / 100, loan.remainingAmount);
+      const applied = Math.round(num * 100) / 100;
       const targetWallet = loan.walletId
         ? data.wallets.find((w) => w.id === loan.walletId)
         : data.wallets[0];
