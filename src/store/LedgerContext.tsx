@@ -257,9 +257,10 @@ function queueNotificationRecord(
   record: ReturnType<typeof buildNotificationRecord>,
   isOnline: boolean,
   onError: (message: string) => void,
+  persistToCloud = true,
   pushEnabled = false,
 ): void {
-  if (!supabase || !userId) return;
+  if (!supabase || !userId || !persistToCloud) return;
   try {
     enqueueOfflineMutation(userId, {
       id: makeId('mutation'),
@@ -1770,7 +1771,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       for (const notification of notificationRecords) {
         if (!hasDuplicateNotification(data.notifications, notification.dedupeKey)) {
           queueNotificationRecord(data.profile.id, notification, isOnline,
-            msg => showToast(`Goal saved; notification sync pending: ${msg}`, 'error'));
+            msg => showToast(`Goal saved; notification sync pending: ${msg}`, 'error'), sessionMode === 'supabase', data.profile.pushNotificationsEnabled);
         }
       }
       setData(prev => ({
@@ -1784,7 +1785,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       }));
       showToast('Contribution added to goal', 'success');
     },
-    [data.goals, data.notifications, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+    [data.goals, data.notifications, data.profile.id, data.profile.pushNotificationsEnabled, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const deleteGoal = useCallback(
@@ -2227,7 +2228,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       });
       if (!hasDuplicateNotification(data.notifications, billNotification.dedupeKey)) {
         queueNotificationRecord(data.profile.id, billNotification, isOnline,
-          msg => showToast(`Bill saved; notification sync pending: ${msg}`, 'error'));
+          msg => showToast(`Bill saved; notification sync pending: ${msg}`, 'error'), sessionMode === 'supabase', data.profile.pushNotificationsEnabled);
       }
       setData(prev => ({
         ...prev,
@@ -2240,7 +2241,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       showToast('Bill marked as paid', 'success');
 
     },
-    [data.bills, data.categories, data.notifications, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+    [data.bills, data.categories, data.notifications, data.profile.id, data.profile.pushNotificationsEnabled, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const deleteBill = useCallback(
@@ -2375,7 +2376,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       });
       if (!hasDuplicateNotification(data.notifications, repayNotif.dedupeKey)) {
         queueNotificationRecord(data.profile.id, repayNotif, isOnline,
-          msg => showToast(`Repayment saved; notification sync pending: ${msg}`, 'error'));
+          msg => showToast(`Repayment saved; notification sync pending: ${msg}`, 'error'), sessionMode === 'supabase', data.profile.pushNotificationsEnabled);
       }
       setData(prev => ({
         ...prev,
@@ -2391,7 +2392,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       showToast('Repayment recorded', 'success');
 
     },
-    [data.loans, data.notifications, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+    [data.loans, data.notifications, data.profile.id, data.profile.pushNotificationsEnabled, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const recordLoanAdjustment = useCallback(
@@ -2439,7 +2440,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       });
       if (!hasDuplicateNotification(data.notifications, adjustmentNotification.dedupeKey)) {
         queueNotificationRecord(data.profile.id, adjustmentNotification, isOnline,
-          msg => showToast(`Loan updated; notification sync pending: ${msg}`, 'error'));
+          msg => showToast(`Loan updated; notification sync pending: ${msg}`, 'error'), sessionMode === 'supabase', data.profile.pushNotificationsEnabled);
       }
       setData(prev => ({
         ...prev,
@@ -2450,7 +2451,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       }));
       showToast(txType === 'interest' ? 'Interest entry recorded' : 'Loan adjustment recorded', 'info');
     },
-    [data.loans, data.notifications, data.profile.id, isOnline, sessionMode, showToast],
+    [data.loans, data.notifications, data.profile.id, data.profile.pushNotificationsEnabled, isOnline, sessionMode, showToast],
   );
 
   const deleteLoan = useCallback(
