@@ -130,7 +130,7 @@ describe('Supabase dataset hydration', () => {
         query.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
           Promise.resolve({ data: [{
             id: 'schedule-1', from_wallet_id: 'wallet-a', to_wallet_id: 'wallet-b',
-            amount: '500.00', currency: 'INR', description: 'Monthly savings',
+            amount: '500.00', currency: 'INR', timezone: 'Asia/Kolkata', description: 'Monthly savings',
             cadence: 'monthly', start_at: '2027-01-01T09:00:00.000Z',
             next_run_at: '2027-02-01T09:00:00.000Z', end_at: null,
             status: 'active', allow_negative: false,
@@ -156,7 +156,7 @@ describe('Supabase dataset hydration', () => {
     const dataset = await fetchOrSeedUserDataset('user-recurring', 'test@example.com', 'Test User');
     expect(dataset.recurringWalletTransfers).toEqual([{
       id: 'schedule-1', fromWalletId: 'wallet-a', toWalletId: 'wallet-b',
-      amount: 500, currency: 'INR', description: 'Monthly savings',
+      amount: 500, currency: 'INR', timezone: 'Asia/Kolkata', description: 'Monthly savings',
       cadence: 'monthly', startAt: '2027-01-01T09:00:00.000Z',
       nextRunAt: '2027-02-01T09:00:00.000Z', endAt: undefined,
       status: 'active', allowNegative: false,
