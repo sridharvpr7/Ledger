@@ -38,6 +38,7 @@ import {
   extractVoiceTransaction,
   transcribeTelegramVoice,
 } from '../_shared/telegramVoice.ts';
+import { getLocalDateTimeParts, resolveVoiceDateTime, normalizeLocalTime, isValidLocalDate } from '../_shared/telegramDateTime.ts';
 import {
   resolveOrCreateReceiptCategory,
   resolveOrCreateVoiceCategory,
@@ -64,6 +65,7 @@ function formatReceiptPreview(d: ExtractedReceiptData): string {
     `<b>Amount:</b> ${d.amount !== null ? formatCurrency(d.amount, d.currency) : 'Unclear'}`,
     `<b>Category:</b> ${escapeTelegramHtml(String(d.categoryName ?? d.suggestedCategory ?? 'Uncategorized'))}${d.categoryCreatedByAi ? ' <i>(AI Created)</i>' : ''}`,
     `<b>Date:</b> ${escapeTelegramHtml(d.date ?? 'Unclear')}`,
+    `<b>Time:</b> ${escapeTelegramHtml(d.time ?? 'Unclear')}`,
     `<b>Payment:</b> ${escapeTelegramHtml(d.paymentMethod ?? 'Unspecified')}`,
     d.tax ? `<b>Tax:</b> ${formatCurrency(d.tax, d.currency)}` : null,
     d.discount ? `<b>Discount:</b> ${formatCurrency(d.discount, d.currency)}` : null,
@@ -129,6 +131,7 @@ function voicePreview(draft: Record<string, unknown>, transcription: string, wal
     `<b>Description:</b> ${escapeTelegramHtml(String(draft.description ?? 'Not identified'))}`,
     `<b>Category:</b> ${escapeTelegramHtml(String(draft.category_name ?? 'Not selected'))}${draft.category_created_by_ai ? ' <i>(AI Created)</i>' : ''}`,
     `<b>Date:</b> ${escapeTelegramHtml(String(draft.transaction_date ?? 'Needs clarification'))}`,
+    `<b>Time:</b> ${escapeTelegramHtml(String(draft.transaction_time ?? 'Needs clarification'))}`,
     `<b>Account:</b> ${escapeTelegramHtml(walletName ?? 'Not selected')}`,
     `<b>Language:</b> ${escapeTelegramHtml(String(draft.detected_language ?? 'Unknown'))}`,
     `<b>Confidence:</b> ${typeof draft.confidence === 'number' ? Math.round(draft.confidence * 100) + '%' : 'Uncertain'}`,
@@ -194,6 +197,7 @@ Deno.serve(async (req) => {
       update_id?: number;
       message?: {
         message_id: number;
+        date?: number;
         from?: { id: number; username?: string; first_name?: string };
         chat: { id: number };
         text?: string;
@@ -283,6 +287,7 @@ Deno.serve(async (req) => {
         await sendTelegramMessage(botToken,chatId,'Choose a field to edit:',{inline_keyboard:[
           [{text:'Amount',callback_data:`voice_field:${encodeUuid(targetId)}:amount`},{text:'Type',callback_data:`voice_field:${encodeUuid(targetId)}:transaction_type`}],
           [{text:'Description',callback_data:`voice_field:${encodeUuid(targetId)}:description`},{text:'Date',callback_data:`voice_field:${encodeUuid(targetId)}:transaction_date`}],
+          [{text:'Time',callback_data:`voice_field:${encodeUuid(targetId)}:transaction_time`}],
           [{text:'Category',callback_data:`voice_category:${encodeUuid(targetId)}`},{text:'Account',callback_data:`voice_wallets:${encodeUuid(targetId)}`}],
           [{text:'Currency',callback_data:`voice_field:${encodeUuid(targetId)}:currency`}],
         ]});
@@ -329,14 +334,14 @@ Deno.serve(async (req) => {
         return new Response('OK',{status:200});
       }
       if (action === 'voice_field' && targetId && extra) {
-        const allowed=['amount','transaction_type','description','transaction_date','currency'];
+        const allowed=['amount','transaction_type','description','transaction_date','transaction_time','currency'];
         if(!allowed.includes(extra)){await answerCallbackQuery(botToken,cq.id,'Invalid field.');return new Response('OK',{status:200});}
         const {data: pending}=await supabase.from('telegram_pending_voice_transactions').select('id,draft')
           .eq('id',targetId).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending').gt('expires_at',new Date().toISOString()).maybeSingle();
         if(!pending){await answerCallbackQuery(botToken,cq.id,'Draft expired.');return new Response('OK',{status:200});}
         const draft={...(pending.draft as Record<string,unknown>),editing_field:extra};
         await supabase.from('telegram_pending_voice_transactions').update({draft,status:'awaiting_details',updated_at:new Date().toISOString()}).eq('id',targetId).eq('user_id',linked.userId).eq('telegram_user_id',tgUserId).eq('status','pending');
-        const prompts:Record<string,string>={amount:'Send the new positive amount:',transaction_type:'Reply income or expense:',description:'Send the new description:',transaction_date:'Send the date as YYYY-MM-DD:',currency:'Send currency code: INR, USD, EUR or GBP'};
+        const prompts:Record<string,string>={amount:'Send the new positive amount:',transaction_type:'Reply income or expense:',description:'Send the new description:',transaction_date:'Send the date as YYYY-MM-DD:',transaction_time:'Send the time as HH:mm (24-hour format):',currency:'Send currency code: INR, USD, EUR or GBP'};
         await answerCallbackQuery(botToken,cq.id);
         await sendTelegramMessage(botToken,chatId,prompts[extra]);
         return new Response('OK',{status:200});
@@ -695,6 +700,7 @@ Deno.serve(async (req) => {
             ],
             [
               { text: 'Date', callback_data: `rcpt_field:${targetId}:date` },
+              { text: 'Time', callback_data: `rcpt_field:${targetId}:time` },
               { text: 'Payment', callback_data: `rcpt_field:${targetId}:payment` },
               { text: 'Notes', callback_data: `rcpt_field:${targetId}:notes` },
             ],
@@ -704,7 +710,7 @@ Deno.serve(async (req) => {
       }
 
       if (action === 'rcpt_field' && targetId && extra) {
-        const allowedFields = ['amount', 'merchant', 'category', 'date', 'payment', 'notes'];
+        const allowedFields = ['amount', 'merchant', 'category', 'date', 'time', 'payment', 'notes'];
         if (!allowedFields.includes(extra)) {
           await answerCallbackQuery(botToken, cq.id, 'Invalid receipt field.');
           return new Response('OK', { status: 200 });
@@ -730,7 +736,7 @@ Deno.serve(async (req) => {
         await sendTelegramMessage(
           botToken,
           chatId,
-          `✏️ Reply with the new <b>${extra}</b>${extra === 'date' ? ' (YYYY-MM-DD)' : ''}:`,
+          `✏️ Reply with the new <b>${extra}</b>${extra === 'date' ? ' (YYYY-MM-DD)' : extra === 'time' ? ' (HH:mm, 24-hour)' : ''}:`,
         );
         return new Response('OK', { status: 200 });
       }
@@ -1896,7 +1902,14 @@ Deno.serve(async (req) => {
       const transcript = await transcribeTelegramVoice(downloaded.bytes,downloaded.mimeType);
       const {data: cats}=await supabase.from('categories').select('id,name,type').eq('user_id',linked.userId).order('sort_order').order('name');
       const categoryRows=(cats??[]) as Array<{id:string;name:string;type:string}>;
-      const extracted=await extractVoiceTransaction(transcript.transcription,categoryRows.map(c=>c.name),currency,new Date().toLocaleDateString('en-CA',{timeZone:profile?.timezone||'UTC'}));
+      const timezone=String(profile?.timezone||'UTC');
+      const capturedAt=typeof msg.date==='number'?new Date(msg.date*1000):new Date();
+      const localNow=getLocalDateTimeParts(capturedAt,timezone);
+      const extracted=await extractVoiceTransaction(transcript.transcription,categoryRows.map(c=>c.name),currency,localNow.date,localNow.time);
+      const resolvedDateTime=resolveVoiceDateTime(transcript.transcription,extracted.transaction_date,extracted.transaction_time,capturedAt,timezone);
+      extracted.transaction_date=resolvedDateTime.date;
+      extracted.transaction_time=resolvedDateTime.time;
+      if(extracted.clarification==='What date should I use? Please say the date clearly.')extracted.clarification=null;
       const matched=categoryRows.find(c=>c.name===extracted.category&&c.type===extracted.transaction_type);
       const {data: wallets}=await supabase.from('wallets').select('id,name,currency').eq('user_id',linked.userId).order('sort_order').order('name');
       const walletRows=(wallets??[]) as Array<{id:string;name:string;currency:string}>;
@@ -1977,6 +1990,11 @@ Deno.serve(async (req) => {
         await sendTelegramMessage(botToken, chatId, `❌ ${extraction.error || 'Could not analyze receipt.'}`);
         return new Response('OK', { status: 200 });
       }
+      const receiptCapturedAt = typeof msg.date === 'number' ? new Date(msg.date * 1000) : new Date();
+      const receiptLocalNow = getLocalDateTimeParts(receiptCapturedAt, String(profile?.timezone || 'UTC'));
+      extraction.data.date = extraction.data.date && isValidLocalDate(extraction.data.date) ? extraction.data.date : receiptLocalNow.date;
+      extraction.data.time = normalizeLocalTime(extraction.data.time) ?? receiptLocalNow.time;
+      extraction.data.uncertainFields = extraction.data.uncertainFields.filter((field) => field !== 'date' && field !== 'time');
 
       const idempotencyKey = `tg-${update.update_id ?? msg.message_id}`;
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
@@ -2081,7 +2099,8 @@ Deno.serve(async (req) => {
         else if(field==='transaction_type'){const v=text.toLowerCase();valid=v==='income'||v==='expense';if(valid){if(draft.transaction_type!==v){draft.category_id=null;draft.category_name=null;}draft.transaction_type=v;}}
         else if(field==='description'){valid=text.length<=500&&text.trim().length>0;if(valid)draft.description=text.trim();}
         else if(field==='currency'){const v=text.trim().toUpperCase();valid=['INR','USD','EUR','GBP'].includes(v);if(valid){draft.currency=v;if(draft.wallet_id){const {data: oldWallet}=await supabase.from('wallets').select('currency').eq('id',draft.wallet_id).eq('user_id',linked.userId).maybeSingle();if(oldWallet?.currency!==v){draft.wallet_id=null;draft.wallet_name=null;}}}}
-        else if(field==='transaction_date'){const d=new Date(`${text}T00:00:00.000Z`);valid=/^\d{4}-\d{2}-\d{2}$/.test(text)&&!Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===text;if(valid)draft.transaction_date=text;}
+        else if(field==='transaction_date'){valid=isValidLocalDate(text);if(valid)draft.transaction_date=text;}
+        else if(field==='transaction_time'){const time=normalizeLocalTime(text);valid=Boolean(time);if(valid)draft.transaction_time=time;}
         else valid=false;
         if(!valid){await sendTelegramMessage(botToken,chatId,'⚠️ That value is invalid. Please try again using the requested format.');return new Response('OK',{status:200});}
         delete draft.editing_field;
@@ -2132,7 +2151,7 @@ Deno.serve(async (req) => {
 
         const d = { ...(editingReceipt.extracted_data as ExtractedReceiptData) };
         const field = editingReceipt.editing_field as string;
-        const allowedFields = ['amount', 'merchant', 'category', 'date', 'payment', 'notes'];
+        const allowedFields = ['amount', 'merchant', 'category', 'date', 'time', 'payment', 'notes'];
 
         if (!allowedFields.includes(field)) {
           await sendTelegramMessage(botToken, chatId, '⚠️ Invalid receipt field. Please reopen receipt editing.');
@@ -2180,6 +2199,13 @@ Deno.serve(async (req) => {
             return new Response('OK', { status: 200 });
           }
           d.date = value;
+        } else if (field === 'time') {
+          const value = normalizeLocalTime(text.trim());
+          if (!value) {
+            await sendTelegramMessage(botToken, chatId, '⚠️ Enter a valid time as HH:mm (24-hour format).');
+            return new Response('OK', { status: 200 });
+          }
+          d.time = value;
         } else if (field === 'payment') {
           const value = text.trim();
           if (!value || value.length > 80) {

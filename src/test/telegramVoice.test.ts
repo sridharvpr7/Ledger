@@ -5,6 +5,7 @@ import {
   transcribeTelegramVoice,
 } from '../../supabase/functions/_shared/telegramVoice';
 import { decodeUuid, encodeUuid } from '../../supabase/functions/_shared/telegramFlow';
+import { getLocalDateTimeParts, resolveVoiceDateTime, normalizeLocalTime, hasExplicitSpokenTime } from '../../supabase/functions/_shared/telegramDateTime';
 
 function geminiResponse(text: string): Response {
   return new Response(JSON.stringify({
@@ -116,6 +117,28 @@ describe('Telegram voice transaction foundation', () => {
     expect(draft.clarification).toBeNull();
   });
 
+  it('extracts an explicit spoken transaction time', async () => {
+    vi.stubGlobal('Deno', { env: { get: () => 'test-key' } });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(geminiResponse(JSON.stringify({
+      transaction_type: 'expense', amount: 45, currency: 'INR', description: 'Tea',
+      category: 'Food', transaction_date: '2027-01-01', transaction_time: '16:30',
+      detected_language: 'Tanglish', confidence: 0.96, clarification: null,
+    }))));
+    const draft = await extractVoiceTransaction('Innikki 4:30 PM tea 45 rooba', ['Food'], 'INR', '2027-01-01', '09:15');
+    expect(draft.transaction_time).toBe('16:30');
+  });
+
+  it('uses the supplied profile-local current time when voice has no spoken time', async () => {
+    vi.stubGlobal('Deno', { env: { get: () => 'test-key' } });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(geminiResponse(JSON.stringify({
+      transaction_type: 'expense', amount: 45, currency: 'INR', description: 'Tea',
+      category: 'Food', transaction_date: '2027-01-01', transaction_time: null,
+      detected_language: 'Tanglish', confidence: 0.96, clarification: null,
+    }))));
+    const draft = await extractVoiceTransaction('Nethu tea 45 rooba', ['Food'], 'INR', '2027-01-01', '09:15');
+    expect(draft.transaction_time).toBe('09:15');
+  });
+
   it('asks for clarification instead of defaulting an unsupported spoken currency', async () => {
     vi.stubGlobal('Deno', { env: { get: () => 'test-key' } });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(geminiResponse(JSON.stringify({
@@ -138,6 +161,50 @@ describe('Telegram voice transaction foundation', () => {
     const draft = await extractVoiceTransaction('Spent 50 on tea on February 31', [], 'INR', '2027-01-01');
     expect(draft.transaction_date).toBeNull();
     expect(draft.clarification).toContain('date');
+  });
+
+  it('uses yesterday for Tamil/Tanglish relative date phrases and the current local time when omitted', () => {
+    const now = new Date('2027-01-01T03:45:00.000Z');
+    const result = resolveVoiceDateTime('Nethu tea 45 rooba', '2027-01-01', null, now, 'Asia/Kolkata');
+    expect(result).toEqual({ date: '2026-12-31', time: '09:15' });
+  });
+
+  it('keeps yesterday and an explicitly spoken time together', () => {
+    const now = new Date('2027-01-01T03:45:00.000Z');
+    const result = resolveVoiceDateTime('Nethu 4:30 PM tea 45 rupees', '2027-01-01', '16:30', now, 'Asia/Kolkata');
+    expect(result).toEqual({ date: '2026-12-31', time: '16:30' });
+  });
+
+  it('recognizes Tamil-script yesterday and today phrases', () => {
+    const now = new Date('2027-01-01T03:45:00.000Z');
+    expect(resolveVoiceDateTime('நேத்து dinner 200', null, null, now, 'Asia/Kolkata').date).toBe('2026-12-31');
+    expect(resolveVoiceDateTime('இன்னைக்கு tea 40', '2026-01-01', null, now, 'Asia/Kolkata').date).toBe('2027-01-01');
+  });
+
+  it('uses the profile timezone when yesterday crosses a UTC date boundary', () => {
+    const now = new Date('2027-01-01T20:30:00.000Z');
+    expect(resolveVoiceDateTime('yesterday dinner', null, null, now, 'Asia/Kolkata'))
+      .toEqual({ date: '2027-01-01', time: '02:00' });
+  });
+
+  it('does not accept a model-generated time when the transcript has no time phrase', () => {
+    const now = new Date('2027-01-01T03:45:00.000Z');
+    expect(hasExplicitSpokenTime('Nethu tea 45 rooba')).toBe(false);
+    expect(resolveVoiceDateTime('Nethu tea 45 rooba', '2027-01-01', '16:30', now, 'Asia/Kolkata'))
+      .toEqual({ date: '2026-12-31', time: '09:15' });
+    expect(hasExplicitSpokenTime('Nethu 4:30 PM tea 45 rupees')).toBe(true);
+    expect(hasExplicitSpokenTime('Tea at 4')).toBe(true);
+    expect(hasExplicitSpokenTime('நேத்து காலை 9 மணிக்கு tea')).toBe(true);
+  });
+
+  it('validates local times and falls back to profile-local current time', () => {
+    expect(normalizeLocalTime('4:05')).toBe('04:05');
+    expect(normalizeLocalTime('4:30 PM')).toBe('16:30');
+    expect(normalizeLocalTime('12:05 AM')).toBe('00:05');
+    expect(normalizeLocalTime('24:00')).toBeNull();
+    expect(normalizeLocalTime('09:61')).toBeNull();
+    expect(getLocalDateTimeParts(new Date('2027-01-01T03:45:00.000Z'), 'Asia/Kolkata'))
+      .toEqual({ date: '2027-01-01', time: '09:15' });
   });
 
   it('keeps compact voice callback identifiers within Telegram 64-byte limits', () => {
