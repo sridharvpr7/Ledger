@@ -1,0 +1,202 @@
+export type VoiceCurrency = 'INR' | 'USD' | 'EUR' | 'GBP';
+export type VoiceTransactionType = 'income' | 'expense';
+
+export const MAX_TELEGRAM_VOICE_BYTES = 8 * 1024 * 1024;
+export const ALLOWED_TELEGRAM_AUDIO_MIMES = new Set([
+  'audio/ogg',
+  'audio/opus',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/mp4',
+  'audio/m4a',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/webm',
+]);
+
+export interface VoiceTransactionDraft {
+  transaction_type: VoiceTransactionType | null;
+  amount: number | null;
+  currency: VoiceCurrency | null;
+  description: string | null;
+  category: string | null;
+  transaction_date: string | null;
+  detected_language: string | null;
+  confidence: number | null;
+  clarification: string | null;
+}
+
+function getApiKey(): string | null {
+  return Deno.env.get('AI_PROVIDER_API_KEY')?.trim() || null;
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function callGemini(apiKey: string, body: Record<string, unknown>): Promise<string> {
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+  );
+  if (!response.ok) {
+    // Do not return provider response bodies: they may contain request or account details.
+    throw new Error(`AI transcription/extraction service unavailable (HTTP ${response.status}).`);
+  }
+  const payload = await response.json() as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  const text = payload.candidates?.[0]?.content?.parts
+    ?.map((part) => part.text ?? '')
+    .join('')
+    .trim();
+  if (!text) throw new Error('AI provider returned an empty response.');
+  return text;
+}
+
+export async function transcribeTelegramVoice(
+  bytes: Uint8Array,
+  mimeType: string,
+): Promise<{ transcription: string; detectedLanguage: string | null }> {
+  if (!bytes.length) throw new Error('The voice message is empty. Please record it again.');
+  if (bytes.byteLength > MAX_TELEGRAM_VOICE_BYTES) {
+    throw new Error('Voice messages must be 8 MB or smaller.');
+  }
+  const normalizedMime = mimeType.toLowerCase().split(';')[0].trim();
+  if (!ALLOWED_TELEGRAM_AUDIO_MIMES.has(normalizedMime)) {
+    throw new Error('This Telegram audio format is not supported.');
+  }
+  const apiKey = getApiKey();
+  if (!apiKey) throw new Error('AI_PROVIDER_API_KEY is not configured on the server.');
+
+  const raw = await callGemini(apiKey, {
+    contents: [{
+      parts: [
+        {
+          text: [
+            'Transcribe this audio faithfully.',
+            'Support spoken Tamil, English, Tanglish (Tamil spoken but written in Latin characters), and mixed Tamil-English.',
+            'Preserve the speaker wording and financial amounts exactly; do not translate or summarize.',
+            'Return only JSON: {"transcription":"...","detected_language":"Tamil|English|Tanglish|Mixed|Unknown"}.',
+            'If speech is unintelligible, return an empty transcription and detected_language Unknown.',
+          ].join(' '),
+        },
+        { inlineData: { mimeType: normalizedMime, data: toBase64(bytes) } },
+      ],
+    }],
+    generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+  });
+
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const transcription = typeof parsed.transcription === 'string' ? parsed.transcription.trim() : '';
+    const detectedLanguage = typeof parsed.detected_language === 'string'
+      ? parsed.detected_language.trim().slice(0, 24)
+      : null;
+    if (!transcription) throw new Error('I could not recognize the voice message. Please try again.');
+    return { transcription: transcription.slice(0, 4000), detectedLanguage };
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new Error('The speech recognition response was invalid. Please try again.');
+    throw error;
+  }
+}
+
+export async function extractVoiceTransaction(
+  transcription: string,
+  categories: string[],
+  defaultCurrency: VoiceCurrency,
+  localDate: string,
+): Promise<VoiceTransactionDraft> {
+  const normalizedText = transcription.trim();
+  if (!normalizedText) throw new Error('The voice message did not contain recognizable words.');
+  const apiKey = getApiKey();
+  if (!apiKey) throw new Error('AI_PROVIDER_API_KEY is not configured on the server.');
+
+  const raw = await callGemini(apiKey, {
+    contents: [{
+      parts: [{
+        text: [
+          'Extract exactly one personal-finance transaction from this user transcription.',
+          'Understand Tamil, English, Tanglish, and mixed-language speech.',
+          'Never invent an amount, transaction direction, category, or spoken date.',
+          'Refunds are ambiguous: set transaction_type null and clarification to ask whether the user wants to record a refund according to their app convention.',
+          'Use only one of the supplied existing categories, matching transaction type; otherwise category null.',
+          'Currency must be grounded in explicit speech or default currency.',
+          'If no date is spoken, transaction_date must be the supplied local date.',
+          'Use ISO YYYY-MM-DD for a clear date; if date is unclear, return null and ask clarification.',
+          'Amount must be a positive finite number, max 2 decimal places.',
+          'Set transaction_type null if income/expense direction is not clear.',
+          'Set confidence from 0 to 1. If required details are unclear, set clarification.',
+          'Return JSON only with keys: transaction_type, amount, currency, description, category, transaction_date, detected_language, confidence, clarification.',
+          `Existing categories: ${JSON.stringify(categories)}`,
+          `Default currency: ${defaultCurrency}; user's local date: ${localDate}`,
+          `Original transcription: ${JSON.stringify(normalizedText)}`,
+        ].join('\n'),
+      }],
+    }],
+    generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+  });
+
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    throw new Error('Could not understand the transaction details. Please try again or clarify.');
+  }
+
+  const type = parsed.transaction_type === 'income' || parsed.transaction_type === 'expense'
+    ? parsed.transaction_type
+    : null;
+  const amount = typeof parsed.amount === 'number' && Number.isFinite(parsed.amount)
+    && parsed.amount > 0 && parsed.amount <= 999999999999.99
+    && Math.round(parsed.amount * 100) === parsed.amount * 100
+    ? parsed.amount
+    : null;
+  const currency = ['INR', 'USD', 'EUR', 'GBP'].includes(String(parsed.currency))
+    ? parsed.currency as VoiceCurrency
+    : defaultCurrency;
+  const description = typeof parsed.description === 'string'
+    ? parsed.description.trim().slice(0, 500) || null
+    : null;
+  const category = typeof parsed.category === 'string' && categories.includes(parsed.category)
+    ? parsed.category
+    : null;
+  const date = typeof parsed.transaction_date === 'string'
+    && /^\d{4}-\d{2}-\d{2}$/.test(parsed.transaction_date)
+    ? parsed.transaction_date
+    : null;
+  const confidence = typeof parsed.confidence === 'number' && Number.isFinite(parsed.confidence)
+    ? Math.min(1, Math.max(0, parsed.confidence))
+    : null;
+
+  const clarification = typeof parsed.clarification === 'string'
+    ? parsed.clarification.trim().slice(0, 300) || null
+    : null;
+
+  return {
+    transaction_type: type,
+    amount,
+    currency,
+    description,
+    category,
+    transaction_date: date,
+    detected_language: typeof parsed.detected_language === 'string'
+      ? parsed.detected_language.slice(0, 24)
+      : null,
+    confidence,
+    clarification: clarification
+      ?? (!type ? 'Was this an income or an expense?' : null)
+      ?? (!amount ? 'I could not identify a valid amount. What amount should I use?' : null)
+      ?? (!description ? 'What was this transaction for?' : null)
+      ?? (!date ? 'What date should I use? Please say the date clearly.' : null),
+  };
+}
