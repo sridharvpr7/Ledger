@@ -11,14 +11,14 @@ DROP FUNCTION public.confirm_telegram_receipt(uuid, uuid, bigint, uuid, uuid, te
 CREATE OR REPLACE FUNCTION public.confirm_telegram_receipt(
   p_receipt_id uuid,
   p_user_id uuid,
-  p_telegram_user_id bigint,
-  p_wallet_id uuid,
-  p_category_id uuid,
-  p_merchant text,
-  p_amount numeric,
-  p_date date,
-  p_memo text,
-  p_allow_negative boolean
+  p_telegram_user_id bigint DEFAULT NULL::bigint,
+  p_wallet_id uuid DEFAULT NULL::uuid,
+  p_category_id uuid DEFAULT NULL::uuid,
+  p_merchant text DEFAULT NULL::text,
+  p_amount numeric DEFAULT NULL::numeric,
+  p_date date DEFAULT NULL::date,
+  p_memo text DEFAULT NULL::text,
+  p_allow_negative boolean DEFAULT false
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
