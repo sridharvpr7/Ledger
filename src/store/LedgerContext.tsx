@@ -2005,9 +2005,13 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       if (!Number.isFinite(amount) || amount <= 0) return;
       const loan = data.loans.find((l) => l.id === loanId);
       if (!loan) return;
-      const applied = Math.min(Math.round(amount * 100) / 100, loan.remainingAmount);
+      const applied = Math.round(amount * 100) / 100;
       if (applied <= 0) return;
       const breakdown = computeLoanRepaymentBreakdown(loan, applied);
+      if (breakdown.excessAmount > 0) {
+        showToast(`Payment exceeds the remaining principal and calculated interest by ${breakdown.excessAmount.toFixed(2)}. Reduce the amount and try again.`, 'error');
+        return;
+      }
       const nextRemaining = breakdown.nextRemainingBalance;
       const wallet = loan.walletId
         ? data.wallets.find((w) => w.id === loan.walletId)
