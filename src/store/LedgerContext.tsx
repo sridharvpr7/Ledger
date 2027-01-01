@@ -936,10 +936,37 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       });
       if (sessionMode === 'supabase' && supabase && !queueTransactionChange(data.profile.id, { ...tx, id }, 'upsert',
         isOnline, msg => showToast('Sync error: ' + msg, 'error'), undefined, Boolean(options?.allowNegative))) return;
+      const notification = buildNotificationRecord(makeId('notif'), {
+        title: `${tx.type === 'income' ? 'Income' : tx.type === 'expense' ? 'Expense' : 'Transfer'} recorded: ${tx.description}`,
+        body: `${tx.amount.toFixed(2)} ${data.profile.currency} · ${new Date(tx.occurredAt).toLocaleString()}`,
+        kind: 'transaction',
+        actionRoute: 'transactions',
+        entityId: id,
+        dedupeKey: `transaction-created-${id}`,
+      });
+      if (sessionMode === 'supabase' && supabase) {
+        try {
+          enqueueOfflineMutation(data.profile.id, {
+            id: makeId('mutation'), table: 'notifications', operation: 'insert',
+            payload: {
+              id: notification.id, user_id: data.profile.id, title: notification.title,
+              body: notification.body, kind: notification.kind, is_read: false,
+              action_route: notification.actionRoute, dedupe_key: notification.dedupeKey,
+              entity_id: notification.entityId,
+            },
+            queuedAt: new Date().toISOString(),
+          });
+          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
+        } catch (err) {
+          showToast(`Transaction saved, but notification could not be queued: ${String(err)}`, 'error');
+        }
+      }
       setData((prev) => ({
         ...prev,
         wallets: updatedWallets,
         transactions: [{ ...tx, id }, ...prev.transactions],
+        notifications: hasDuplicateNotification(prev.notifications, notification.dedupeKey)
+          ? prev.notifications : [notification, ...prev.notifications],
       }));
       showToast('Transaction added', 'success');
     },
