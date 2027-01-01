@@ -239,37 +239,44 @@ export function LoansPage({
                 />
               </div>
 
-              <div
-                className="grid grid-cols-2 gap-2 rounded-xl p-3 text-[12px]"
-                style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}
-              >
-                <div>
-                  <div style={{ color: 'var(--muted)' }}>Interest &amp; term</div>
-                  <div className="font-semibold tabular-nums mt-0.5">
-                    {schedule.interestRate}% {schedule.interestRatePeriod === 'monthly' ? '/mo' : 'p.a.'} · {schedule.durationMonths}m
-                  </div>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--muted)' }}>Est. EMI</div>
-                  <div className="font-semibold tabular-nums mt-0.5">
-                    {formatMoney(schedule.monthlyEmi, currency, { masked })}
-                  </div>
-                </div>
-                {schedule.expectedEndDate && (
+              {view === 'all' ? (
+                <div
+                  className="grid grid-cols-2 gap-2 rounded-xl p-3 text-[12px]"
+                  style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}
+                >
                   <div>
-                    <div style={{ color: 'var(--muted)' }}>Expected end</div>
-                    <div className="font-medium mt-0.5">{formatDateShort(schedule.expectedEndDate)}</div>
-                  </div>
-                )}
-                {(loan.nextPaymentDate || loan.dueDate) && (
-                  <div>
-                    <div style={{ color: 'var(--muted)' }}>Next payment</div>
-                    <div className="font-medium mt-0.5">
-                      {formatDateShort((loan.nextPaymentDate || loan.dueDate) as string)}
+                    <div style={{ color: 'var(--muted)' }}>Interest &amp; term</div>
+                    <div className="font-semibold tabular-nums mt-0.5">
+                      {schedule.interestRate}% {schedule.interestRatePeriod === 'monthly' ? '/mo' : 'p.a.'} · {schedule.durationMonths}m
                     </div>
                   </div>
-                )}
-              </div>
+                  <div>
+                    <div style={{ color: 'var(--muted)' }}>Est. EMI</div>
+                    <div className="font-semibold tabular-nums mt-0.5">
+                      {formatMoney(schedule.monthlyEmi, currency, { masked })}
+                    </div>
+                  </div>
+                  {schedule.expectedEndDate && (
+                    <div>
+                      <div style={{ color: 'var(--muted)' }}>Expected end</div>
+                      <div className="font-medium mt-0.5">{formatDateShort(schedule.expectedEndDate)}</div>
+                    </div>
+                  )}
+                  {(loan.nextPaymentDate || loan.dueDate) && (
+                    <div>
+                      <div style={{ color: 'var(--muted)' }}>Next payment</div>
+                      <div className="font-medium mt-0.5">
+                        {formatDateShort((loan.nextPaymentDate || loan.dueDate) as string)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (loan.nextPaymentDate || loan.dueDate) ? (
+                <div className="rounded-xl p-3 text-[12px]" style={{ background: 'var(--field)', border: '1px solid var(--edge)' }}>
+                  <div style={{ color: 'var(--muted)' }}>Expected collection</div>
+                  <div className="font-medium mt-0.5">{formatDateShort((loan.nextPaymentDate || loan.dueDate) as string)}</div>
+                </div>
+              ) : null}
 
               {loan.description && (
                 <p className="text-[12px]" style={{ color: 'var(--muted)' }}>
