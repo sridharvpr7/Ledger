@@ -2268,16 +2268,26 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           description: entry.description ?? null },
         isOnline, (msg) => showToast(`Sync error: ${msg}`, 'error'),
       )) return;
-      setData((prev) => ({
+      const adjustmentNotification = buildNotificationRecord(makeId('notif'), {
+        title: txType === 'interest' ? `Interest added: ${loan.name}` : `Loan balance adjusted: ${loan.name}`,
+        body: `${entry.description}. Remaining balance: ${nextRemaining}.`,
+        kind: 'loan', actionRoute: 'loans', entityId: loanId,
+        dedupeKey: `loan-adjustment-${entry.id}`,
+      });
+      if (!hasDuplicateNotification(data.notifications, adjustmentNotification.dedupeKey)) {
+        queueNotificationRecord(data.profile.id, adjustmentNotification, isOnline,
+          msg => showToast(`Loan updated; notification sync pending: ${msg}`, 'error'));
+      }
+      setData(prev => ({
         ...prev,
-        loans: prev.loans.map((l) =>
-          l.id === loanId ? { ...l, remainingAmount: nextRemaining } : l,
-        ),
+        loans: prev.loans.map(l => l.id === loanId ? { ...l, remainingAmount: nextRemaining } : l),
         loanTransactions: [entry, ...(prev.loanTransactions ?? [])],
+        notifications: hasDuplicateNotification(prev.notifications, adjustmentNotification.dedupeKey)
+          ? prev.notifications : [adjustmentNotification, ...prev.notifications],
       }));
       showToast(txType === 'interest' ? 'Interest entry recorded' : 'Loan adjustment recorded', 'info');
     },
-    [data.loans, data.profile.id, isOnline, sessionMode, showToast],
+    [data.loans, data.notifications, data.profile.id, isOnline, sessionMode, showToast],
   );
 
   const deleteLoan = useCallback(
