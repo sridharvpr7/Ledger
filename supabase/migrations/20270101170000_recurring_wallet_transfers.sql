@@ -40,7 +40,7 @@ create policy "Users manage own recurring wallet transfers"
     (select auth.uid()) = user_id
     and exists (
       select 1 from public.wallets w
-      where w.id = from_wallet_id and w.user_id = (select auth.uid()) and w.currency = currency
+      where w.id = from_wallet_id and w.user_id = (select auth.uid()) and w.currency = recurring_wallet_transfers.currency
     )
     and exists (
       select 1 from public.wallets w
