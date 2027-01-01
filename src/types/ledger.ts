@@ -22,6 +22,7 @@ export type NotificationKind = 'bill' | 'budget' | 'goal' | 'loan' | 'debt' | 't
 export type AppRoute =
   | 'overview'
   | 'transactions'
+  | 'recurring-transfers'
   | 'calendar'
   | 'statistics'
   | 'wallets'
