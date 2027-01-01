@@ -1016,6 +1016,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         entityId: id,
         dedupeKey: `transaction-created-${id}`,
       });
+      let notificationQueued = false;
       if (sessionMode === 'supabase' && supabase) {
         try {
           enqueueOfflineMutation(data.profile.id, {
@@ -1028,11 +1029,12 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             },
             queuedAt: new Date().toISOString(),
           });
+          notificationQueued = true;
         } catch (err) {
           showToast(`Transaction saved, but notification could not be queued: ${String(err)}`, 'error');
         }
       }
-      if (sessionMode === 'supabase') {
+      if (sessionMode === 'supabase' && notificationQueued) {
         queuePushDelivery(data.profile.id, notification, data.profile.pushNotificationsEnabled,
           msg => showToast(`Transaction saved; push delivery failed: ${msg}`, 'error'));
         if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
@@ -2035,6 +2037,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         entityId: paymentId,
         dedupeKey: `subscription-payment-${paymentId}`,
       });
+      let paymentNotificationQueued = false;
       if (sessionMode === 'supabase' && supabase) {
         try {
           enqueueOfflineMutation(data.profile.id, {
@@ -2048,11 +2051,12 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             },
             queuedAt: new Date().toISOString(),
           });
+          paymentNotificationQueued = true;
         } catch (err) {
           showToast(`Payment saved, but notification could not be queued: ${String(err)}`, 'error');
         }
       }
-      if (sessionMode === 'supabase') {
+      if (sessionMode === 'supabase' && paymentNotificationQueued) {
         queuePushDelivery(data.profile.id, paymentNotification, data.profile.pushNotificationsEnabled,
           msg => showToast(`Payment saved; push delivery failed: ${msg}`, 'error'));
         if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
