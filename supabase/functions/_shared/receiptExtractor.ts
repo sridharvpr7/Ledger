@@ -24,7 +24,7 @@ export async function extractReceiptFromBase64(
     'Never invent or hallucinate missing values. If a field is unreadable or ambiguous, set it to null and include the field name in "uncertainFields".',
     `Available expense categories: ${availableCategories.join(', ') || 'None'}.`,
     'Match the receipt to the most suitable existing category in "suggestedCategory" whenever one fits.',
-    'Only if NO existing category fits AND the receipt clearly shows what was bought (merchant or items), set "suggestedCategory": null and propose a concise 1-3 word category name in "proposedNewCategory" (never use generic words like Other, Misc, General, Expense, or Unknown). Otherwise set "proposedNewCategory": null.',
+    'Never create or propose a new category. Use only an exact or clearly matching category from the user's existing categories. If none fits, set both suggestedCategory and proposedNewCategory to null so the user can select an existing category.',
     `Default currency when currency symbol is ₹ or unspecified on Indian receipts: ${defaultCurrency}.`,
     'JSON schema:',
     '{',
