@@ -19,7 +19,7 @@ No new secret is introduced. The existing Edge Function secret `AI_PROVIDER_API_
    - `20270101045839_fix_voice_confirmation_expiry.sql`
    - `20270101050223_voice_overdraft_explicit_confirmation.sql`\n   - `20270101050454_telegram_voice_rate_limit.sql`
    - `20270101051624_index_telegram_pending_voice_transaction_fk.sql`
-   - `20270101052600_voice_confirmation_null_type_guard.sql`
+   - `20270101052528_voice_confirmation_null_type_guard.sql`
 2. Confirm the table has RLS enabled, no anon/authenticated access, and service-role access only.
 3. Confirm `claim_telegram_voice_request(uuid, bigint, bigint)` is SECURITY DEFINER, service-role-only, and serializes a maximum of five voice requests per Telegram account per minute. Confirm `confirm_telegram_voice_transaction(uuid, uuid, bigint)` is SECURITY DEFINER, checks the service-role JWT, and has EXECUTE revoked from PUBLIC/anon/authenticated.
 4. Deploy the updated `telegram-webhook` to Expensa-Test only, preserving `verify_jwt = false` only where the existing Telegram webhook gateway requires it and retaining the Telegram webhook secret check in the handler.
