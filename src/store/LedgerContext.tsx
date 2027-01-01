@@ -1798,6 +1798,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       const paidTimestamp = new Date(paidAt);
       if (!subscription || subscription.status !== 'active') { showToast('Choose an active subscription.', 'error'); return false; }
       if (!wallet) { showToast('Choose a valid payment wallet.', 'error'); return false; }
+      if (wallet.currency !== data.profile.currency) { showToast('Choose a wallet using your profile currency for this payment.', 'error'); return false; }
       if (!Number.isFinite(cleanAmount) || cleanAmount <= 0 || cleanAmount > 999999999999.99 || Number(cleanAmount.toFixed(2)) !== cleanAmount) {
         showToast('Enter a valid payment amount with at most two decimals.', 'error'); return false;
       }
