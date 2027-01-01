@@ -9,6 +9,7 @@ import {
   getReminderPreferenceSkipReason,
   getRequestedReminderChannels,
   isDuplicateDeliveryError,
+  isReminderDeliveryTerminal,
 } from '../_shared/reminderPolicy.ts';
 
 const corsHeaders = {
@@ -120,7 +121,7 @@ Deno.serve(async (req) => {
               .eq('channel', channel)
               .maybeSingle();
             if (existingError) throw new Error(`Could not inspect skipped ${channel} delivery: ${existingError.message}`);
-            if (!existing || !['sent', 'skipped'].includes(existing.status)) skipComplete = false;
+            if (!isReminderDeliveryTerminal(existing?.status)) skipComplete = false;
             continue;
           }
 
@@ -182,7 +183,7 @@ Deno.serve(async (req) => {
             .eq('channel', channel)
             .maybeSingle();
           if (existingError) throw new Error(`Could not inspect ${channel} delivery state: ${existingError.message}`);
-          if (!existing || !['sent', 'skipped'].includes(existing.status)) allChannelsComplete = false;
+          if (!isReminderDeliveryTerminal(existing?.status)) allChannelsComplete = false;
           continue;
         }
 
@@ -208,7 +209,7 @@ Deno.serve(async (req) => {
             });
             // A duplicate dedupe key means the notification was already
             // persisted by a previous attempt whose finalization was interrupted.
-            if (notificationError && notificationError.code !== '23505') {
+            if (notificationError && !isDuplicateDeliveryError(notificationError)) {
               throw new Error(notificationError.message);
             }
           } else {
