@@ -191,6 +191,26 @@ describe('Receipt OCR AI category creation', () => {
     expect(rpcCalled).toBe(false);
   });
 
+  it('reuses an existing category when the proposed new name is a fuzzy match', async () => {
+    let calls = 0;
+    const supabase = {
+      rpc: async () => {
+        calls += 1;
+        return { data: null, error: null };
+      },
+    } as never;
+    const result = await resolveOrCreateReceiptCategory(
+      supabase,
+      'user-1',
+      'expense',
+      { ...receipt, suggestedCategory: null, proposedNewCategory: 'Food' },
+      [{ id: 'cat-food', name: 'Food & Dining', type: 'expense' }],
+    );
+    expect(result.categoryId).toBe('cat-food');
+    expect(result.categoryName).toBe('Food & Dining');
+    expect(calls).toBe(0);
+  });
+
   it('creates a specific category through the safe RPC when no existing category matches', async () => {
     let rpcArgs: Record<string, unknown> | null = null;
     const supabase = {
