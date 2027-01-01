@@ -27,7 +27,7 @@ describe('parseAmfiNavText AMFI column compatibility', () => {
       'Open Ended Schemes(Equity Scheme - Large Cap Fund)',
       'Example Mutual Fund',
       '123456;INF000000001;-;Example Equity Fund;Direct Plan;Growth Option;27.4567;31-Dec-2026',
-    ].join('\\n'));
+    ].join('\n'));
 
     expect(result.schemes).toHaveLength(1);
     expect(result.schemes[0]).toMatchObject({
@@ -45,7 +45,7 @@ describe('parseAmfiNavText AMFI column compatibility', () => {
       'Open Ended Schemes(Equity Scheme - Large Cap Fund)',
       'Example Mutual Fund',
       '123456;INF000000001;-;Example Equity Fund;27.4567;31-Dec-2026',
-    ].join('\\n'));
+    ].join('\n'));
 
     expect(result.schemes).toHaveLength(1);
     expect(result.schemes[0].nav).toBe(27.4567);
