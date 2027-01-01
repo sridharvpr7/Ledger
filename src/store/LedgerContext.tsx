@@ -2057,17 +2057,27 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           transaction: transactionRow(newTx, data.profile.id, Boolean(options?.allowNegative)) }, isOnline,
         msg => showToast(`Sync error: ${msg}`, 'error'))) return;
 
-      setData((prev) => ({
+      const billNotification = buildNotificationRecord(makeId('notif'), {
+        title: `Bill paid: ${target.name}`,
+        body: `${target.amount.toFixed(2)} ${wallet.currency} paid from ${wallet.name}.`,
+        kind: 'bill', actionRoute: 'bills', entityId: id, dedupeKey: `bill-paid-${id}`,
+      });
+      if (!hasDuplicateNotification(data.notifications, billNotification.dedupeKey)) {
+        queueNotificationRecord(data.profile.id, billNotification, isOnline,
+          msg => showToast(`Bill saved; notification sync pending: ${msg}`, 'error'));
+      }
+      setData(prev => ({
         ...prev,
-        bills: prev.bills.map((b) => (b.id === id ? { ...b, status: 'paid', paidAt } : b)),
-        wallets: prev.wallets.map((w) =>
-          w.id === wallet.id ? { ...w, balance: addMoney(w.balance, -target.amount) } : w),
+        bills: prev.bills.map(b => b.id === id ? { ...b, status: 'paid', paidAt } : b),
+        wallets: prev.wallets.map(w => w.id === wallet.id ? { ...w, balance: addMoney(w.balance, -target.amount) } : w),
         transactions: newTx ? [newTx, ...prev.transactions] : prev.transactions,
+        notifications: hasDuplicateNotification(prev.notifications, billNotification.dedupeKey)
+          ? prev.notifications : [billNotification, ...prev.notifications],
       }));
       showToast('Bill marked as paid', 'success');
 
     },
-    [data.bills, data.categories, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+    [data.bills, data.categories, data.notifications, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const deleteBill = useCallback(
