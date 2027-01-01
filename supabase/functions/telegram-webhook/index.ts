@@ -1991,6 +1991,7 @@ Deno.serve(async (req) => {
       const receiptLocalNow = getLocalDateTimeParts(new Date(), String(profile?.timezone || 'UTC'));
       extraction.data.date = extraction.data.date && isValidLocalDate(extraction.data.date) ? extraction.data.date : receiptLocalNow.date;
       extraction.data.time = normalizeLocalTime(extraction.data.time) ?? receiptLocalNow.time;
+      extraction.data.uncertainFields = extraction.data.uncertainFields.filter((field) => field !== 'date' && field !== 'time');
 
       const idempotencyKey = `tg-${update.update_id ?? msg.message_id}`;
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
