@@ -1141,6 +1141,120 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     [addTransaction, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
   );
 
+  const createRecurringWalletTransfer = useCallback(
+    (input: Omit<RecurringWalletTransfer, 'id' | 'status' | 'createdAt' | 'updatedAt' | 'nextRunAt' | 'timezone'>) => {
+      const source = data.wallets.find(wallet => wallet.id === input.fromWalletId);
+      const destination = data.wallets.find(wallet => wallet.id === input.toWalletId);
+      const amount = Math.round(input.amount * 100) / 100;
+      const start = new Date(input.startAt);
+      const end = input.endAt ? new Date(input.endAt) : null;
+      if (!source || !destination || source.id === destination.id) {
+        showToast('Choose two different existing wallets.', 'error'); return false;
+      }
+      if (source.currency !== destination.currency || source.currency !== input.currency) {
+        showToast('Source and destination wallets must use the same currency.', 'error'); return false;
+      }
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 999999999999.99 || Number(amount.toFixed(2)) !== amount) {
+        showToast('Enter a valid transfer amount with at most two decimals.', 'error'); return false;
+      }
+      if (Number.isNaN(start.getTime()) || (end && (Number.isNaN(end.getTime()) || end < start))) {
+        showToast('Choose a valid start date and an end date after the start.', 'error'); return false;
+      }
+      const now = new Date().toISOString();
+      const schedule: RecurringWalletTransfer = {
+        ...input, amount, timezone: data.profile.timezone,
+        id: makeId('recurring'), status: 'active',
+        startAt: start.toISOString(), nextRunAt: start.toISOString(),
+        endAt: end?.toISOString(), createdAt: now, updatedAt: now,
+        description: input.description.trim() || 'Recurring wallet transfer',
+      };
+      if (sessionMode === 'supabase' && supabase) {
+        try {
+          enqueueOfflineMutation(data.profile.id, {
+            id: makeId('mutation'), table: 'recurring_wallet_transfers', operation: 'upsert',
+            payload: {
+              id: schedule.id, user_id: data.profile.id, from_wallet_id: schedule.fromWalletId,
+              to_wallet_id: schedule.toWalletId, amount: schedule.amount, currency: schedule.currency,
+              timezone: schedule.timezone, description: schedule.description, cadence: schedule.cadence,
+              start_at: schedule.startAt, next_run_at: schedule.nextRunAt, end_at: schedule.endAt ?? null,
+              status: schedule.status, allow_negative: schedule.allowNegative,
+            }, queuedAt: now,
+          });
+          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
+        } catch (err) { showToast(`Could not queue recurring transfer: ${String(err)}`, 'error'); return false; }
+      }
+      setData(prev => ({ ...prev, recurringWalletTransfers: [schedule, ...(prev.recurringWalletTransfers ?? [])] }));
+      showToast('Recurring transfer scheduled', 'success');
+      return true;
+    },
+    [data.profile.id, data.profile.timezone, data.wallets, isOnline, sessionMode, showToast],
+  );
+
+  const updateRecurringWalletTransfer = useCallback(
+    (schedule: RecurringWalletTransfer) => {
+      const source = data.wallets.find(wallet => wallet.id === schedule.fromWalletId);
+      const destination = data.wallets.find(wallet => wallet.id === schedule.toWalletId);
+      if (!source || !destination || source.id === destination.id || source.currency !== destination.currency
+        || source.currency !== schedule.currency || !Number.isFinite(schedule.amount)
+        || schedule.amount <= 0 || Number(schedule.amount.toFixed(2)) !== schedule.amount) {
+        showToast('Check the recurring transfer amount and wallets.', 'error'); return false;
+      }
+      const old = (data.recurringWalletTransfers ?? []).find(item => item.id === schedule.id);
+      const start = new Date(schedule.startAt);
+      const end = schedule.endAt ? new Date(schedule.endAt) : null;
+      if (!old || old.status === 'cancelled' || old.status === 'completed'
+        || Number.isNaN(start.getTime()) || (end && (Number.isNaN(end.getTime()) || end < start))) return false;
+      const next = { ...schedule, timezone: data.profile.timezone, description: schedule.description.trim() || 'Recurring wallet transfer', updatedAt: new Date().toISOString() };
+      if (sessionMode === 'supabase' && supabase) {
+        try {
+          enqueueOfflineMutation(data.profile.id, {
+            id: makeId('mutation'), table: 'recurring_wallet_transfers', operation: 'upsert',
+            payload: {
+              id: next.id, user_id: data.profile.id, from_wallet_id: next.fromWalletId,
+              to_wallet_id: next.toWalletId, amount: next.amount, currency: next.currency,
+              timezone: next.timezone, description: next.description, cadence: next.cadence,
+              start_at: next.startAt, next_run_at: next.nextRunAt ?? null, end_at: next.endAt ?? null,
+              status: next.status, allow_negative: next.allowNegative,
+            }, queuedAt: new Date().toISOString(),
+          });
+          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
+        } catch (err) { showToast(`Could not queue recurring transfer update: ${String(err)}`, 'error'); return false; }
+      }
+      setData(prev => ({
+        ...prev,
+        recurringWalletTransfers: (prev.recurringWalletTransfers ?? []).map(item => item.id === next.id ? next : item),
+      }));
+      showToast('Recurring transfer updated', 'success');
+      return true;
+    },
+    [data.profile.id, data.profile.timezone, data.recurringWalletTransfers, data.wallets, isOnline, sessionMode, showToast],
+  );
+
+  const setRecurringWalletTransferStatus = useCallback(
+    (id: string, status: Extract<RecurringTransferStatus, 'active' | 'paused' | 'cancelled'>) => {
+      const existing = (data.recurringWalletTransfers ?? []).find(item => item.id === id);
+      if (!existing || existing.status === 'completed' || existing.status === 'cancelled') return;
+      const nextRunAt = status === 'cancelled' ? undefined : existing.nextRunAt ?? existing.startAt;
+      const updated = { ...existing, status, nextRunAt, updatedAt: new Date().toISOString() };
+      if (sessionMode === 'supabase' && supabase) {
+        try {
+          enqueueOfflineMutation(data.profile.id, {
+            id: makeId('mutation'), table: 'recurring_wallet_transfers', operation: 'update',
+            payload: { status, next_run_at: nextRunAt ?? null },
+            match: { id, user_id: data.profile.id }, queuedAt: new Date().toISOString(),
+          });
+          if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
+        } catch (err) { showToast(`Could not queue recurring transfer status: ${String(err)}`, 'error'); return; }
+      }
+      setData(prev => ({
+        ...prev,
+        recurringWalletTransfers: (prev.recurringWalletTransfers ?? []).map(item => item.id === id ? updated : item),
+      }));
+      showToast(status === 'paused' ? 'Recurring transfer paused' : status === 'cancelled' ? 'Recurring transfer cancelled' : 'Recurring transfer resumed', 'info');
+    },
+    [data.profile.id, data.recurringWalletTransfers, isOnline, sessionMode, showToast],
+  );
+
   // Wallets
   const addWallet = useCallback(
     (wallet: Omit<Wallet, 'id' | 'sortOrder'>) => {
