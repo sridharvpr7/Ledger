@@ -55,6 +55,26 @@ describe('offline flush', () => {
     expect(loadOfflineQueue('user')).toEqual([]);
   });
 
+  it('does not let a failed push attempt block later financial queue writes', async () => {
+    invoke.mockResolvedValueOnce({ data: null, error: { message: 'Push endpoint temporarily unavailable' } });
+    rpc.mockResolvedValueOnce({ error: null });
+    enqueueOfflineMutation('user', {
+      id: 'push-op-failed', table: 'push_notification', operation: 'upsert',
+      payload: { userId: 'user', notificationId: 'n-1', title: 'Test', body: 'Test' },
+      queuedAt: '2027-01-01T00:00:00.000Z',
+    });
+    enqueueOfflineMutation('user', {
+      id: 'financial-op-after-push', table: 'ledger_transaction', operation: 'upsert',
+      payload: { id: 'tx-1', user_id: 'user', type: 'expense', amount: 10 },
+      queuedAt: '2027-01-01T00:00:01.000Z',
+    });
+
+    expect(await flushOfflineQueue('user')).toBe(2);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith('apply_ledger_transaction', expect.any(Object));
+    expect(loadOfflineQueue('user')).toEqual([]);
+  });
+
   it('retains a payment until its atomic RPC succeeds', async () => {
     const payment: OfflineMutation = { ...item('payment'), table: 'financial_payment',
       payload: { id: 'tx', kind: 'loan', record_id: 'loan', transaction: { id: 'tx', amount: 10 } } };
