@@ -46,7 +46,7 @@ describe('Supabase dataset hydration', () => {
     mockFrom.mockImplementation((table: string) => queryFor(table));
   });
 
-  it.each(['goal_transactions', 'loan_transactions', 'subscription_payments'])(
+  it.each(['goal_transactions', 'loan_transactions', 'subscription_payments', 'recurring_wallet_transfers', 'recurring_wallet_transfer_occurrences'])(
     'does not turn a failed %s read into an empty history', async (table) => {
       failedTable.value = table;
       await expect(fetchOrSeedUserDataset('user-1', 'test@example.com', 'Test User'))
@@ -122,13 +122,61 @@ describe('Supabase dataset hydration', () => {
     }]);
   });
 
+  it('maps recurring transfer schedules and occurrence history', async () => {
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'recurring_wallet_transfers') {
+        const query: Record<string, unknown> = {};
+        for (const method of ['select', 'eq', 'order', 'limit']) query[method] = vi.fn(() => query);
+        query.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+          Promise.resolve({ data: [{
+            id: 'schedule-1', from_wallet_id: 'wallet-a', to_wallet_id: 'wallet-b',
+            amount: '500.00', currency: 'INR', description: 'Monthly savings',
+            cadence: 'monthly', start_at: '2027-01-01T09:00:00.000Z',
+            next_run_at: '2027-02-01T09:00:00.000Z', end_at: null,
+            status: 'active', allow_negative: false,
+            created_at: '2027-01-01T08:00:00.000Z', updated_at: '2027-01-01T08:00:00.000Z',
+          }], error: null }).then(resolve, reject);
+        return query;
+      }
+      if (table === 'recurring_wallet_transfer_occurrences') {
+        const query: Record<string, unknown> = {};
+        for (const method of ['select', 'eq', 'order', 'limit']) query[method] = vi.fn(() => query);
+        query.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+          Promise.resolve({ data: [{
+            id: 'occurrence-1', schedule_id: 'schedule-1', transaction_id: 'tx-1',
+            scheduled_for: '2027-01-01T09:00:00.000Z', amount: '500.00',
+            currency: 'INR', status: 'executed', error_message: null,
+            retry_after: null, created_at: '2027-01-01T09:00:01.000Z',
+          }], error: null }).then(resolve, reject);
+        return query;
+      }
+      return queryFor(table);
+    });
+
+    const dataset = await fetchOrSeedUserDataset('user-recurring', 'test@example.com', 'Test User');
+    expect(dataset.recurringWalletTransfers).toEqual([{
+      id: 'schedule-1', fromWalletId: 'wallet-a', toWalletId: 'wallet-b',
+      amount: 500, currency: 'INR', description: 'Monthly savings',
+      cadence: 'monthly', startAt: '2027-01-01T09:00:00.000Z',
+      nextRunAt: '2027-02-01T09:00:00.000Z', endAt: undefined,
+      status: 'active', allowNegative: false,
+      createdAt: '2027-01-01T08:00:00.000Z', updatedAt: '2027-01-01T08:00:00.000Z',
+    }]);
+    expect(dataset.recurringWalletTransferOccurrences).toEqual([{
+      id: 'occurrence-1', scheduleId: 'schedule-1', transactionId: 'tx-1',
+      scheduledFor: '2027-01-01T09:00:00.000Z', amount: 500,
+      currency: 'INR', status: 'executed', errorMessage: undefined,
+      retryAfter: undefined, createdAt: '2027-01-01T09:00:01.000Z',
+    }]);
+  });
+
   it('deduplicates concurrent dataset hydration for the same user', async () => {
     const first = fetchOrSeedUserDataset('user-concurrent', 'test@example.com', 'Test User');
     const second = fetchOrSeedUserDataset('user-concurrent', 'test@example.com', 'Test User');
 
     // Async callers may receive distinct wrapper promises, but only one
-    // underlying 25-table read fan-out should start for this user.
-    expect(mockFrom).toHaveBeenCalledTimes(25);
+    // underlying 27-table read fan-out should start for this user.
+    expect(mockFrom).toHaveBeenCalledTimes(27);
 
     const [firstDataset, secondDataset] = await Promise.all([first, second]);
     expect(secondDataset).toBe(firstDataset);
