@@ -57,6 +57,10 @@ function shiftLocalDate(date: string, days: number): string {
   return shifted.toISOString().slice(0, 10);
 }
 
+export function hasExplicitSpokenTime(transcription: string): boolean {
+  return /(?:\b(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:[01]?\d|2[0-3])\s*(?:am|pm|a\\.m\\.|p\\.m\\.|mani|manikku|o'clock)\b|\b(?:at|around)\s+(?:[01]?\d|2[0-3])\b|\b(?:morning|afternoon|evening|night)\s+(?:[01]?\d|2[0-3])\b)/i.test(transcription);
+}
+
 export function resolveVoiceDateTime(
   transcription: string,
   extractedDate: string | null,
@@ -75,5 +79,6 @@ export function resolveVoiceDateTime(
       : extractedDate && isValidLocalDate(extractedDate)
         ? extractedDate
         : localNow.date;
-  return { date, time: normalizeLocalTime(extractedTime) ?? localNow.time };
+  const time = hasExplicitSpokenTime(transcription) ? normalizeLocalTime(extractedTime) : null;
+  return { date, time: time ?? localNow.time };
 }
