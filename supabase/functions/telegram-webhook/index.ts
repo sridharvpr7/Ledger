@@ -1955,21 +1955,6 @@ Deno.serve(async (req) => {
         return new Response('OK', { status: 200 });
       }
 
-      const resolvedCat = await resolveOrCreateReceiptCategory(
-        supabase,
-        linked.userId,
-        'expense',
-        extraction.data,
-        catRecords,
-      );
-      const enrichedData: ExtractedReceiptData = {
-        ...extraction.data,
-        suggestedCategory: resolvedCat.categoryName ?? extraction.data.suggestedCategory,
-        categoryId: resolvedCat.categoryId,
-        categoryName: resolvedCat.categoryName,
-        categoryCreatedByAi: resolvedCat.createdByAi,
-      };
-
       const idempotencyKey = `tg-${update.update_id ?? msg.message_id}`;
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
@@ -1979,8 +1964,8 @@ Deno.serve(async (req) => {
           user_id: linked.userId,
           telegram_user_id: tgUserId,
           source: 'telegram',
-          extracted_data: enrichedData,
-          uncertain_fields: enrichedData.uncertainFields,
+          extracted_data: extraction.data,
+          uncertain_fields: extraction.data.uncertainFields,
           status: 'pending',
           idempotency_key: idempotencyKey,
           expires_at: expiresAt,
@@ -1998,14 +1983,49 @@ Deno.serve(async (req) => {
         return new Response('OK', { status: 200 });
       }
 
-      if (pending) {
+      // Persist the review draft before creating any AI category. A failed insert
+      // must never leave an unused category behind.
+      const resolvedCat = await resolveOrCreateReceiptCategory(
+        supabase,
+        linked.userId,
+        'expense',
+        extraction.data,
+        catRecords,
+      );
+      const enrichedData: ExtractedReceiptData = {
+        ...extraction.data,
+        suggestedCategory: resolvedCat.categoryName ?? extraction.data.suggestedCategory,
+        categoryId: resolvedCat.categoryId,
+        categoryName: resolvedCat.categoryName,
+        categoryCreatedByAi: resolvedCat.createdByAi,
+      };
+      const { error: enrichError } = await supabase
+        .from('telegram_pending_receipts')
+        .update({
+          extracted_data: enrichedData,
+          uncertain_fields: enrichedData.uncertainFields,
+        })
+        .eq('id', pending.id)
+        .eq('user_id', linked.userId)
+        .eq('telegram_user_id', tgUserId)
+        .eq('status', 'pending');
+      if (enrichError) {
+        console.error('Could not attach resolved category to pending receipt:', enrichError.message);
+        // Keep the persisted receipt reviewable; the user can choose a category manually.
         await sendTelegramMessage(
           botToken,
           chatId,
-          formatReceiptPreview(enrichedData),
+          formatReceiptPreview(extraction.data),
           receiptKeyboard(pending.id as string),
         );
+        return new Response('OK', { status: 200 });
       }
+      await sendTelegramMessage(
+        botToken,
+        chatId,
+        formatReceiptPreview(enrichedData),
+        receiptKeyboard(pending.id as string),
+      );
       return new Response('OK', { status: 200 });
     }
 
