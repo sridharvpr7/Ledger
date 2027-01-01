@@ -207,3 +207,57 @@ export async function extractVoiceTransaction(
         : null),
   };
 }
+
+export async function downloadTelegramAudio(
+  botToken: string,
+  fileId: string,
+  declaredMimeType?: string | null,
+): Promise<{ bytes: Uint8Array; mimeType: string } | { error: string }> {
+  if (!botToken || !fileId) return { error: 'Telegram audio reference is missing.' };
+  try {
+    const metaResponse = await fetch(
+      `https://api.telegram.org/bot${botToken}/getFile?file_id=${encodeURIComponent(fileId)}`,
+    );
+    if (!metaResponse.ok) return { error: 'Could not retrieve audio metadata from Telegram.' };
+    const meta = await metaResponse.json() as {
+      ok?: boolean;
+      result?: { file_path?: string; file_size?: number };
+    };
+    const filePath = meta.result?.file_path;
+    const fileSize = meta.result?.file_size ?? 0;
+    if (!meta.ok || !filePath) return { error: 'Telegram did not provide a valid audio file path.' };
+    if (fileSize <= 0 || fileSize > MAX_TELEGRAM_VOICE_BYTES) {
+      return { error: 'Voice messages must be between 1 byte and 8 MB.' };
+    }
+
+    const extension = filePath.split('.').pop()?.toLowerCase() ?? '';
+    const extensionMime: Record<string, string> = {
+      oga: 'audio/ogg',
+      ogg: 'audio/ogg',
+      opus: 'audio/opus',
+      mp3: 'audio/mpeg',
+      m4a: 'audio/mp4',
+      mp4: 'audio/mp4',
+      wav: 'audio/wav',
+      webm: 'audio/webm',
+    };
+    const mimeType = declaredMimeType?.toLowerCase().split(';')[0].trim()
+      || extensionMime[extension]
+      || '';
+    if (!ALLOWED_TELEGRAM_AUDIO_MIMES.has(mimeType)) {
+      return { error: 'This Telegram audio format is not supported.' };
+    }
+
+    const fileResponse = await fetch(
+      `https://api.telegram.org/file/bot${botToken}/${filePath}`,
+    );
+    if (!fileResponse.ok) return { error: 'Failed to download the Telegram voice message.' };
+    const bytes = new Uint8Array(await fileResponse.arrayBuffer());
+    if (!bytes.byteLength || bytes.byteLength > MAX_TELEGRAM_VOICE_BYTES) {
+      return { error: 'Downloaded voice message is empty or exceeds 8 MB.' };
+    }
+    return { bytes, mimeType };
+  } catch {
+    return { error: 'Could not download the Telegram voice message. Please try again.' };
+  }
+}
