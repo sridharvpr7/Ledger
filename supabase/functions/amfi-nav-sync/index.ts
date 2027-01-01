@@ -66,8 +66,12 @@ function parseNavAll(text: string): ParsedScheme[] {
     const isinGrowth = fields[1].trim();
     const isinReinv = fields[2].trim();
     const schemeName = fields[3].trim();
-    const nav = Number(fields[4].trim());
-    const isoDate = toIsoDate(fields[5].trim());
+    // AMFI added Plan and Option columns in the current 8-column export.
+    // Keep compatibility with the historical 6-column layout.
+    const navIndex = fields.length >= 8 ? 6 : 4;
+    const dateIndex = fields.length >= 8 ? 7 : 5;
+    const nav = Number(fields[navIndex].trim());
+    const isoDate = toIsoDate(fields[dateIndex].trim());
 
     if (!Number.isFinite(nav) || nav <= 0 || !isoDate) continue;
 

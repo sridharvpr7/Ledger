@@ -45,8 +45,12 @@ export function parseAmfiNavText(rawText: string, filterQuery?: string): AmfiPar
     const isinGrowth = fields[1].trim();
     const isinReinvestment = fields[2].trim();
     const schemeName = fields[3].trim();
-    const rawNav = fields[4].trim();
-    const navDate = fields[5].trim();
+    // Current AMFI exports include Plan and Option before NAV and Date.
+    // Retain support for older 6-column exports.
+    const navIndex = fields.length >= 8 ? 6 : 4;
+    const dateIndex = fields.length >= 8 ? 7 : 5;
+    const rawNav = fields[navIndex].trim();
+    const navDate = fields[dateIndex].trim();
 
     const nav = Number(rawNav);
     if (!rawNav || rawNav.toUpperCase() === 'N.A.' || !Number.isFinite(nav) || nav <= 0 || !navDate) {
