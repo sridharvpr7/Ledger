@@ -2761,6 +2761,13 @@ Deno.serve(async (req) => {
         .eq('user_id', linked.userId)
         .eq('telegram_user_id', tgUserId)
         .in('status', ['pending', 'editing']);
+      await supabase
+        .from('telegram_pending_voice_transactions')
+        .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+        .eq('user_id', linked.userId)
+        .eq('telegram_user_id', tgUserId)
+        .in('status', ['pending', 'awaiting_details'])
+        .gt('expires_at', new Date().toISOString());
       await sendTelegramMessage(botToken, chatId, '❌ Active interactions cancelled.');
     } else if (cmd === '/disconnect') {
       const { data: act } = await supabase
