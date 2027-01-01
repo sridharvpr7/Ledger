@@ -117,6 +117,28 @@ describe('Telegram voice transaction foundation', () => {
     expect(draft.clarification).toBeNull();
   });
 
+  it('extracts an explicit spoken transaction time', async () => {
+    vi.stubGlobal('Deno', { env: { get: () => 'test-key' } });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(geminiResponse(JSON.stringify({
+      transaction_type: 'expense', amount: 45, currency: 'INR', description: 'Tea',
+      category: 'Food', transaction_date: '2027-01-01', transaction_time: '16:30',
+      detected_language: 'Tanglish', confidence: 0.96, clarification: null,
+    }))));
+    const draft = await extractVoiceTransaction('Innikki 4:30 PM tea 45 rooba', ['Food'], 'INR', '2027-01-01', '09:15');
+    expect(draft.transaction_time).toBe('16:30');
+  });
+
+  it('uses the supplied profile-local current time when voice has no spoken time', async () => {
+    vi.stubGlobal('Deno', { env: { get: () => 'test-key' } });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(geminiResponse(JSON.stringify({
+      transaction_type: 'expense', amount: 45, currency: 'INR', description: 'Tea',
+      category: 'Food', transaction_date: '2027-01-01', transaction_time: null,
+      detected_language: 'Tanglish', confidence: 0.96, clarification: null,
+    }))));
+    const draft = await extractVoiceTransaction('Nethu tea 45 rooba', ['Food'], 'INR', '2027-01-01', '09:15');
+    expect(draft.transaction_time).toBe('09:15');
+  });
+
   it('asks for clarification instead of defaulting an unsupported spoken currency', async () => {
     vi.stubGlobal('Deno', { env: { get: () => 'test-key' } });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(geminiResponse(JSON.stringify({
