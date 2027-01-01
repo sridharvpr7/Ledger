@@ -21,6 +21,9 @@ import type {
   Loan,
   LoanTransaction,
   Profile,
+  RecurringWalletTransfer,
+  RecurringTransferCadence,
+  RecurringTransferStatus,
   ReceiptScanRecord,
   Subscription,
   SubscriptionPayment,
@@ -118,6 +121,11 @@ interface LedgerContextValue {
     occurredAt?: string;
     allowNegative?: boolean;
   }) => { error?: string };
+
+  createRecurringWalletTransfer: (input: Omit<RecurringWalletTransfer, 'id' | 'status' | 'createdAt' | 'updatedAt' | 'nextRunAt' | 'timezone'>) => boolean;
+  updateRecurringWalletTransfer: (schedule: RecurringWalletTransfer) => boolean;
+  setRecurringWalletTransferStatus: (id: string, status: Extract<RecurringTransferStatus, 'active' | 'paused' | 'cancelled'>) => void;
+  processDueRecurringWalletTransfers: () => Promise<void>;
 
   addWallet: (wallet: Omit<Wallet, 'id' | 'sortOrder'>) => void;
   updateWallet: (wallet: Wallet) => Promise<{ error?: string }>;
@@ -246,6 +254,15 @@ function queueNotificationRecord(
   } catch (err) {
     onError(String(err));
   }
+}
+
+function nextRecurringRun(iso: string, cadence: RecurringTransferCadence): string {
+  const date = new Date(iso);
+  if (cadence === 'daily') date.setDate(date.getDate() + 1);
+  else if (cadence === 'weekly') date.setDate(date.getDate() + 7);
+  else if (cadence === 'monthly') date.setMonth(date.getMonth() + 1);
+  else date.setFullYear(date.getFullYear() + 1);
+  return date.toISOString();
 }
 
 function addMoney(balance: number, change: number): number {
