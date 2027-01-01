@@ -236,7 +236,6 @@ function queuePushDelivery(
   userId: string,
   record: ReturnType<typeof buildNotificationRecord>,
   pushEnabled: boolean,
-  isOnline: boolean,
   onError: (message: string) => void,
 ): void {
   if (!supabase || !userId || !pushEnabled) return;
@@ -254,7 +253,6 @@ function queuePushDelivery(
       },
       queuedAt: new Date().toISOString(),
     });
-    if (isOnline) void flushOfflineQueue(userId).catch(err => onError(String(err)));
   } catch (err) {
     onError(String(err));
   }
@@ -282,7 +280,7 @@ function queueNotificationRecord(
       },
       queuedAt: new Date().toISOString(),
     });
-    queuePushDelivery(userId, record, pushEnabled, isOnline, onError);
+    queuePushDelivery(userId, record, pushEnabled, onError);
     if (isOnline) void flushOfflineQueue(userId).catch(err => onError(String(err)));
   } catch (err) {
     onError(String(err));
@@ -2701,6 +2699,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       payload: Record<string, unknown>;
       match?: Record<string, unknown>;
     },
+    flush = true,
   ): boolean => {
     if (sessionMode !== 'supabase' || !supabase) return true;
     try {
@@ -2712,7 +2711,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         ...(mutation.match ? { match: mutation.match } : {}),
         queuedAt: new Date().toISOString(),
       });
-      if (isOnline) {
+      if (isOnline && flush) {
         void flushOfflineQueue(data.profile.id).catch(err =>
           showToast(`Notification sync pending: ${err instanceof Error ? err.message : String(err)}`, 'error'),
         );
@@ -2813,10 +2812,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           dedupe_key: record.dedupeKey ?? null,
           entity_id: record.entityId ?? null,
         },
-      })) return;
+      }, false)) return;
       if (sessionMode === 'supabase') {
-        queuePushDelivery(data.profile.id, record, data.profile.pushNotificationsEnabled, isOnline,
+        queuePushDelivery(data.profile.id, record, data.profile.pushNotificationsEnabled,
           msg => showToast(`Notification saved; push delivery failed: ${msg}`, 'error'));
+        if (isOnline) void flushOfflineQueue(data.profile.id).catch(err => showToast(String(err), 'error'));
       }
       setData(prev => hasDuplicateNotification(prev.notifications, draft.dedupeKey)
         ? prev
