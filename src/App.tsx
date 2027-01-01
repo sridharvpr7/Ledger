@@ -160,6 +160,8 @@ function LedgerWorkspace({ skipSplash = false }: { skipSplash?: boolean }) {
         return { label: 'Add reminder', onClick: () => setAddReminderOpen(true) };
       case 'loans':
         return { label: 'Add debt', onClick: () => setAddLoanOpen(true) };
+      case 'receivables':
+        return { label: 'Add amount to collect', onClick: () => setAddLoanOpen(true) };
       case 'categories':
         return { label: 'Add category', onClick: () => setAddCategoryOpen(true) };
       case 'insights':
@@ -257,11 +259,12 @@ function LedgerWorkspace({ skipSplash = false }: { skipSplash?: boolean }) {
           onCloseAdd={() => setAddReminderOpen(false)}
         />
       )}
-      {route === 'loans' && (
+      {(route === 'loans' || route === 'receivables') && (
         <LoansPage
           addOpen={addLoanOpen}
           onOpenAdd={() => setAddLoanOpen(true)}
           onCloseAdd={() => setAddLoanOpen(false)}
+          view={route === 'receivables' ? 'receivables' : 'all'}
         />
       )}
       {route === 'categories' && (
