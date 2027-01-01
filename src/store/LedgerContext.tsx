@@ -1026,6 +1026,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           showToast(`Transaction saved, but notification could not be queued: ${String(err)}`, 'error');
         }
       }
+      if (sessionMode === 'supabase') {
+        dispatchPushNotification(data.profile.id, notification, data.profile.pushNotificationsEnabled, isOnline,
+          msg => showToast(`Transaction saved; push delivery failed: ${msg}`, 'error'));
+      }
       setData((prev) => ({
         ...prev,
         wallets: updatedWallets,
@@ -2042,6 +2046,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           showToast(`Payment saved, but notification could not be queued: ${String(err)}`, 'error');
         }
       }
+      if (sessionMode === 'supabase') {
+        dispatchPushNotification(data.profile.id, paymentNotification, data.profile.pushNotificationsEnabled, isOnline,
+          msg => showToast(`Payment saved; push delivery failed: ${msg}`, 'error'));
+      }
       setData(prev => ({
         ...prev,
         transactions: [transaction, ...prev.transactions],
@@ -2053,7 +2061,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       showToast('Subscription payment recorded', 'success');
       return true;
     },
-    [data.profile.currency, data.profile.id, data.subscriptions, data.wallets, isOnline, sessionMode, showToast],
+    [data.profile.currency, data.profile.id, data.profile.pushNotificationsEnabled, data.subscriptions, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const reverseSubscriptionPayment = useCallback(
@@ -2797,11 +2805,15 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           entity_id: record.entityId ?? null,
         },
       })) return;
+      if (sessionMode === 'supabase') {
+        dispatchPushNotification(data.profile.id, record, data.profile.pushNotificationsEnabled, isOnline,
+          msg => showToast(`Notification saved; push delivery failed: ${msg}`, 'error'));
+      }
       setData(prev => hasDuplicateNotification(prev.notifications, draft.dedupeKey)
         ? prev
         : { ...prev, notifications: [record, ...prev.notifications] });
     },
-    [data.notifications, data.profile.id, queueNotificationMutation],
+    [data.notifications, data.profile.id, data.profile.pushNotificationsEnabled, isOnline, queueNotificationMutation, sessionMode, showToast],
   );
 
   const deleteNotification = useCallback(
