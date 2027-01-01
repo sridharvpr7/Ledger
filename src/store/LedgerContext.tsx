@@ -2571,6 +2571,80 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     }
   }, [data.profile.email, data.profile.fullName, data.profile.id, sessionMode]);
 
+  const processDueRecurringWalletTransfers = useCallback(async () => {
+    const now = new Date();
+    const due = (data.recurringWalletTransfers ?? []).filter(schedule =>
+      schedule.status === 'active' && schedule.nextRunAt && new Date(schedule.nextRunAt) <= now,
+    );
+    if (due.length === 0) { showToast('No recurring transfers are due right now.', 'info'); return; }
+
+    if (sessionMode === 'supabase' && supabase) {
+      for (const schedule of due) {
+        const { data: result, error } = await supabase.rpc('execute_recurring_wallet_transfer', {
+          p_schedule_id: schedule.id,
+          p_scheduled_for: schedule.nextRunAt,
+        });
+        if (error) showToast(`Recurring transfer failed: ${error.message}`, 'error');
+        else if (result?.status === 'failed') showToast(`Recurring transfer failed: ${result.error ?? 'Insufficient funds or invalid wallet'}`, 'error');
+      }
+      await refreshFromCloud();
+      return;
+    }
+
+    let wallets = [...data.wallets];
+    let transactions = [...data.transactions];
+    let schedules = [...(data.recurringWalletTransfers ?? [])];
+    let occurrences = [...(data.recurringWalletTransferOccurrences ?? [])];
+    let executed = 0;
+    for (const schedule of due) {
+      const source = wallets.find(wallet => wallet.id === schedule.fromWalletId);
+      const destination = wallets.find(wallet => wallet.id === schedule.toWalletId);
+      if (!source || !destination || source.currency !== destination.currency) continue;
+      const impact = evaluateNegativeBalanceImpact(wallets, [
+        { walletId: source.id, delta: -schedule.amount },
+        { walletId: destination.id, delta: schedule.amount },
+      ]);
+      const scheduledFor = schedule.nextRunAt!;
+      if (impact.requiresConfirmation && !schedule.allowNegative) {
+        occurrences.unshift({
+          id: makeId('occurrence'), scheduleId: schedule.id, scheduledFor,
+          amount: schedule.amount, currency: schedule.currency, status: 'failed',
+          errorMessage: 'Negative balance confirmation required', retryAfter: new Date(Date.now() + 5 * 60_000).toISOString(),
+          createdAt: now.toISOString(),
+        });
+        continue;
+      }
+      const transactionId = makeId('tx');
+      transactions.unshift({
+        id: transactionId, type: 'transfer', amount: schedule.amount,
+        description: schedule.description, walletId: source.id, toWalletId: destination.id,
+        occurredAt: scheduledFor, memo: 'Recurring transfer', isRecurring: true,
+        recurringInterval: schedule.cadence,
+      });
+      wallets = wallets.map(wallet => wallet.id === source.id
+        ? { ...wallet, balance: addMoney(wallet.balance, -schedule.amount) }
+        : wallet.id === destination.id
+          ? { ...wallet, balance: addMoney(wallet.balance, schedule.amount) } : wallet);
+      occurrences.unshift({
+        id: makeId('occurrence'), scheduleId: schedule.id, transactionId,
+        scheduledFor, amount: schedule.amount, currency: schedule.currency,
+        status: 'executed', createdAt: now.toISOString(),
+      });
+      const nextRunAt = nextRecurringRun(scheduledFor, schedule.cadence);
+      const completed = Boolean(schedule.endAt && new Date(nextRunAt) > new Date(schedule.endAt));
+      schedules = schedules.map(item => item.id === schedule.id
+        ? { ...item, nextRunAt: completed ? undefined : nextRunAt, status: completed ? 'completed' : 'active' }
+        : item);
+      executed += 1;
+    }
+    setData(prev => ({
+      ...prev, wallets, transactions,
+      recurringWalletTransfers: schedules,
+      recurringWalletTransferOccurrences: occurrences,
+    }));
+    showToast(executed ? `${executed} recurring transfer(s) executed` : 'No recurring transfers could be executed.', executed ? 'success' : 'error');
+  }, [data.profile.id, data.recurringWalletTransfers, data.recurringWalletTransferOccurrences, data.transactions, data.wallets, refreshFromCloud, sessionMode, showToast]);
+
   // Notifications
   const pushNotification = useCallback(
     (draft: NotificationDraft) => {
