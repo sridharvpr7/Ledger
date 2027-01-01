@@ -1,5 +1,5 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { getBudgetAlertThreshold } from '../../../src/lib/telegramBudgetAlertPolicy.ts';
+import { getBudgetAlertThreshold } from './telegramBudgetAlertPolicy.ts';
 
 export function formatCurrency(amount: number, currency = 'INR'): string {
   const locale = currency === 'INR' ? 'en-IN' : 'en-US';
