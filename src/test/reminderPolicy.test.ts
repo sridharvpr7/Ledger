@@ -4,6 +4,7 @@ import {
   getReminderPreferenceSkipReason,
   getRequestedReminderChannels,
   isDuplicateDeliveryError,
+  isReminderDeliveryTerminal,
 } from '../../supabase/functions/_shared/reminderPolicy';
 
 describe('reminder preference policy', () => {
@@ -58,5 +59,16 @@ describe('recurring reminder schedule', () => {
     expect(isDuplicateDeliveryError({ code: '23505' })).toBe(true);
     expect(isDuplicateDeliveryError({ code: '42501' })).toBe(false);
     expect(isDuplicateDeliveryError(null)).toBe(false);
+  });
+});
+
+describe('reminder delivery completion policy', () => {
+  it('advances only when every requested channel is terminal', () => {
+    expect(isReminderDeliveryTerminal('sent')).toBe(true);
+    expect(isReminderDeliveryTerminal('skipped')).toBe(true);
+    expect(isReminderDeliveryTerminal('failed')).toBe(false);
+    expect(isReminderDeliveryTerminal('processing')).toBe(false);
+    expect(isReminderDeliveryTerminal(null)).toBe(false);
+    expect(isReminderDeliveryTerminal(undefined)).toBe(false);
   });
 });
