@@ -349,7 +349,18 @@ async function fetchOrSeedUserDatasetImpl(
     color: s.color ?? '#A791FF',
   }));
 
-  const subscriptionPayments: SubscriptionPayment[] = (subPaymentsRes.data ?? []).map((p) => ({\n    id: p.id,\n    subscriptionId: p.subscription_id ?? undefined,\n    walletId: p.wallet_id ?? undefined,\n    transactionId: p.transaction_id ?? undefined,\n    amount: Number(p.amount),\n    currency: p.currency,\n    paidAt: p.paid_at,\n    status: p.status,\n    reversedAt: p.reversed_at ?? undefined,\n  }));\n\n  const bills: Bill[] = (billsRes.data ?? []).map((b) => ({
+  const subscriptionPayments: SubscriptionPayment[] = (subPaymentsRes.data ?? []).map((p) => ({
+    id: p.id,
+    subscriptionId: p.subscription_id ?? undefined,
+    walletId: p.wallet_id ?? undefined,
+    transactionId: p.transaction_id ?? undefined,
+    amount: Number(p.amount),
+    currency: p.currency,
+    paidAt: p.paid_at,
+    status: p.status,
+    reversedAt: p.reversed_at ?? undefined,
+  }));
+\n  const bills: Bill[] = (billsRes.data ?? []).map((b) => ({
     id: b.id,
     name: b.name,
     amount: Number(b.amount),
