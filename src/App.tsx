@@ -162,6 +162,7 @@ function LedgerWorkspace({ skipSplash = false }: { skipSplash?: boolean }) {
         return { label: 'Add debt', onClick: () => setAddLoanOpen(true) };
       case 'categories':
         return { label: 'Add category', onClick: () => setAddCategoryOpen(true) };
+      case 'recurring-transfers':
       case 'insights':
       case 'saving-challenges':
       case 'settings':
