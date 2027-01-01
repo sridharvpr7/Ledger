@@ -1999,7 +1999,7 @@ Deno.serve(async (req) => {
         categoryName: resolvedCat.categoryName,
         categoryCreatedByAi: resolvedCat.createdByAi,
       };
-      const { error: enrichError } = await supabase
+      const { data: enrichedPending, error: enrichError } = await supabase
         .from('telegram_pending_receipts')
         .update({
           extracted_data: enrichedData,
@@ -2008,9 +2008,25 @@ Deno.serve(async (req) => {
         .eq('id', pending.id)
         .eq('user_id', linked.userId)
         .eq('telegram_user_id', tgUserId)
-        .eq('status', 'pending');
-      if (enrichError) {
-        console.error('Could not attach resolved category to pending receipt:', enrichError.message);
+        .eq('status', 'pending')
+        .select('id')
+        .maybeSingle();
+      if (enrichError || !enrichedPending) {
+        console.error('Could not attach resolved category to pending receipt:', enrichError?.message ?? 'Pending receipt was no longer editable');
+        // Best-effort cleanup: never retain a newly-created AI category when its
+        // review draft could not be enriched. A concurrently-used category is
+        // protected by its transaction foreign key.
+        if (resolvedCat.createdByAi && resolvedCat.categoryId) {
+          const { error: cleanupError } = await supabase
+            .from('categories')
+            .delete()
+            .eq('id', resolvedCat.categoryId)
+            .eq('user_id', linked.userId)
+            .eq('is_ai_created', true);
+          if (cleanupError) {
+            console.error('Could not clean up unused AI receipt category:', cleanupError.message);
+          }
+        }
         // Keep the persisted receipt reviewable; the user can choose a category manually.
         await sendTelegramMessage(
           botToken,
