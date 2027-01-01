@@ -6,6 +6,7 @@ create table if not exists public.recurring_wallet_transfers (
   to_wallet_id uuid not null references public.wallets(id) on delete restrict,
   amount numeric(14,2) not null check (amount > 0 and amount <> 'NaN'::numeric),
   currency text not null check (currency in ('INR','USD','EUR','GBP')),
+  timezone text not null default 'Asia/Kolkata',
   description text not null default 'Recurring wallet transfer',
   cadence text not null check (cadence in ('daily','weekly','monthly','yearly')),
   start_at timestamptz not null,
@@ -148,10 +149,10 @@ begin
 
   v_tx_id := gen_random_uuid();
   v_next := case v_schedule.cadence
-    when 'daily' then p_scheduled_for + interval '1 day'
-    when 'weekly' then p_scheduled_for + interval '1 week'
-    when 'monthly' then p_scheduled_for + interval '1 month'
-    when 'yearly' then p_scheduled_for + interval '1 year'
+    when 'daily' then ((p_scheduled_for at time zone v_schedule.timezone) + interval '1 day') at time zone v_schedule.timezone
+    when 'weekly' then ((p_scheduled_for at time zone v_schedule.timezone) + interval '1 week') at time zone v_schedule.timezone
+    when 'monthly' then ((p_scheduled_for at time zone v_schedule.timezone) + interval '1 month') at time zone v_schedule.timezone
+    when 'yearly' then ((p_scheduled_for at time zone v_schedule.timezone) + interval '1 year') at time zone v_schedule.timezone
   end;
 
   begin
