@@ -123,7 +123,7 @@ interface LedgerContextValue {
     allowNegative?: boolean;
   }) => { error?: string };
 
-  createRecurringWalletTransfer: (input: Omit<RecurringWalletTransfer, 'id' | 'status' | 'createdAt' | 'updatedAt' | 'nextRunAt'>) => boolean;
+  createRecurringWalletTransfer: (input: Omit<RecurringWalletTransfer, 'id' | 'status' | 'createdAt' | 'updatedAt' | 'nextRunAt' | 'timezone'>) => boolean;
   updateRecurringWalletTransfer: (schedule: RecurringWalletTransfer) => boolean;
   setRecurringWalletTransferStatus: (id: string, status: Extract<RecurringTransferStatus, 'active' | 'paused' | 'cancelled'>) => void;
   processDueRecurringWalletTransfers: () => Promise<void>;
@@ -1110,7 +1110,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       }
       const now = new Date().toISOString();
       const schedule: RecurringWalletTransfer = {
-        ...input, amount, id: makeId('recurring'), status: 'active',
+        ...input, amount, timezone: data.profile.timezone, id: makeId('recurring'), status: 'active',
         startAt: start.toISOString(), nextRunAt: start.toISOString(),
         endAt: end?.toISOString(), createdAt: now, updatedAt: now,
         description: input.description.trim() || 'Recurring wallet transfer',
@@ -1122,7 +1122,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             payload: {
               id: schedule.id, user_id: data.profile.id, from_wallet_id: schedule.fromWalletId,
               to_wallet_id: schedule.toWalletId, amount: schedule.amount, currency: schedule.currency,
-              description: schedule.description, cadence: schedule.cadence, start_at: schedule.startAt,
+              timezone: schedule.timezone, description: schedule.description, cadence: schedule.cadence, start_at: schedule.startAt,
               next_run_at: schedule.nextRunAt, end_at: schedule.endAt ?? null,
               status: schedule.status, allow_negative: schedule.allowNegative,
             }, queuedAt: now,
@@ -1151,7 +1151,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       const end = schedule.endAt ? new Date(schedule.endAt) : null;
       if (!old || old.status === 'cancelled' || old.status === 'completed'
         || Number.isNaN(start.getTime()) || (end && (Number.isNaN(end.getTime()) || end < start))) return false;
-      const next = { ...schedule, description: schedule.description.trim() || 'Recurring wallet transfer', updatedAt: new Date().toISOString() };
+      const next = { ...schedule, timezone: data.profile.timezone, description: schedule.description.trim() || 'Recurring wallet transfer', updatedAt: new Date().toISOString() };
       if (sessionMode === 'supabase' && supabase) {
         try {
           enqueueOfflineMutation(data.profile.id, {
@@ -1159,7 +1159,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             payload: {
               id: next.id, user_id: data.profile.id, from_wallet_id: next.fromWalletId,
               to_wallet_id: next.toWalletId, amount: next.amount, currency: next.currency,
-              description: next.description, cadence: next.cadence, start_at: next.startAt,
+              timezone: next.timezone, description: next.description, cadence: next.cadence, start_at: next.startAt,
               next_run_at: next.nextRunAt ?? null, end_at: next.endAt ?? null,
               status: next.status, allow_negative: next.allowNegative,
             }, queuedAt: new Date().toISOString(),
