@@ -49,7 +49,7 @@ begin
  if not found then raise exception 'Pending voice transaction could not be consumed'; end if;
  return jsonb_build_object('success',true,'already_confirmed',false,'transaction_id',v_transaction_id,'type',v_type,'amount',v_amount,'currency',v_currency,'wallet_id',v_wallet.id,'new_balance',v_new_balance);
 end;
-$function$
+$function$;
 
 revoke all on function public.confirm_telegram_voice_transaction(uuid, uuid, bigint) from public, anon, authenticated;
 grant execute on function public.confirm_telegram_voice_transaction(uuid, uuid, bigint) to service_role;
