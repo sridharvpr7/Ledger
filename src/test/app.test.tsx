@@ -77,11 +77,12 @@ describe('LEDGER application integration', () => {
     expect(await screen.findByText('Personal loan', {}, { timeout: 10000 })).toBeInTheDocument();
     expect(screen.queryByText('Car loan')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /add amount to collect/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /add amount to collect/i })[0]);
     expect(screen.getByRole('heading', { name: 'Add amount to collect' })).toBeInTheDocument();
     expect(screen.getByText('What is the money for?')).toBeInTheDocument();
     expect(screen.getByText('Who owes you?')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'I owe' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save amount to collect' })).toBeInTheDocument();
   });
 
   it('adds an expense transaction and updates total balance', () => {
