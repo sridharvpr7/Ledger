@@ -12,7 +12,7 @@ describe('CalculatorInput', () => {
     fireEvent.change(expression, { target: { value: '2+3*4' } });
 
     expect(screen.getByText('= 14')).toBeInTheDocument();
-    fireEvent.keyDown(expression, { key: 'Enter' });
+    fireEvent.submit(expression.closest('form')!);
 
     expect(onChange).toHaveBeenCalledWith('14');
     expect(screen.queryByRole('textbox', { name: 'Calculator expression' })).not.toBeInTheDocument();
