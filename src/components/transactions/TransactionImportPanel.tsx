@@ -133,10 +133,10 @@ export function TransactionImportPanel() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-[15px] font-semibold">Import transactions</h2>
-          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Upload a CSV or Expensa transaction JSON file. Your existing data stays intact.</p>
+          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Select a CSV or Expensa transaction JSON file. Preview it, then confirm to add transactions without replacing existing data.</p>
         </div>
-        <button type="button" className="ledger-btn-secondary shrink-0" onClick={() => inputRef.current?.click()}>
-          <FileUp size={16} /> Choose file
+        <button type="button" className="ledger-btn-secondary shrink-0" onClick={() => inputRef.current?.click()} aria-label="Import transactions from file">
+          <FileUp size={16} /> Import
         </button>
         <input ref={inputRef} type="file" accept=".csv,.json,text/csv,application/json" className="hidden" onChange={event => void handleFile(event.target.files?.[0])} />
       </div>
