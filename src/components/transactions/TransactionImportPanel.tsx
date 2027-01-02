@@ -104,7 +104,7 @@ export function TransactionImportPanel() {
         color: '#8b5cf6',
       }));
       setEntitiesCreated(true);
-      setError('Missing wallets and categories were created. Review the new wallets (their opening balance is zero), then confirm Import again.');
+      setError('');
       return;
     }
     if (readyCount === 0) return;
@@ -127,6 +127,7 @@ export function TransactionImportPanel() {
       setIssues([]);
       setFileName('');
       setEntitiesCreated(false);
+      setError('');
       if (inputRef.current) inputRef.current.value = '';
     } finally {
       setBusy(false);
@@ -161,6 +162,7 @@ export function TransactionImportPanel() {
         </div>
         {unresolvedCount > 0 && <p className="text-xs flex gap-2 items-start" style={{ color: 'var(--neg)' }}><AlertTriangle size={15} /> Missing wallets and categories will be created when you confirm. New wallets start with zero balance and type Other; new categories use the transaction type in the file.</p>}
         {unresolvedCount === 0 && <p className="text-xs flex gap-2 items-start" style={{ color: 'var(--accent)' }}><CheckCircle2 size={15} /> All wallet and category names match your setup.</p>}
+        {entitiesCreated && unresolvedCount === 0 && <p className="text-xs" style={{ color: 'var(--accent)' }}>Missing wallets and categories created. New wallets have zero opening balance; review their balances before importing expenses.</p>}
         <div className="max-h-56 overflow-auto rounded-xl" style={{ border: '1px solid var(--edge)' }}>
           <table className="w-full text-xs">
             <thead style={{ background: 'var(--field)' }}><tr><th className="p-2 text-left">Date / Description</th><th className="p-2 text-left">Category / Wallet</th><th className="p-2 text-right">Amount</th><th className="p-2 text-right">Status</th></tr></thead>
