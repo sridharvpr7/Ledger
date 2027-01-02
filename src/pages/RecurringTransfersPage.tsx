@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CalculatorInput } from '../components/ui/CalculatorInput';
 import { ArrowLeftRight, CalendarClock, CircleCheck, Clock3, Pause, Pencil, Play, Plus, XCircle } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { formatDateShort, formatMoney, formatTimeShort } from '../lib/format';
@@ -272,7 +273,7 @@ export function RecurringTransfersPage() {
           </div>
           <div>
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>Amount ({currency})</label>
-            <input type="number" min="0.01" step="0.01" required value={amount} onChange={event => setAmount(event.target.value)} className="ledger-field" />
+            <CalculatorInput min="0.01" step="0.01" required value={amount} onChange={setAmount} className="ledger-field" />
           </div>
           <div>
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>Description</label>
