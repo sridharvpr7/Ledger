@@ -502,11 +502,12 @@ export function WalletsPage({
                 <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                   Statement day
                 </label>
-                <CalculatorInput
+                <input
+                  type="number"
                   min="1"
                   max="28"
                   value={statementDay}
-                  onChange={(value) => setStatementDay(value)}
+                  onChange={(e) => setStatementDay(e.target.value)}
                   className="ledger-field"
                 />
               </div>
