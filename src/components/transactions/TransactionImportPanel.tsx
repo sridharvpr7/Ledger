@@ -173,8 +173,8 @@ export function TransactionImportPanel() {
           </table>
           {prepared.length > 100 && <p className="p-2 text-xs" style={{ color: 'var(--muted)' }}>Showing first 100 of {prepared.length} rows.</p>}
         </div>
-        <button type="button" disabled={busy || readyCount === 0 || unresolvedCount > 0} onClick={confirmImport} className="ledger-btn-primary w-full disabled:opacity-50">
-          {busy ? 'Importing…' : `{unresolvedCount > 0 ? 'Create missing wallets/categories' : entitiesCreated ? `Import ${readyCount} transaction(s)` : `Import ${readyCount} transaction(s)`}`}
+        <button type="button" disabled={busy || (unresolvedCount === 0 && readyCount === 0)} onClick={confirmImport} className="ledger-btn-primary w-full disabled:opacity-50">
+          {busy ? 'Importing…' : unresolvedCount > 0 ? 'Create missing wallets/categories' : entitiesCreated ? `Confirm import ${readyCount} transaction(s)` : `Import ${readyCount} transaction(s)`}
         </button>
       </>}
     </section>
