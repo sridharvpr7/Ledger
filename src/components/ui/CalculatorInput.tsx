@@ -121,10 +121,9 @@ export function CalculatorInput({
         </button>
       </div>
       {open && (
-        <form
+        <div
           className="mt-2 rounded-xl border p-3 space-y-3"
           style={{ borderColor: 'var(--edge)', background: 'var(--panel)' }}
-          onSubmit={(event) => { event.preventDefault(); applyResult(); }}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               event.preventDefault();
@@ -159,6 +158,12 @@ export function CalculatorInput({
             </div>
             <input
               ref={expressionInputRef}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  applyResult();
+                }
+              }}
               id={id ? `${id}-expression` : undefined}
               aria-label="Calculator expression"
               aria-describedby={id ? `${id}-calculator-result` : undefined}
@@ -204,7 +209,8 @@ export function CalculatorInput({
               <Delete size={16} />
             </button>
             <button
-              type="submit"
+              type="button"
+              onClick={applyResult}
               disabled={result === null}
               className="col-span-3 min-h-10 rounded-lg font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
               style={{ background: 'var(--accent-solid)', color: '#fff' }}
@@ -215,7 +221,7 @@ export function CalculatorInput({
           <p className="text-[10px] leading-relaxed" style={{ color: 'var(--muted)' }}>
             Supports +, −, ×, ÷ and brackets · Enter to apply · Esc to close
           </p>
-        </form>
+        </div>
       )}
     </div>
   );
