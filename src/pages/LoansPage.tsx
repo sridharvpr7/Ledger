@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CalculatorInput } from '../components/ui/CalculatorInput';
 import { History, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { formatDateShort, formatMoney, formatTimeShort } from '../lib/format';
@@ -351,23 +352,21 @@ export function LoansPage({
               <div className="grid grid-cols-2 gap-3">
                 <label className="block text-[12px]">
                   Total amount
-                  <input
+                  <CalculatorInput
                     className="ledger-field mt-1"
-                    type="number"
                     step="0.01"
                     min="0.01"
                     value={editing.totalAmount}
-                    onChange={(e) => setEditing({ ...editing, totalAmount: Number(e.target.value) })}
+                    onChange={(value) => setEditing({ ...editing, totalAmount: Number(value) })}
                   />
                 </label>
                 <label className="block text-[12px]">
                   Duration (months)
-                  <input
+                  <CalculatorInput
                     className="ledger-field mt-1"
-                    type="number"
                     min="1"
                     value={editing.durationMonths ?? 12}
-                    onChange={(e) => setEditing({ ...editing, durationMonths: Math.max(1, Number(e.target.value) || 1) })}
+                    onChange={(value) => setEditing({ ...editing, durationMonths: Math.max(1, Number(value) || 1) })}
                   />
                 </label>
               </div>
@@ -507,11 +506,10 @@ export function LoansPage({
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Amount ({currency})
               </label>
-              <input
-                type="number"
+              <CalculatorInput
                 step="0.01"
                 value={totalAmount}
-                onChange={(e) => setTotalAmount(e.target.value)}
+                onChange={(value) => setTotalAmount(value)}
                 className="ledger-field"
               />
             </div>
@@ -519,11 +517,10 @@ export function LoansPage({
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Duration (months)
               </label>
-              <input
-                type="number"
+              <CalculatorInput
                 min="1"
                 value={durationMonths}
-                onChange={(e) => setDurationMonths(e.target.value)}
+                onChange={(value) => setDurationMonths(value)}
                 className="ledger-field"
               />
             </div>}
@@ -627,13 +624,12 @@ export function LoansPage({
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
               {data.loans.find((l) => l.id === repayLoanId)?.direction === 'owed_to_me' ? 'Amount received' : 'Repayment amount'} ({currency})
             </label>
-            <input
-              type="number"
+            <CalculatorInput
               step="0.01"
               required
               min="1"
               value={repayAmount}
-              onChange={(e) => setRepayAmount(e.target.value)}
+              onChange={(value) => setRepayAmount(value)}
               className="ledger-field"
             />
           </div>
