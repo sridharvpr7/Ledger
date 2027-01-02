@@ -73,6 +73,7 @@ export function CalculatorInput({
         <input
           id={id}
           type="text"
+          step={step}
           role="spinbutton"
           aria-valuemin={min !== undefined && Number.isFinite(Number(min)) ? Number(min) : undefined}
           aria-valuenow={Number.isFinite(Number(current)) && current.trim() !== '' ? Number(current) : undefined}
