@@ -3724,6 +3724,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       sendPasswordReset,
       signOut,
       addTransaction,
+      addTransactionsBatch,
       updateTransaction,
       deleteTransaction,
       transferBetweenWallets,
