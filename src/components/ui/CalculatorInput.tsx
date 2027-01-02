@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Calculator, Delete, Equal, X } from 'lucide-react';
 
 type CalculatorInputProps = {
@@ -15,8 +15,9 @@ type CalculatorInputProps = {
 };
 
 function evaluateExpression(source: string): number | null {
-  const tokens = source.replace(/\s+/g, '').match(/(?:\d+(?:\.\d*)?|\.\d+)|[()+\-*/]/g);
-  if (!tokens || tokens.join('') !== source.replace(/\s+/g, '') || tokens.length > 100) return null;
+  const normalized = source.replace(/\s+/g, '');
+  const tokens = normalized.match(/(?:\d+(?:\.\d*)?|\.\d+)|[()+\-*/]/g);
+  if (!tokens || tokens.join('') !== normalized || tokens.length > 100) return null;
   let index = 0;
   const factor = (): number => {
     const token = tokens[index++];
@@ -51,7 +52,9 @@ function evaluateExpression(source: string): number | null {
   };
   try {
     const result = expression();
-    return index === tokens.length && Number.isFinite(result) && result >= 0 ? Number(result.toFixed(2)) : null;
+    return index === tokens.length && Number.isFinite(result) && result >= 0
+      ? Number(result.toFixed(2))
+      : null;
   } catch {
     return null;
   }
@@ -63,9 +66,24 @@ export function CalculatorInput({
 }: CalculatorInputProps) {
   const [open, setOpen] = useState(false);
   const [expression, setExpression] = useState('');
+  const expressionInputRef = useRef<HTMLInputElement>(null);
   const current = String(value ?? '');
   const result = evaluateExpression(expression);
   const keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '00', '.', '+', '(', ')'];
+  const appendKey = (key: string) => {
+    const valueToAppend = ({ '×': '*', '÷': '/', '−': '-' } as Record<string, string>)[key] ?? key;
+    setExpression((previous) => previous + valueToAppend);
+  };
+  const applyResult = () => {
+    if (result === null) return;
+    onChange(String(result));
+    setExpression('');
+    setOpen(false);
+  };
+
+  useEffect(() => {
+    if (open) expressionInputRef.current?.focus();
+  }, [open]);
 
   return (
     <div className="relative w-full">
@@ -103,27 +121,84 @@ export function CalculatorInput({
         </button>
       </div>
       {open && (
-        <div className="mt-2 rounded-xl border p-3 space-y-2" style={{ borderColor: 'var(--edge)', background: 'var(--panel)' }}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium" style={{ color: 'var(--muted)' }}>QUICK CALCULATOR</span>
-            <button type="button" onClick={() => setExpression('')} className="text-xs" style={{ color: 'var(--muted)' }}>Clear</button>
+        <form
+          className="mt-2 rounded-xl border p-3 space-y-3"
+          style={{ borderColor: 'var(--edge)', background: 'var(--panel)' }}
+          onSubmit={(event) => { event.preventDefault(); applyResult(); }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              setOpen(false);
+            }
+          }}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor={id ? `${id}-expression` : undefined} className="text-xs font-semibold tracking-wide" style={{ color: 'var(--muted)' }}>
+              QUICK CALCULATOR
+            </label>
+            <button type="button" onClick={() => setExpression('')} className="text-xs font-medium min-h-8 px-2 rounded-md" style={{ color: 'var(--muted)' }}>
+              Clear
+            </button>
           </div>
-          <div className="rounded-lg px-3 py-2 text-right text-lg font-semibold tabular-nums overflow-hidden" style={{ background: 'var(--field)', color: 'var(--text)' }}>
-            {expression || '0'}
-            {result !== null && expression && <div className="text-xs font-normal" style={{ color: 'var(--muted)' }}>= {result.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</div>}
+          <div className="rounded-xl px-3 py-3 space-y-1" style={{ background: 'var(--field)' }}>
+            <input
+              ref={expressionInputRef}
+              id={id ? `${id}-expression` : undefined}
+              aria-label="Calculator expression"
+              value={expression}
+              onChange={(event) => setExpression(event.target.value)}
+              placeholder="Enter an expression"
+              autoComplete="off"
+              spellCheck={false}
+              className="w-full bg-transparent text-right text-lg font-semibold tabular-nums outline-none"
+              style={{ color: 'var(--text)' }}
+            />
+            <div className="min-h-5 text-right text-xs tabular-nums" aria-live="polite" aria-atomic="true" style={{ color: result === null && expression ? 'var(--neg)' : 'var(--muted)' }}>
+              {expression
+                ? result !== null
+                  ? `= ${result.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+                  : 'Complete a valid expression'
+                : 'Result appears here'}
+            </div>
           </div>
           <div className="grid grid-cols-4 gap-2">
-            {keys.map((key, index) => (
-              <button key={index} type="button" onClick={() => setExpression((previous) => previous + (({ '×': '*', '÷': '/', '−': '-' } as Record<string, string>)[key] ?? key))}
-                className="min-h-10 rounded-lg text-sm font-semibold" style={{ background: '+−×÷'.includes(key) ? 'var(--accent-soft)' : 'var(--field)', color: '+−×÷'.includes(key) ? 'var(--accent)' : 'var(--text)' }}>
-                {key}
-              </button>
-            ))}
-            <button type="button" onClick={() => setExpression((previous) => previous.slice(0, -1))} className="min-h-10 rounded-lg" style={{ background: 'var(--field)', color: 'var(--text)' }} aria-label="Delete last character"><Delete size={17} className="mx-auto" /></button>
-            <button type="button" onClick={() => { if (result !== null) { onChange(String(result)); setOpen(false); } }} className="col-span-3 min-h-10 rounded-lg font-semibold flex items-center justify-center gap-2" style={{ background: 'var(--accent-solid)', color: '#fff' }}><Equal size={16} /> Use result</button>
+            {keys.map((key) => {
+              const operator = '+−×÷'.includes(key);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-label={key === '÷' ? 'Divide' : key === '×' ? 'Multiply' : key === '−' ? 'Subtract' : key === '+' ? 'Add' : key}
+                  onClick={() => appendKey(key)}
+                  className="min-h-11 rounded-xl text-sm font-semibold transition-colors active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                  style={{ background: operator ? 'var(--accent-soft)' : 'var(--field)', color: operator ? 'var(--accent)' : 'var(--text)' }}
+                >
+                  {key}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setExpression((previous) => previous.slice(0, -1))}
+              className="min-h-11 rounded-xl flex items-center justify-center"
+              style={{ background: 'var(--field)', color: 'var(--text)' }}
+              aria-label="Delete last character"
+            >
+              <Delete size={17} />
+            </button>
+            <button
+              type="submit"
+              disabled={result === null}
+              className="col-span-3 min-h-11 rounded-xl font-semibold flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+              style={{ background: 'var(--accent-solid)', color: '#fff' }}
+            >
+              <Equal size={16} /> Use result
+            </button>
           </div>
-          <p className="text-[11px]" style={{ color: 'var(--muted)' }}>Supports +, −, ×, ÷ and parentheses. Tap “Use result” to fill the amount.</p>
-        </div>
+          <p className="text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
+            Type with your keyboard or use the keypad. Supports +, −, ×, ÷ and parentheses. Press Enter to apply or Esc to close.
+          </p>
+        </form>
       )}
     </div>
   );
