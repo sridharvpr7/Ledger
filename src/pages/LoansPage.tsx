@@ -362,11 +362,12 @@ export function LoansPage({
                 </label>
                 <label className="block text-[12px]">
                   Duration (months)
-                  <CalculatorInput
+                  <input
                     className="ledger-field mt-1"
+                    type="number"
                     min="1"
                     value={editing.durationMonths ?? 12}
-                    onChange={(value) => setEditing({ ...editing, durationMonths: Math.max(1, Number(value) || 1) })}
+                    onChange={(e) => setEditing({ ...editing, durationMonths: Math.max(1, Number(e.target.value) || 1) })}
                   />
                 </label>
               </div>
