@@ -10,6 +10,7 @@ import {
 import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { NegativeBalanceConfirmModal } from '../components/modals/NegativeBalanceConfirmModal';
 import type { Transaction, TransactionType } from '../types/ledger';
+import { TransactionImportPanel } from '../components/transactions/TransactionImportPanel';
 
 type FeedSource = 'transaction' | 'loan' | 'goal' | 'challenge' | 'investment' | 'bill' | 'subscription' | 'recurring-transfer';
 type FeedType = TransactionType | 'other';
@@ -274,6 +275,7 @@ export function TransactionsPage({
 
   return (
     <div className="space-y-4">
+      <TransactionImportPanel />
       <section className="ledger-card p-4 md:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
