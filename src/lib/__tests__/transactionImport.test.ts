@@ -34,7 +34,7 @@ describe('parseTransactionImport', () => {
   });
 
   it('accepts cent values affected by binary floating-point representation', () => {
-    const result = parseTransactionImport('date,description,amount,type,category,wallet\\n2025-02-22,Coffee,0.29,expense,Food,Cash');
+    const result = parseTransactionImport('date,description,amount,type,category,wallet\n2025-02-22,Coffee,0.29,expense,Food,Cash');
     expect(result.rows[0].amount).toBe(0.29);
     expect(result.issues).toEqual([]);
   });
