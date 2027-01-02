@@ -34,6 +34,16 @@ function LockOverlay() {
   const [pin, setPin] = useState('');
   const [err, setErr] = useState(false);
   const [checking, setChecking] = useState(false);
+  const appendDigit = (digit: string) => {
+    if (checking) return;
+    setPin((current) => current.length < 6 ? current + digit : current);
+    setErr(false);
+  };
+  const removeDigit = () => {
+    if (checking) return;
+    setPin((current) => current.slice(0, -1));
+    setErr(false);
+  };
 
   return (
     <div
@@ -65,21 +75,55 @@ function LockOverlay() {
         >
           <input
             type="password"
-            inputMode="numeric"
+            inputMode="none"
+            readOnly
+            maxLength={6}
+            autoComplete="off"
             value={pin}
             onChange={(e) => {
               setPin(e.target.value);
               setErr(false);
             }}
             placeholder="Enter PIN"
-            className="ledger-field text-center tracking-widest"
+            aria-label="PIN"
+            className="ledger-field text-center tracking-[0.35em]"
           />
           {err && (
             <p className="text-[12.5px]" style={{ color: 'var(--neg)' }}>
               Incorrect PIN
             </p>
           )}
-          <button type="submit" disabled={checking} className="ledger-btn-primary w-full">
+          <div className="grid grid-cols-3 gap-2.5 pt-2" aria-label="PIN number keypad">
+            {['1','2','3','4','5','6','7','8','9'].map((digit) => (
+              <button
+                key={digit}
+                type="button"
+                disabled={checking || pin.length >= 6}
+                onClick={() => appendDigit(digit)}
+                className="min-h-12 rounded-xl text-lg font-semibold transition active:scale-95 disabled:opacity-40"
+                style={{ background: 'var(--field)', color: 'var(--text)', border: '1px solid var(--edge)' }}
+                aria-label={`Digit ${digit}`}
+              >{digit}</button>
+            ))}
+            <span aria-hidden="true" />
+            <button
+              type="button"
+              disabled={checking || pin.length >= 6}
+              onClick={() => appendDigit('0')}
+              className="min-h-12 rounded-xl text-lg font-semibold transition active:scale-95 disabled:opacity-40"
+              style={{ background: 'var(--field)', color: 'var(--text)', border: '1px solid var(--edge)' }}
+              aria-label="Digit 0"
+            >0</button>
+            <button
+              type="button"
+              disabled={checking || pin.length === 0}
+              onClick={removeDigit}
+              className="min-h-12 rounded-xl text-lg font-semibold transition active:scale-95 disabled:opacity-40"
+              style={{ background: 'var(--field)', color: 'var(--text)', border: '1px solid var(--edge)' }}
+              aria-label="Delete last digit"
+            >⌫</button>
+          </div>
+          <button type="submit" disabled={checking || pin.length < 4} className="ledger-btn-primary w-full disabled:opacity-50">
             {checking ? 'Checking…' : 'Unlock'}
           </button>
         </form>
