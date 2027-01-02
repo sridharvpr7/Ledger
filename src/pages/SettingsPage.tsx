@@ -23,6 +23,7 @@ import {
 import { useLedger } from '../store/LedgerContext';
 import { downloadTextFile, exportLedgerJSON, exportTransactionsCSV } from '../lib/backup';
 import { getPushCapabilityStatus } from '../lib/pushNotifications';
+import { parseTransactionImportFile, type TransactionImportPreview } from '../lib/transactionImport';
 import { COMMON_TIMEZONES } from '../lib/reminders';
 import { formatDateShort } from '../lib/format';
 import {
@@ -34,7 +35,7 @@ import {
 import { SecurityModal } from '../components/modals/SecurityModal';
 import { SyncRecoveryPanel } from '../components/settings/SyncRecoveryPanel';
 import { getConfiguredMarketDataMode, getMarketDataProvider } from '../features/investments/services/marketProvider';
-import type { AppRoute, CurrencyCode, Profile, ThemeMode } from '../types/ledger';
+import type { AppRoute, CurrencyCode, Profile, ThemeMode, Transaction } from '../types/ledger';
 import { Modal } from '../components/ui/Modal';
 import { supabase } from '../lib/supabase';
 import { clearUserLocalData } from '../lib/syncEngine';
@@ -48,6 +49,7 @@ export function SettingsPage() {
     updateProfile,
     setRoute,
     importBackupJSON,
+    importTransactions,
     resetDemoData,
     signOut,
     enablePushOnDevice,
@@ -68,6 +70,8 @@ export function SettingsPage() {
   const marketMode = getConfiguredMarketDataMode();
   const marketProvider = getMarketDataProvider();
   const [securityOpen, setSecurityOpen] = useState(false);
+  const [transactionImport, setTransactionImport] = useState<{ name: string; preview: TransactionImportPreview } | null>(null);
+  const [transactionImportError, setTransactionImportError] = useState<string | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<{ file: File; previewUrl: string } | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
@@ -301,6 +305,55 @@ export function SettingsPage() {
     } finally {
       setDeleteAccountBusy(false);
     }
+  };
+
+  const handleTransactionImportFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    setTransactionImport(null);
+    setTransactionImportError(null);
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setTransactionImportError('Choose a transaction file smaller than 5 MB.');
+      return;
+    }
+    try {
+      const preview = parseTransactionImportFile(await file.text(), file.name);
+      setTransactionImport({ name: file.name, preview });
+    } catch (error) {
+      setTransactionImportError(error instanceof Error ? error.message : 'Could not read the selected file.');
+    }
+  };
+
+  const confirmTransactionImport = () => {
+    if (!transactionImport) return;
+    const missingWallets = [...new Set(transactionImport.preview.rows
+      .filter(row => !data.wallets.some(wallet => wallet.name.trim().toLowerCase() === row.wallet.trim().toLowerCase()))
+      .map(row => row.wallet))];
+    if (missingWallets.length) {
+      setTransactionImportError(`Create or rename these wallets before importing: ${missingWallets.join(', ')}`);
+      return;
+    }
+    const items: Array<Omit<Transaction, 'id'>> = transactionImport.preview.rows.map(row => {
+      const wallet = data.wallets.find(item => item.name.trim().toLowerCase() === row.wallet.trim().toLowerCase())!;
+      const category = data.categories.find(item => item.name.trim().toLowerCase() === row.category.trim().toLowerCase()
+        && item.type === row.type);
+      return {
+        type: row.type,
+        amount: row.amount,
+        description: row.description,
+        walletId: wallet.id,
+        categoryId: category?.id,
+        occurredAt: new Date(`${row.date}T12:00:00.000Z`).toISOString(),
+      };
+    });
+    const result = importTransactions(items);
+    if (result.error) {
+      setTransactionImportError(result.error);
+      return;
+    }
+    setTransactionImport(null);
+    setTransactionImportError(null);
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1020,6 +1073,43 @@ export function SettingsPage() {
               onChange={handleImportFile}
               className="ledger-field py-2.5 text-[13px]"
             />
+          </div>
+
+          <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--edge)' }}>
+            <label className="block text-[12.5px] mb-1.5" style={{ color: 'var(--muted)' }}>
+              Import transactions (CSV / JSON)
+            </label>
+            <input
+              type="file"
+              accept=".csv,.json,text/csv,application/json"
+              onChange={handleTransactionImportFile}
+              className="ledger-field py-2.5 text-[13px]"
+              aria-label="Choose transaction CSV or JSON file"
+            />
+            <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
+              CSV columns: date, description, amount, type, category, wallet. JSON must use the Expensa transaction import format. Maximum file size: 5 MB.
+            </p>
+            {transactionImport && (
+              <div className="rounded-xl p-3 space-y-2" style={{ background: 'var(--surface-2)', border: '1px solid var(--edge)' }}>
+                <p className="text-[13px] font-semibold">{transactionImport.name}</p>
+                <p className="text-[12px]" style={{ color: 'var(--muted)' }}>
+                  {transactionImport.preview.rows.length} valid transaction(s) found. {transactionImport.preview.errors.length} row error(s).
+                </p>
+                {transactionImport.preview.errors.slice(0, 5).map((error, index) => (
+                  <p key={index} className="text-[11px] text-red-400">{error}</p>
+                ))}
+                <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
+                  Existing wallets are matched by name. Categories are matched by name and transaction type; unmatched categories are left uncategorized. Existing duplicate transactions are skipped as a batch safety check.
+                </p>
+                <button type="button" disabled={!transactionImport.preview.rows.length}
+                  onClick={confirmTransactionImport}
+                  className="w-full py-2.5 rounded-lg text-[13px] font-semibold disabled:opacity-40"
+                  style={{ background: 'var(--accent)', color: '#fff' }}>
+                  Import {transactionImport.preview.rows.length} transaction(s)
+                </button>
+              </div>
+            )}
+            {transactionImportError && <p role="alert" className="text-[12px] text-red-400">{transactionImportError}</p>}
           </div>
 
           <button
