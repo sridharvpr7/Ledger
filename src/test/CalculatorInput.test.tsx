@@ -11,7 +11,7 @@ describe('CalculatorInput', () => {
     const expression = screen.getByRole('textbox', { name: 'Calculator expression' });
     fireEvent.change(expression, { target: { value: '2+3*4' } });
 
-    expect(screen.getByText('= 14')).toBeInTheDocument();
+    expect(screen.getByText('14', { exact: true })).toBeInTheDocument();
     fireEvent.submit(expression.closest('form')!);
 
     expect(onChange).toHaveBeenCalledWith('14');
@@ -25,7 +25,7 @@ describe('CalculatorInput', () => {
     const expression = screen.getByRole('textbox', { name: 'Calculator expression' });
     fireEvent.change(expression, { target: { value: '8/0' } });
 
-    expect(screen.getByText('Complete a valid expression')).toBeInTheDocument();
+    expect(screen.getByText('Check expression')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Use result/ })).toBeDisabled();
   });
 
