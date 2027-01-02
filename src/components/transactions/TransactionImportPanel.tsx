@@ -60,7 +60,7 @@ export function TransactionImportPanel() {
     setIssues([]);
     setRows([]);
     setFileName(file.name);
-    if (!/\\.(csv|json)$/i.test(file.name)) {
+    if (!/\.(csv|json)$/i.test(file.name)) {
       setError('Choose a CSV or JSON transaction file.');
       return;
     }
