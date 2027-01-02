@@ -3697,7 +3697,6 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         for (const delta of deltas) {
           deltaByWallet.set(delta.walletId, addMoney(deltaByWallet.get(delta.walletId) ?? 0, delta.delta));
         }
-        const newWalletIds = new Set(newWallets.map(wallet => wallet.id));
         for (const row of walletRows) {
           const id = String(row.id);
           row.balance = addMoney(Number(row.balance), -(deltaByWallet.get(id) ?? 0));
