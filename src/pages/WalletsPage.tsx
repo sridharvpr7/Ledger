@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CalculatorInput } from '../components/ui/CalculatorInput';
 import { ArrowLeftRight, ChevronRight, CreditCard, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { formatDateShort, formatMoney } from '../lib/format';
@@ -474,11 +475,10 @@ export function WalletsPage({
                 ? `Available credit (${currency})`
                 : `Current balance (${currency})`}
             </label>
-            <input
-              type="number"
+            <CalculatorInput
               step="0.01"
               value={balance}
-              onChange={(e) => setBalance(e.target.value)}
+              onChange={(value) => setBalance(value)}
               placeholder={type === 'credit_card' ? 'Defaults to credit limit' : '0'}
               className="ledger-field"
             />
@@ -489,12 +489,11 @@ export function WalletsPage({
                 <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                   Credit limit ({currency})
                 </label>
-                <input
-                  type="number"
+                <CalculatorInput
                   step="0.01"
                   min="0"
                   value={creditLimit}
-                  onChange={(e) => setCreditLimit(e.target.value)}
+                  onChange={(value) => setCreditLimit(value)}
                   placeholder="100000"
                   className="ledger-field"
                 />
@@ -503,12 +502,11 @@ export function WalletsPage({
                 <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                   Statement day
                 </label>
-                <input
-                  type="number"
+                <CalculatorInput
                   min="1"
                   max="28"
                   value={statementDay}
-                  onChange={(e) => setStatementDay(e.target.value)}
+                  onChange={(value) => setStatementDay(value)}
                   className="ledger-field"
                 />
               </div>
@@ -587,11 +585,10 @@ export function WalletsPage({
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
               Amount ({currency})
             </label>
-            <input
-              type="number"
+            <CalculatorInput
               step="0.01"
               value={txAmount}
-              onChange={(e) => setTxAmount(e.target.value)}
+              onChange={(value) => setTxAmount(value)}
               placeholder="0"
               className="ledger-field"
             />
@@ -671,11 +668,10 @@ export function WalletsPage({
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Repayment amount ({currency})
               </label>
-              <input
-                type="number"
+              <CalculatorInput
                 step="0.01"
                 value={repayAmount}
-                onChange={(e) => setRepayAmount(e.target.value)}
+                onChange={(value) => setRepayAmount(value)}
                 placeholder="0"
                 className="ledger-field"
               />
