@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CalculatorInput } from '../components/ui/CalculatorInput';
 import { Plus, Trash2 } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { formatMoney } from '../lib/format';
@@ -287,11 +288,10 @@ export function NetWorthPage({
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
               Value ({currency})
             </label>
-            <input
-              type="number"
+            <CalculatorInput
               step="0.01"
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={(value) => setValue(value)}
               placeholder="0"
               className="ledger-field"
             />
