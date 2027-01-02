@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CalculatorInput } from '../components/ui/CalculatorInput';
 import { Calendar as CalendarIcon, Pencil, Plus, Power, Trash2 } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { formatDateShort, formatDayMonth, formatMoney } from '../lib/format';
@@ -299,14 +300,13 @@ export function SubscriptionsPage({
               <label htmlFor="subscription-payment-amount" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Paid amount ({currency})
               </label>
-              <input
+              <CalculatorInput
                 id="subscription-payment-amount"
-                type="number"
                 min="0.01"
                 step="0.01"
                 required
                 value={paymentAmount}
-                onChange={e => setPaymentAmount(e.target.value)}
+                onChange={value => setPaymentAmount(value)}
                 className="ledger-field"
               />
             </div>
@@ -395,12 +395,11 @@ export function SubscriptionsPage({
                 <label htmlFor="edit-sub-amount" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                   Amount ({currency})
                 </label>
-                <input
+                <CalculatorInput
                   id="edit-sub-amount"
-                  type="number"
                   step="0.01"
                   value={editingSub.amount}
-                  onChange={(e) => setEditingSub({ ...editingSub, amount: Number(e.target.value) })}
+                  onChange={(value) => setEditingSub({ ...editingSub, amount: Number(value) })}
                   className="ledger-field"
                 />
               </div>
@@ -486,11 +485,10 @@ export function SubscriptionsPage({
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Amount ({currency})
               </label>
-              <input
-                type="number"
+              <CalculatorInput
                 step="0.01"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(value) => setAmount(value)}
                 className="ledger-field"
               />
             </div>
