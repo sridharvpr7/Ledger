@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CalculatorInput } from '../components/ui/CalculatorInput';
 import { Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { formatMoney, formatMonthLabel } from '../lib/format';
@@ -388,11 +389,10 @@ export function BudgetsPage({
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
               Monthly limit ({currency})
             </label>
-            <input
-              type="number"
+            <CalculatorInput
               step="0.01"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(value) => setAmount(value)}
               placeholder="10000"
               className="ledger-field"
             />
@@ -420,12 +420,11 @@ export function BudgetsPage({
             <label htmlFor="overall-budget-amount" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
               Overall monthly limit ({currency})
             </label>
-            <input
+            <CalculatorInput
               id="overall-budget-amount"
-              type="number"
               step="0.01"
               value={overallAmount}
-              onChange={(e) => setOverallAmount(e.target.value)}
+              onChange={(value) => setOverallAmount(value)}
               placeholder="25000"
               className="ledger-field"
             />
@@ -505,13 +504,11 @@ export function BudgetsPage({
               <label htmlFor="edit-budget-amount" className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Monthly limit ({currency})
               </label>
-              <input
+              <CalculatorInput
                 id="edit-budget-amount"
-                type="number"
                 step="0.01"
                 value={editingBudget.amount}
-                onChange={(e) =>
-                  setEditingBudget({ ...editingBudget, amount: Number(e.target.value) })
+                onChange={(value) => setEditingBudget({ ...editingBudget, amount: Number(value) })
                 }
                 className="ledger-field"
               />
