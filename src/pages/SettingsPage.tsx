@@ -50,6 +50,8 @@ export function SettingsPage() {
     setRoute,
     importBackupJSON,
     importTransactions,
+    addWallet,
+    addCategory,
     resetDemoData,
     signOut,
     enablePushOnDevice,
@@ -312,6 +314,7 @@ export function SettingsPage() {
     const file = event.target.files?.[0];
     event.target.value = '';
     setTransactionImport(null);
+    setTransactionImportEntitiesCreated(false);
     setTransactionImportError(null);
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
