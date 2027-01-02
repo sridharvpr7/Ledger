@@ -23,13 +23,14 @@ function existingKey(tx: Transaction, walletName: string, categoryName: string):
 }
 
 export function TransactionImportPanel() {
-  const { data, addTransactionsBatch } = useLedger();
+  const { data, addTransactionsBatch, addWallet, addCategory } = useLedger();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [fileName, setFileName] = useState('');
   const [rows, setRows] = useState<ImportedTransactionRow[]>([]);
   const [issues, setIssues] = useState<Array<{ row: number; message: string }>>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [entitiesCreated, setEntitiesCreated] = useState(false);
 
   const prepared = useMemo(() => {
     const existing = new Set(data.transactions.filter(tx => tx.type === 'income' || tx.type === 'expense').map(tx => existingKey(
@@ -57,6 +58,7 @@ export function TransactionImportPanel() {
   const handleFile = async (file?: File) => {
     if (!file) return;
     setError('');
+    setEntitiesCreated(false);
     setIssues([]);
     setRows([]);
     setFileName(file.name);
@@ -76,7 +78,36 @@ export function TransactionImportPanel() {
   };
 
   const confirmImport = () => {
-    if (busy || readyCount === 0 || unresolvedCount > 0) return;
+    if (busy || rows.length === 0) return;
+    if (unresolvedCount > 0) {
+      const missingWallets = [...new Map(prepared
+        .filter(item => !item.wallet)
+        .map(item => [item.row.wallet.trim().toLowerCase(), item.row.wallet.trim()])).values()];
+      const missingCategories = [...new Map<string, { name: string; type: 'income' | 'expense' }>(prepared
+        .filter(item => item.row.category && !item.category)
+        .map(item => [`${item.row.type}|${item.row.category.trim().toLowerCase()}`, {
+          name: item.row.category.trim(), type: item.row.type,
+        }] as const)).values()];
+
+      missingWallets.forEach(name => addWallet({
+        name,
+        type: 'other',
+        currency: data.profile.currency,
+        balance: 0,
+        color: '#64748b',
+        icon: 'wallet',
+      }));
+      missingCategories.forEach(category => addCategory({
+        name: category.name,
+        type: category.type,
+        icon: 'tag',
+        color: '#8b5cf6',
+      }));
+      setEntitiesCreated(true);
+      setError('Missing wallets and categories were created. Review the new wallets (their opening balance is zero), then confirm Import again.');
+      return;
+    }
+    if (readyCount === 0) return;
     setBusy(true);
     try {
       const items = prepared.filter(item => !item.duplicate && item.wallet).map(({ row, wallet, category }) => ({
@@ -95,6 +126,7 @@ export function TransactionImportPanel() {
       setRows([]);
       setIssues([]);
       setFileName('');
+      setEntitiesCreated(false);
       if (inputRef.current) inputRef.current.value = '';
     } finally {
       setBusy(false);
@@ -127,8 +159,8 @@ export function TransactionImportPanel() {
           <div className="rounded-lg p-2" style={{ background: 'var(--field)' }}><strong>{duplicateCount}</strong><p style={{ color: 'var(--muted)' }}>Duplicates skipped</p></div>
           <div className="rounded-lg p-2" style={{ background: 'var(--field)' }}><strong>{unresolvedCount}</strong><p style={{ color: 'var(--muted)' }}>Unmatched wallet/category</p></div>
         </div>
-        {unresolvedCount > 0 && <p className="text-xs flex gap-2 items-start" style={{ color: 'var(--neg)' }}><AlertTriangle size={15} /> Create or rename the missing wallets/categories in Expensa, then select the file again. No unmatched row will be imported.</p>}
-        {unresolvedCount === 0 && <p className="text-xs flex gap-2 items-start" style={{ color: 'var(--accent)' }}><CheckCircle2 size={15} /> All wallet and category names match your existing setup.</p>}
+        {unresolvedCount > 0 && <p className="text-xs flex gap-2 items-start" style={{ color: 'var(--neg)' }}><AlertTriangle size={15} /> Missing wallets and categories will be created when you confirm. New wallets start with zero balance and type Other; new categories use the transaction type in the file.</p>}
+        {unresolvedCount === 0 && <p className="text-xs flex gap-2 items-start" style={{ color: 'var(--accent)' }}><CheckCircle2 size={15} /> All wallet and category names match your setup.</p>}
         <div className="max-h-56 overflow-auto rounded-xl" style={{ border: '1px solid var(--edge)' }}>
           <table className="w-full text-xs">
             <thead style={{ background: 'var(--field)' }}><tr><th className="p-2 text-left">Date / Description</th><th className="p-2 text-left">Category / Wallet</th><th className="p-2 text-right">Amount</th><th className="p-2 text-right">Status</th></tr></thead>
@@ -142,7 +174,7 @@ export function TransactionImportPanel() {
           {prepared.length > 100 && <p className="p-2 text-xs" style={{ color: 'var(--muted)' }}>Showing first 100 of {prepared.length} rows.</p>}
         </div>
         <button type="button" disabled={busy || readyCount === 0 || unresolvedCount > 0} onClick={confirmImport} className="ledger-btn-primary w-full disabled:opacity-50">
-          {busy ? 'Importing…' : `Import ${readyCount} transaction(s)`}
+          {busy ? 'Importing…' : `{unresolvedCount > 0 ? 'Create missing wallets/categories' : entitiesCreated ? `Import ${readyCount} transaction(s)` : `Import ${readyCount} transaction(s)`}`}
         </button>
       </>}
     </section>
