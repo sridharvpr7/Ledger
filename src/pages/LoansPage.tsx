@@ -518,10 +518,11 @@ export function LoansPage({
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Duration (months)
               </label>
-              <CalculatorInput
+              <input
+                type="number"
                 min="1"
                 value={durationMonths}
-                onChange={(value) => setDurationMonths(value)}
+                onChange={(e) => setDurationMonths(e.target.value)}
                 className="ledger-field"
               />
             </div>}
