@@ -331,10 +331,10 @@ export function SettingsPage() {
     const missingWallets = [...new Map(transactionImport.preview.rows
       .filter(row => !data.wallets.some(wallet => wallet.name.trim().toLowerCase() === row.wallet.trim().toLowerCase()))
       .map(row => [row.wallet.trim().toLowerCase(), row.wallet.trim()])).values()];
-    const missingCategories = [...new Map(transactionImport.preview.rows
+    const missingCategories = [...new Map<string, { name: string; type: 'income' | 'expense' }>(transactionImport.preview.rows
       .filter(row => row.category.trim() && !data.categories.some(category =>
         category.name.trim().toLowerCase() === row.category.trim().toLowerCase() && category.type === row.type))
-      .map(row => [`${row.type}|${row.category.trim().toLowerCase()}`, { name: row.category.trim(), type: row.type }])).values()];
+      .map(row => [`${row.type}|${row.category.trim().toLowerCase()}`, { name: row.category.trim(), type: row.type }] as const)).values()];
 
     // Entity creation is a separate confirmed step so the next render can resolve the
     // generated IDs before the transaction batch is validated and committed.
