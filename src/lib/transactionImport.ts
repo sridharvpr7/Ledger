@@ -36,8 +36,7 @@ function parseCsvRecords(input: string): string[][] {
       else cell += char;
     } else if (char === '"' && cell.length === 0) quoted = true;
     else if (char === ',') { row.push(cell); cell = ''; }
-    else if (char === '
-') { row.push(cell); records.push(row); row = []; cell = ''; }
+    else if (char === '\n') { row.push(cell); records.push(row); row = []; cell = ''; }
     else if (char !== '\r') cell += char;
   }
   if (quoted) throw new Error('CSV contains an unclosed quoted field.');
