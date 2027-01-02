@@ -71,7 +71,7 @@ export function SettingsPage() {
   const marketProvider = getMarketDataProvider();
   const [securityOpen, setSecurityOpen] = useState(false);
   const [transactionImport, setTransactionImport] = useState<{ name: string; preview: TransactionImportPreview } | null>(null);
-  const [transactionImportError, setTransactionImportError] = useState<string | null>(null);
+  const [transactionImportError, setTransactionImportError] = useState<string | null>(null);\n  const [transactionImportEntitiesCreated, setTransactionImportEntitiesCreated] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<{ file: File; previewUrl: string } | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
@@ -327,13 +327,36 @@ export function SettingsPage() {
 
   const confirmTransactionImport = () => {
     if (!transactionImport) return;
-    const missingWallets = [...new Set(transactionImport.preview.rows
+    const missingWallets = [...new Map(transactionImport.preview.rows
       .filter(row => !data.wallets.some(wallet => wallet.name.trim().toLowerCase() === row.wallet.trim().toLowerCase()))
-      .map(row => row.wallet))];
-    if (missingWallets.length) {
-      setTransactionImportError(`Create or rename these wallets before importing: ${missingWallets.join(', ')}`);
+      .map(row => [row.wallet.trim().toLowerCase(), row.wallet.trim()])).values()];
+    const missingCategories = [...new Map(transactionImport.preview.rows
+      .filter(row => row.category.trim() && !data.categories.some(category =>
+        category.name.trim().toLowerCase() === row.category.trim().toLowerCase() && category.type === row.type))
+      .map(row => [`${row.type}|${row.category.trim().toLowerCase()}`, { name: row.category.trim(), type: row.type }])).values()];
+
+    // Entity creation is a separate confirmed step so the next render can resolve the
+    // generated IDs before the transaction batch is validated and committed.
+    if (missingWallets.length || missingCategories.length) {
+      missingWallets.forEach(name => addWallet({
+        name,
+        type: 'other',
+        currency: data.profile.currency,
+        balance: 0,
+        color: '#64748b',
+        icon: 'wallet',
+      }));
+      missingCategories.forEach(category => addCategory({
+        name: category.name,
+        type: category.type,
+        icon: 'tag',
+        color: '#8b5cf6',
+      }));
+      setTransactionImportEntitiesCreated(true);
+      setTransactionImportError(null);
       return;
     }
+
     const items: Array<Omit<Transaction, 'id'>> = transactionImport.preview.rows.map(row => {
       const wallet = data.wallets.find(item => item.name.trim().toLowerCase() === row.wallet.trim().toLowerCase())!;
       const category = data.categories.find(item => item.name.trim().toLowerCase() === row.category.trim().toLowerCase()
@@ -353,6 +376,7 @@ export function SettingsPage() {
       return;
     }
     setTransactionImport(null);
+    setTransactionImportEntitiesCreated(false);
     setTransactionImportError(null);
   };
 
@@ -1093,13 +1117,13 @@ export function SettingsPage() {
               <div className="rounded-xl p-3 space-y-2" style={{ background: 'var(--surface-2)', border: '1px solid var(--edge)' }}>
                 <p className="text-[13px] font-semibold">{transactionImport.name}</p>
                 <p className="text-[12px]" style={{ color: 'var(--muted)' }}>
-                  {transactionImport.preview.rows.length} valid transaction(s) found. {transactionImport.preview.errors.length} row error(s).
+                  {transactionImport.preview.rows.length} valid transaction(s) found. {transactionImport.preview.errors.length} row error(s). {transactionImportEntitiesCreated ? 'Missing wallets and categories created. Review and confirm once more to import.' : ''}
                 </p>
                 {transactionImport.preview.errors.slice(0, 5).map((error, index) => (
                   <p key={index} className="text-[11px] text-red-400">{error}</p>
                 ))}
                 <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
-                  Existing wallets are matched by name. Categories are matched by name and transaction type; unmatched categories are left uncategorized. If any duplicate is detected, the entire import is rejected so no partial batch is saved.
+                  Missing wallets and categories are created automatically in a separate confirmation step. New wallets start with a zero balance and type Other; new categories use the transaction type from the file. If any duplicate is detected, the entire import is rejected so no partial batch is saved.
                 </p>
                 <button type="button" disabled={!transactionImport.preview.rows.length}
                   onClick={confirmTransactionImport}
