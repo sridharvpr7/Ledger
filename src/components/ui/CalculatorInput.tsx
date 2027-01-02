@@ -73,6 +73,9 @@ export function CalculatorInput({
         <input
           id={id}
           type="text"
+          role="spinbutton"
+          aria-valuemin={min}
+          aria-valuenow={Number.isFinite(Number(current)) && current.trim() !== '' ? Number(current) : undefined}
           inputMode="decimal"
           autoComplete="off"
           value={current}
