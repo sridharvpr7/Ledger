@@ -1099,7 +1099,7 @@ export function SettingsPage() {
                   <p key={index} className="text-[11px] text-red-400">{error}</p>
                 ))}
                 <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
-                  Existing wallets are matched by name. Categories are matched by name and transaction type; unmatched categories are left uncategorized. Existing duplicate transactions are skipped as a batch safety check.
+                  Existing wallets are matched by name. Categories are matched by name and transaction type; unmatched categories are left uncategorized. If any duplicate is detected, the entire import is rejected so no partial batch is saved.
                 </p>
                 <button type="button" disabled={!transactionImport.preview.rows.length}
                   onClick={confirmTransactionImport}
