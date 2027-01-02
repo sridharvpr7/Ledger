@@ -1182,7 +1182,6 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     (items: Array<Omit<Transaction, 'id'>>, options?: { allowNegative?: boolean }) => {
       if (!items.length) return { error: 'There are no transactions to import.' };
       if (items.length > 10000) return { error: 'A maximum of 10,000 transactions can be imported at once.' };
-      const walletIds = new Set(data.wallets.map(wallet => wallet.id));
       const categoryMap = new Map(data.categories.map(category => [category.id, category]));
       for (const item of items) {
         if (!validTransaction(item, data.wallets)) return { error: 'Every row must have a valid amount and existing wallet.' };
@@ -3627,6 +3626,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       sendPasswordReset,
       signOut,
       addTransaction,
+      addTransactionsBatch,
       updateTransaction,
       deleteTransaction,
       transferBetweenWallets,
