@@ -1,4 +1,4 @@
-import type { TransactionType } from '../types/ledger';
+import type { Category, TransactionType, Wallet } from '../types/ledger';
 
 export interface ImportedTransactionRow {
   date: string;
@@ -121,4 +121,34 @@ export function parseTransactionImport(input: string, fileName = 'transactions.c
 export function transactionImportKey(row: ImportedTransactionRow): string {
   return [row.date, row.type, row.amount.toFixed(2), row.description.trim().toLowerCase(),
     row.category.trim().toLowerCase(), row.wallet.trim().toLowerCase()].join('|');
+}
+
+export interface MissingTransactionImportEntities {
+  wallets: string[];
+  categories: Array<{ name: string; type: 'income' | 'expense' }>;
+}
+
+export function findMissingTransactionImportEntities(
+  rows: ImportedTransactionRow[],
+  wallets: Pick<Wallet, 'name'>[],
+  categories: Pick<Category, 'name' | 'type'>[],
+): MissingTransactionImportEntities {
+  const walletNames = new Set(wallets.map(wallet => wallet.name.trim().toLowerCase()));
+  const categoryKeys = new Set(categories.map(category => `${category.type}|${category.name.trim().toLowerCase()}`));
+  const missingWallets = new Map<string, string>();
+  const missingCategories = new Map<string, { name: string; type: 'income' | 'expense' }>();
+
+  for (const row of rows) {
+    const walletName = row.wallet.trim();
+    const walletKey = walletName.toLowerCase();
+    if (!walletNames.has(walletKey) && !missingWallets.has(walletKey)) missingWallets.set(walletKey, walletName);
+
+    const categoryName = row.category.trim();
+    const categoryKey = `${row.type}|${categoryName.toLowerCase()}`;
+    if (categoryName && !categoryKeys.has(categoryKey) && !missingCategories.has(categoryKey)) {
+      missingCategories.set(categoryKey, { name: categoryName, type: row.type });
+    }
+  }
+
+  return { wallets: [...missingWallets.values()], categories: [...missingCategories.values()] };
 }

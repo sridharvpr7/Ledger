@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseTransactionImport, transactionImportKey } from '../transactionImport';
+import { findMissingTransactionImportEntities, parseTransactionImport, transactionImportKey } from '../transactionImport';
 
 describe('parseTransactionImport', () => {
   it('parses CSV rows, quoted commas and blank descriptions', () => {
@@ -47,5 +47,38 @@ describe('parseTransactionImport', () => {
     const a = { date: '2025-02-22', description: ' Lunch ', amount: 10, type: 'expense' as const, category: 'Food', wallet: 'Cash' };
     const b = { ...a, description: 'lunch', category: 'food', wallet: 'cash' };
     expect(transactionImportKey(a)).toBe(transactionImportKey(b));
+  });
+});
+
+describe('findMissingTransactionImportEntities', () => {
+  it('deduplicates missing wallets case-insensitively and matches existing wallets', () => {
+    const rows = [
+      { date: '2025-02-22', description: 'A', amount: 10, type: 'expense' as const, category: 'Food', wallet: 'Cash' },
+      { date: '2025-02-23', description: 'B', amount: 20, type: 'expense' as const, category: 'Food', wallet: ' cash ' },
+      { date: '2025-02-24', description: 'C', amount: 30, type: 'income' as const, category: 'Salary', wallet: 'Bank' },
+    ];
+    const result = findMissingTransactionImportEntities(rows, [{ name: 'BANK' }], []);
+    expect(result.wallets).toEqual(['Cash']);
+    expect(result.categories).toEqual([
+      { name: 'Food', type: 'expense' },
+      { name: 'Salary', type: 'income' },
+    ]);
+  });
+
+  it('treats income and expense categories with the same name as distinct', () => {
+    const rows = [
+      { date: '2025-02-22', description: '', amount: 10, type: 'income' as const, category: 'Other', wallet: 'Cash' },
+      { date: '2025-02-23', description: '', amount: 10, type: 'expense' as const, category: 'Other', wallet: 'Cash' },
+    ];
+    const result = findMissingTransactionImportEntities(rows, [], [{ name: 'Other', type: 'income' }]);
+    expect(result.wallets).toEqual(['Cash']);
+    expect(result.categories).toEqual([{ name: 'Other', type: 'expense' }]);
+  });
+
+  it('does not create an empty category', () => {
+    const rows = [
+      { date: '2025-02-22', description: '', amount: 10, type: 'expense' as const, category: ' ', wallet: 'Cash' },
+    ];
+    expect(findMissingTransactionImportEntities(rows, [], []).categories).toEqual([]);
   });
 });
