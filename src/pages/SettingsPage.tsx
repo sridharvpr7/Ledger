@@ -71,7 +71,8 @@ export function SettingsPage() {
   const marketProvider = getMarketDataProvider();
   const [securityOpen, setSecurityOpen] = useState(false);
   const [transactionImport, setTransactionImport] = useState<{ name: string; preview: TransactionImportPreview } | null>(null);
-  const [transactionImportError, setTransactionImportError] = useState<string | null>(null);\n  const [transactionImportEntitiesCreated, setTransactionImportEntitiesCreated] = useState(false);
+  const [transactionImportError, setTransactionImportError] = useState<string | null>(null);
+  const [transactionImportEntitiesCreated, setTransactionImportEntitiesCreated] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<{ file: File; previewUrl: string } | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
@@ -1129,7 +1130,7 @@ export function SettingsPage() {
                   onClick={confirmTransactionImport}
                   className="w-full py-2.5 rounded-lg text-[13px] font-semibold disabled:opacity-40"
                   style={{ background: 'var(--accent)', color: '#fff' }}>
-                  Import {transactionImport.preview.rows.length} transaction(s)
+                  {transactionImportEntitiesCreated ? 'Continue import' : `Review and import ${transactionImport.preview.rows.length} transaction(s)`}
                 </button>
               </div>
             )}
