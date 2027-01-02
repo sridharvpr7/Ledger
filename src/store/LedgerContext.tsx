@@ -110,7 +110,8 @@ interface LedgerContextValue {
   signOut: () => Promise<void>;
 
   // CRUD actions
-  addTransaction: (tx: Omit<Transaction, 'id'>, options?: { allowNegative?: boolean }) => void;\n  addTransactionsBatch: (items: Array<Omit<Transaction, 'id'>>, options?: { allowNegative?: boolean }) => { imported?: number; error?: string };
+  addTransaction: (tx: Omit<Transaction, 'id'>, options?: { allowNegative?: boolean }) => void;
+  addTransactionsBatch: (items: Array<Omit<Transaction, 'id'>>, options?: { allowNegative?: boolean }) => { imported?: number; error?: string };
   updateTransaction: (tx: Transaction, options?: { allowNegative?: boolean }) => void;
   deleteTransaction: (id: string, options?: { allowNegative?: boolean }) => void;
   transferBetweenWallets: (params: {
