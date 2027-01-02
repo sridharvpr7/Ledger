@@ -111,6 +111,7 @@ interface LedgerContextValue {
 
   // CRUD actions
   addTransaction: (tx: Omit<Transaction, 'id'>, options?: { allowNegative?: boolean }) => void;
+  importTransactions: (items: Array<Omit<Transaction, 'id'>>) => { imported: number; error?: string };
   updateTransaction: (tx: Transaction, options?: { allowNegative?: boolean }) => void;
   deleteTransaction: (id: string, options?: { allowNegative?: boolean }) => void;
   transferBetweenWallets: (params: {
@@ -976,6 +977,56 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     showToast('Passkey verification is not configured. Please enter your PIN.', 'error');
     return false;
   }, [showToast]);
+
+  // Bulk transaction import: validate the entire batch before changing local state or queueing cloud writes.
+  const importTransactions = useCallback(
+    (items: Array<Omit<Transaction, 'id'>>) => {
+      if (!items.length) return { imported: 0, error: 'No valid transactions to import.' };
+      const workingWallets = data.wallets.map(wallet => ({ ...wallet }));
+      const prepared: Transaction[] = [];
+      const seen = new Set(data.transactions.map(tx =>
+        [tx.occurredAt.slice(0, 10), tx.type, tx.amount.toFixed(2), tx.description.trim().toLowerCase(), tx.walletId, tx.categoryId ?? ''].join('|'),
+      ));
+      for (const item of items) {
+        if (!validTransaction(item, workingWallets)) return { imported: 0, error: 'A transaction has an invalid amount or wallet.' };
+        const key = [item.occurredAt.slice(0, 10), item.type, item.amount.toFixed(2), item.description.trim().toLowerCase(), item.walletId, item.categoryId ?? ''].join('|');
+        if (seen.has(key)) return { imported: 0, error: 'The import contains duplicate transactions. No transactions were added.' };
+        seen.add(key);
+        const impact = evaluateNegativeBalanceImpact(workingWallets, computeTransactionWalletDeltas(item));
+        if (impact.requiresConfirmation) return { imported: 0, error: 'Import would create a negative wallet balance. No transactions were added.' };
+        workingWallets.forEach(wallet => {
+          if (item.type === 'income' && wallet.id === item.walletId) wallet.balance = addMoney(wallet.balance, item.amount);
+          if (item.type === 'expense' && wallet.id === item.walletId) wallet.balance = addMoney(wallet.balance, -item.amount);
+          if (item.type === 'transfer') {
+            if (wallet.id === item.walletId) wallet.balance = addMoney(wallet.balance, -item.amount);
+            if (wallet.id === item.toWalletId) wallet.balance = addMoney(wallet.balance, item.amount);
+          }
+        });
+        prepared.push({ ...item, id: makeId('tx') });
+      }
+      if (sessionMode === 'supabase' && supabase) {
+        try {
+          enqueueOfflineMutations(data.profile.id, prepared.map(tx => ({
+            id: makeId('mutation'), table: 'ledger_transaction', operation: 'upsert',
+            payload: transactionRow(tx, data.profile.id), queuedAt: new Date().toISOString(),
+          })));
+        } catch (err) {
+          return { imported: 0, error: 'Could not safely queue the import: ' + String(err) };
+        }
+      }
+      setData(prev => ({
+        ...prev,
+        wallets: prev.wallets.map(wallet => workingWallets.find(updated => updated.id === wallet.id) ?? wallet),
+        transactions: [...prepared, ...prev.transactions],
+      }));
+      if (sessionMode === 'supabase' && supabase && isOnline) {
+        void flushOfflineQueue(data.profile.id).catch(err => showToast('Import saved locally; cloud sync failed: ' + String(err), 'error'));
+      }
+      showToast(`Imported ${prepared.length} transaction(s)`, 'success');
+      return { imported: prepared.length };
+    },
+    [data.profile.id, data.transactions, data.wallets, isOnline, sessionMode, showToast],
+  );
 
   // Transactions
   const addTransaction = useCallback(
@@ -3571,6 +3622,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       sendPasswordReset,
       signOut,
       addTransaction,
+      importTransactions,
       updateTransaction,
       deleteTransaction,
       transferBetweenWallets,
@@ -3668,6 +3720,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       sendPasswordReset,
       signOut,
       addTransaction,
+      importTransactions,
       updateTransaction,
       deleteTransaction,
       transferBetweenWallets,
