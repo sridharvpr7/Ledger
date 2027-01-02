@@ -19,7 +19,9 @@ export interface TransactionImportPreview {
   issues: TransactionImportIssue[];
 }
 
-const REQUIRED_FIELDS = ['date', 'description', 'amount', 'type', 'category', 'wallet'] as const;\nconst MAX_IMPORT_BYTES = 10 * 1024 * 1024;\nconst MAX_IMPORT_ROWS = 10_000;
+const REQUIRED_FIELDS = ['date', 'description', 'amount', 'type', 'category', 'wallet'] as const;
+const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
+const MAX_IMPORT_ROWS = 10_000;
 
 function parseCsvRecords(input: string): string[][] {
   const records: string[][] = [];
@@ -34,7 +36,8 @@ function parseCsvRecords(input: string): string[][] {
       else cell += char;
     } else if (char === '"' && cell.length === 0) quoted = true;
     else if (char === ',') { row.push(cell); cell = ''; }
-    else if (char === '\n') { row.push(cell); records.push(row); row = []; cell = ''; }
+    else if (char === '
+') { row.push(cell); records.push(row); row = []; cell = ''; }
     else if (char !== '\r') cell += char;
   }
   if (quoted) throw new Error('CSV contains an unclosed quoted field.');
@@ -45,7 +48,7 @@ function parseCsvRecords(input: string): string[][] {
 function normalizeDate(value: unknown): string | null {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
   const raw = String(value).trim();
-  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/);
   if (iso) {
     const date = new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])));
     return date.toISOString().slice(0, 10) === iso[0] ? iso[0] : null;
@@ -66,7 +69,8 @@ function normalizeRow(value: Record<string, unknown>, rowNumber: number): { row?
   const amountRaw = typeof fields.amount === 'number' ? fields.amount : Number(String(fields.amount ?? '').replace(/[,₹\s]/g, ''));
   const typeRaw = String(fields.type ?? '').trim().toLowerCase();
   if (!date) return { issue: { row: rowNumber, message: 'Date must be a valid YYYY-MM-DD or DD/MM/YYYY date.' } };
-  if (!Number.isFinite(amountRaw) || amountRaw <= 0 || amountRaw > 999999999999.99\n    || Math.abs(amountRaw * 100 - Math.round(amountRaw * 100)) > 1e-7) {
+  if (!Number.isFinite(amountRaw) || amountRaw <= 0 || amountRaw > 999999999999.99
+    || Math.abs(amountRaw * 100 - Math.round(amountRaw * 100)) > 1e-7) {
     return { issue: { row: rowNumber, message: 'Amount must be a positive number with at most two decimal places.' } };
   }
   if (typeRaw !== 'income' && typeRaw !== 'expense') return { issue: { row: rowNumber, message: 'Type must be income or expense; transfers are not supported by this importer.' } };
@@ -79,7 +83,8 @@ function normalizeRow(value: Record<string, unknown>, rowNumber: number): { row?
 }
 
 export function parseTransactionImport(input: string, fileName = 'transactions.csv'): TransactionImportPreview {
-  if (new TextEncoder().encode(input).byteLength > MAX_IMPORT_BYTES) throw new Error('Import file is too large (maximum 10 MB).');\n  const isJson = fileName.toLowerCase().endsWith('.json') || input.trimStart().startsWith('{');
+  if (new TextEncoder().encode(input).byteLength > MAX_IMPORT_BYTES) throw new Error('Import file is too large (maximum 10 MB).');
+  const isJson = fileName.toLowerCase().endsWith('.json') || input.trimStart().startsWith('{');
   let sourceRows: unknown[];
   if (isJson) {
     let parsed: unknown;
@@ -98,7 +103,8 @@ export function parseTransactionImport(input: string, fileName = 'transactions.c
     if (missing.length) throw new Error(`CSV is missing required columns: ${missing.join(', ')}.`);
     sourceRows = records.slice(1).map((cells) => Object.fromEntries(headers.map((header, index) => [header, cells[index] ?? ''])));
   }
-  if (sourceRows.length > MAX_IMPORT_ROWS) throw new Error('Import file exceeds the 10,000 transaction limit.');\n  const rows: ImportedTransactionRow[] = [];
+  if (sourceRows.length > MAX_IMPORT_ROWS) throw new Error('Import file exceeds the 10,000 transaction limit.');
+  const rows: ImportedTransactionRow[] = [];
   const issues: TransactionImportIssue[] = [];
   sourceRows.forEach((item, index) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
