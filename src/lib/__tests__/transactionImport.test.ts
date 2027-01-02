@@ -33,6 +33,16 @@ describe('parseTransactionImport', () => {
     expect(result.issues[0].message).toMatch(/transfers are not supported/);
   });
 
+  it('accepts cent values affected by binary floating-point representation', () => {
+    const result = parseTransactionImport('date,description,amount,type,category,wallet\\n2025-02-22,Coffee,0.29,expense,Food,Cash');
+    expect(result.rows[0].amount).toBe(0.29);
+    expect(result.issues).toEqual([]);
+  });
+
+  it('rejects files over the configured size limit', () => {
+    expect(() => parseTransactionImport('x'.repeat(10 * 1024 * 1024 + 1))).toThrow(/too large/);
+  });
+
   it('creates stable duplicate keys independent of case and surrounding whitespace', () => {
     const a = { date: '2025-02-22', description: ' Lunch ', amount: 10, type: 'expense' as const, category: 'Food', wallet: 'Cash' };
     const b = { ...a, description: 'lunch', category: 'food', wallet: 'cash' };
