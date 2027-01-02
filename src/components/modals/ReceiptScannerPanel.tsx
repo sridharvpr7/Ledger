@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { CalculatorInput } from '../ui/CalculatorInput';
 import {
   AlertTriangle,
   Camera,
@@ -587,12 +588,11 @@ export function ReceiptScannerPanel({
                   <label className="block text-[11.5px] mb-1" style={{ color: 'var(--muted)' }}>
                     Amount ({extracted.currency})
                   </label>
-                  <input
-                    type="number"
+                  <CalculatorInput
                     step="0.01"
                     value={amount}
                     disabled={processing}
-                    onChange={(e) => setAmount(e.target.value)}
+                    onChange={setAmount}
                     className="ledger-field"
                   />
                 </div>
