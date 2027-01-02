@@ -32,7 +32,7 @@ export function TransactionImportPanel() {
   const [busy, setBusy] = useState(false);
 
   const prepared = useMemo(() => {
-    const existing = new Set(data.transactions.map(tx => existingKey(
+    const existing = new Set(data.transactions.filter(tx => tx.type === 'income' || tx.type === 'expense').map(tx => existingKey(
       tx,
       data.wallets.find(wallet => wallet.id === tx.walletId)?.name ?? '',
       data.categories.find(category => category.id === tx.categoryId)?.name ?? '',
