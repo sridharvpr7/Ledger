@@ -110,7 +110,7 @@ interface LedgerContextValue {
   signOut: () => Promise<void>;
 
   // CRUD actions
-  addTransaction: (tx: Omit<Transaction, 'id'>, options?: { allowNegative?: boolean }) => void;
+  addTransaction: (tx: Omit<Transaction, 'id'>, options?: { allowNegative?: boolean }) => void;\n  addTransactionsBatch: (items: Array<Omit<Transaction, 'id'>>, options?: { allowNegative?: boolean }) => { imported?: number; error?: string };
   updateTransaction: (tx: Transaction, options?: { allowNegative?: boolean }) => void;
   deleteTransaction: (id: string, options?: { allowNegative?: boolean }) => void;
   transferBetweenWallets: (params: {
@@ -1176,6 +1176,62 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       return {};
     },
     [addTransaction, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
+  );
+
+  const addTransactionsBatch = useCallback(
+    (items: Array<Omit<Transaction, 'id'>>, options?: { allowNegative?: boolean }) => {
+      if (!items.length) return { error: 'There are no transactions to import.' };
+      if (items.length > 10000) return { error: 'A maximum of 10,000 transactions can be imported at once.' };
+      const walletIds = new Set(data.wallets.map(wallet => wallet.id));
+      const categoryMap = new Map(data.categories.map(category => [category.id, category]));
+      for (const item of items) {
+        if (!validTransaction(item, data.wallets)) return { error: 'Every row must have a valid amount and existing wallet.' };
+        if (item.categoryId) {
+          const category = categoryMap.get(item.categoryId);
+          if (!category || category.type !== item.type) return { error: 'A transaction category does not match its transaction type.' };
+        }
+        if (!Number.isFinite(new Date(item.occurredAt).getTime())) return { error: 'Every transaction must have a valid date.' };
+      }
+      const deltas = items.flatMap(item => computeTransactionWalletDeltas(item));
+      const impact = evaluateNegativeBalanceImpact(data.wallets, deltas);
+      if (impact.requiresConfirmation && !options?.allowNegative) {
+        return { error: 'Import would create a negative wallet balance. Review and explicitly confirm to continue.' };
+      }
+      const transactions = items.map(item => ({ ...item, id: makeId('tx') }));
+      if (sessionMode === 'supabase' && supabase) {
+        try {
+          enqueueOfflineMutations(data.profile.id, transactions.map(tx => ({
+            id: makeId('mutation'),
+            table: 'ledger_transaction' as const,
+            operation: 'upsert' as const,
+            payload: transactionRow(tx, data.profile.id, Boolean(options?.allowNegative)),
+            queuedAt: new Date().toISOString(),
+          })));
+        } catch (err) {
+          const error = 'Could not safely queue the complete import: ' + String(err);
+          showToast(error, 'error');
+          return { error };
+        }
+      }
+      const deltaByWallet = new Map<string, number>();
+      for (const delta of deltas) {
+        deltaByWallet.set(delta.walletId, addMoney(deltaByWallet.get(delta.walletId) ?? 0, delta.delta));
+      }
+      setData(prev => ({
+        ...prev,
+        wallets: prev.wallets.map(wallet => ({
+          ...wallet,
+          balance: addMoney(wallet.balance, deltaByWallet.get(wallet.id) ?? 0),
+        })),
+        transactions: [...transactions, ...prev.transactions],
+      }));
+      if (sessionMode === 'supabase' && supabase && isOnline) {
+        void flushOfflineQueue(data.profile.id).catch(err => showToast('Import saved locally; cloud sync failed: ' + String(err), 'error'));
+      }
+      showToast(`Imported ${transactions.length} transaction(s)`, 'success');
+      return { imported: transactions.length };
+    },
+    [data.categories, data.profile.id, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const createRecurringWalletTransfer = useCallback(
