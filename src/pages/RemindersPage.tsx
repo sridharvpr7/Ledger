@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CalculatorInput } from '../components/ui/CalculatorInput';
 import {
   AlarmClock,
   Bell,
@@ -476,12 +477,11 @@ export function RemindersPage({
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Amount (optional, {currency})
               </label>
-              <input
-                type="number"
+              <CalculatorInput
                 step="0.01"
                 min="0"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(value) => setAmount(value)}
                 placeholder="0"
                 className="ledger-field"
               />

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CalculatorInput } from '../components/ui/CalculatorInput';
 import { Calendar, ChevronRight, Plus, Search, Trash2 } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { formatDateShort, formatMoney } from '../lib/format';
@@ -1285,11 +1286,10 @@ export function InvestmentsPage({
               <label className="block text-[12px] mb-1" style={{ color: 'var(--muted)' }}>
                 {txAssetClass === 'mutual_fund' ? 'NAV' : 'Price'} ({currency})
               </label>
-              <input
-                type="number"
+              <CalculatorInput
                 step="0.01"
                 value={txPrice}
-                onChange={(e) => setTxPrice(e.target.value)}
+                onChange={(value) => setTxPrice(value)}
                 className="ledger-field"
               />
             </div>
@@ -1297,11 +1297,10 @@ export function InvestmentsPage({
               <label className="block text-[12px] mb-1" style={{ color: 'var(--muted)' }}>
                 Fees ({currency})
               </label>
-              <input
-                type="number"
+              <CalculatorInput
                 step="0.01"
                 value={txFees}
-                onChange={(e) => setTxFees(e.target.value)}
+                onChange={(value) => setTxFees(value)}
                 className="ledger-field"
               />
             </div>
@@ -1381,11 +1380,10 @@ export function InvestmentsPage({
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Invested ({currency})
               </label>
-              <input
-                type="number"
+              <CalculatorInput
                 step="0.01"
                 value={investedAmount}
-                onChange={(e) => setInvestedAmount(e.target.value)}
+                onChange={(value) => setInvestedAmount(value)}
                 className="ledger-field"
               />
             </div>
@@ -1393,11 +1391,10 @@ export function InvestmentsPage({
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Current value ({currency})
               </label>
-              <input
-                type="number"
+              <CalculatorInput
                 step="0.01"
                 value={currentValue}
-                onChange={(e) => setCurrentValue(e.target.value)}
+                onChange={(value) => setCurrentValue(value)}
                 className="ledger-field"
               />
             </div>
@@ -1437,13 +1434,12 @@ export function InvestmentsPage({
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
               Current value ({currency})
             </label>
-            <input
-              type="number"
+            <CalculatorInput
               step="0.01"
               required
               min="0"
               value={newVal}
-              onChange={(e) => setNewVal(e.target.value)}
+              onChange={(value) => setNewVal(value)}
               className="ledger-field"
             />
           </div>

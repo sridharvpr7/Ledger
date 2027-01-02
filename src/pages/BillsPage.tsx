@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CalculatorInput } from '../components/ui/CalculatorInput';
 import { Calendar as CalendarIcon, CheckCircle2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
 import { formatDateShort, formatDayMonth, formatMoney } from '../lib/format';
@@ -292,8 +293,8 @@ export function BillsPage({
         }}>
           <label className="block text-[12px]">Bill name<input className="ledger-field" type="text" required value={editing.name}
             onChange={e => setEditing({ ...editing, name: e.target.value })} /></label>
-          <label className="block text-[12px]">Amount<input className="ledger-field" type="number" step="0.01" min="0.01" required
-            value={editing.amount} onChange={e => setEditing({ ...editing, amount: Number(e.target.value) })} /></label>
+          <label className="block text-[12px]">Amount<CalculatorInput className="ledger-field" step="0.01" min="0.01" required
+            value={editing.amount} onChange={value => setEditing({ ...editing, amount: Number(value) })} /></label>
           <label className="block text-[12px]">Due date<input className="ledger-field" type="date" required
             value={editing.dueDate} onChange={e => setEditing({ ...editing, dueDate: e.target.value })} /></label>
           {editError && <p role="alert">{editError}</p>}
@@ -320,13 +321,12 @@ export function BillsPage({
               <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
                 Amount ({currency})
               </label>
-              <input
-                type="number"
+              <CalculatorInput
                 step="0.01"
                 min="0.01"
                 required
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(value) => setAmount(value)}
                 className="ledger-field"
               />
             </div>

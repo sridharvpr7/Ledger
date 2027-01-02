@@ -3,6 +3,7 @@ import { Camera } from 'lucide-react';
 import { useLedger } from '../../store/LedgerContext';
 import type { Transaction, TransactionType } from '../../types/ledger';
 import { Modal } from '../ui/Modal';
+import { CalculatorInput } from '../ui/CalculatorInput';
 import { CategoryPicker } from '../ui/CategoryPicker';
 import { NegativeBalanceConfirmModal } from './NegativeBalanceConfirmModal';
 import {
@@ -198,13 +199,12 @@ export function AddTransactionModal({
           <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
             Amount ({data.profile.currency})
           </label>
-          <input
-            type="number"
+          <CalculatorInput
             step="0.01"
             min="0.01"
             required
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={setAmount}
             placeholder="0"
             className="ledger-field text-[18px] font-semibold tabular-nums"
           />

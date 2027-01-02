@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CalculatorInput } from '../ui/CalculatorInput';
 import { Loader2 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { IconColorPicker, IconColorPreview } from '../ui/IconColorPicker';
@@ -220,13 +221,12 @@ export function EditWalletModal({
               </p>
             </div>
           ) : (
-            <input
+            <CalculatorInput
               id="edit-wallet-balance"
-              type="number"
               step="0.01"
               value={balanceInput}
-              onChange={(e) => {
-                setBalanceInput(e.target.value);
+              onChange={(value) => {
+                setBalanceInput(value);
                 if (error) setError(null);
               }}
               disabled={saving}
@@ -245,14 +245,13 @@ export function EditWalletModal({
               >
                 Credit limit ({wallet.currency})
               </label>
-              <input
+              <CalculatorInput
                 id="edit-wallet-credit-limit"
-                type="number"
                 step="0.01"
                 min="0"
                 value={creditLimitInput}
-                onChange={(e) => {
-                  setCreditLimitInput(e.target.value);
+                onChange={(value) => {
+                  setCreditLimitInput(value);
                   if (error) setError(null);
                 }}
                 placeholder="e.g. 100000"

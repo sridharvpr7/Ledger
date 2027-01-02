@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { CalculatorInput } from '../components/ui/CalculatorInput';
 import { PrivateMediaImage } from '../components/ui/PrivateMediaImage';
 import { History, ImagePlus, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useLedger } from '../store/LedgerContext';
@@ -460,11 +461,10 @@ export function GoalsPage({
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
               Target amount ({currency})
             </label>
-            <input
-              type="number"
+            <CalculatorInput
               step="0.01"
               value={targetAmount}
-              onChange={(e) => setTargetAmount(e.target.value)}
+              onChange={(value) => setTargetAmount(value)}
               placeholder="100000"
               className="ledger-field"
             />
@@ -612,13 +612,11 @@ export function GoalsPage({
               >
                 Target amount ({currency})
               </label>
-              <input
+              <CalculatorInput
                 id="edit-goal-target"
-                type="number"
                 step="0.01"
                 value={editingGoal.targetAmount}
-                onChange={(e) =>
-                  setEditingGoal({ ...editingGoal, targetAmount: Number(e.target.value) })
+                onChange={(value) => setEditingGoal({ ...editingGoal, targetAmount: Number(value) })
                 }
                 className="ledger-field"
               />
@@ -750,13 +748,12 @@ export function GoalsPage({
             <label className="block text-[12px] mb-1.5" style={{ color: 'var(--muted)' }}>
               Amount ({currency})
             </label>
-            <input
-              type="number"
+            <CalculatorInput
               step="0.01"
               required
               min="1"
               value={contribAmount}
-              onChange={(e) => setContribAmount(e.target.value)}
+              onChange={(value) => setContribAmount(value)}
               placeholder="5000"
               className="ledger-field"
             />
