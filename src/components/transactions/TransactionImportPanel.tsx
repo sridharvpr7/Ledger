@@ -128,7 +128,7 @@ export function TransactionImportPanel() {
           <div className="rounded-lg p-2" style={{ background: 'var(--field)' }}><strong>{unresolvedCount}</strong><p style={{ color: 'var(--muted)' }}>Unmatched wallet/category</p></div>
         </div>
         {unresolvedCount > 0 && <p className="text-xs flex gap-2 items-start" style={{ color: 'var(--neg)' }}><AlertTriangle size={15} /> Create or rename the missing wallets/categories in Expensa, then select the file again. No unmatched row will be imported.</p>}
-        {unresolvedCount === 0 && <p className="text-xs flex gap-2 items-start" style={{ color: 'var(--pos)' }}><CheckCircle2 size={15} /> All wallet and category names match your existing setup.</p>}
+        {unresolvedCount === 0 && <p className="text-xs flex gap-2 items-start" style={{ color: 'var(--accent)' }}><CheckCircle2 size={15} /> All wallet and category names match your existing setup.</p>}
         <div className="max-h-56 overflow-auto rounded-xl" style={{ border: '1px solid var(--edge)' }}>
           <table className="w-full text-xs">
             <thead style={{ background: 'var(--field)' }}><tr><th className="p-2 text-left">Date / Description</th><th className="p-2 text-left">Category / Wallet</th><th className="p-2 text-right">Amount</th><th className="p-2 text-right">Status</th></tr></thead>
