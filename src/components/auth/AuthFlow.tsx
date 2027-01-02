@@ -135,6 +135,7 @@ export function AuthFlow() {
                 <div className="relative">
                   <input id="auth-field-2"
                     autoComplete="current-password"
+                    autoFocus
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
