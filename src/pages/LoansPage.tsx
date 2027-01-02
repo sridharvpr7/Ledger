@@ -734,13 +734,12 @@ export function LoansPage({
                     <option value="interest">Interest</option>
                     <option value="adjustment">Adjustment</option>
                   </select>
-                  <input
-                    type="number"
+                  <CalculatorInput
                     step="0.01"
                     placeholder="Amount"
                     aria-label="Adjustment amount"
                     value={adjAmount}
-                    onChange={(e) => setAdjAmount(e.target.value)}
+                    onChange={setAdjAmount}
                     className="ledger-field col-span-2 text-[12px]"
                   />
                 </div>
