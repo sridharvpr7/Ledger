@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Grid3X3, Plus, RotateCcw } from 'lucide-react';
 import { Modal } from '../components/ui/Modal';
+import { CalculatorInput } from '../components/ui/CalculatorInput';
 import { useLedger } from '../store/LedgerContext';
 import { newUuid } from '../lib/supabaseRepo';
 import { distributeCents, savedCents, validateChallenge, type ChallengeAction, type SavingChallenge } from '../lib/savingChallenges';
@@ -211,7 +212,7 @@ export function SavingChallengesPage() {
             <option key={n} value={n}>₹{n.toLocaleString('en-IN')} Challenge</option>)}</select></label>}
         <label className="block">Name<input className={field} required value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
         <div className="grid grid-cols-2 gap-3">
-          <label>Target<input className={field} required inputMode="decimal" value={draft.target} onChange={e => setDraft({ ...draft, target: e.target.value })} /></label>
+          <label>Target<CalculatorInput className={field} required value={draft.target} onChange={value => setDraft({ ...draft, target: value })} /></label>
           <label>Currency<select className={field} disabled={draft.version !== undefined} value={draft.currency}
             onChange={e => setDraft({ ...draft, currency: e.target.value as CurrencyCode })}>{currencies.map(c => <option key={c}>{c}</option>)}</select></label>
           <label>Start date<input type="date" required className={field} value={draft.startDate} onChange={e => setDraft({ ...draft, startDate: e.target.value })} /></label>
@@ -227,8 +228,8 @@ export function SavingChallengesPage() {
         <p className="text-sm">Use whole units for new or changed boxes. Amounts must add up to the target. Saved boxes are fixed.</p>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-52 overflow-y-auto">
           {draft.boxes.map((b, i) => <div key={b.id}>
-            <label>Box {i + 1}<input className={field} inputMode="decimal" disabled={!!b.contributionId} value={b.amount}
-              onChange={e => setDraft({ ...draft, boxes: draft.boxes.map(x => x.id === b.id ? { ...x, amount: e.target.value } : x) })} /></label>
+            <label>Box {i + 1}<CalculatorInput className={field} disabled={!!b.contributionId} value={b.amount}
+              onChange={value => setDraft({ ...draft, boxes: draft.boxes.map(x => x.id === b.id ? { ...x, amount: value } : x) })} /></label>
             {draft.version !== undefined && !b.contributionId && <button type="button" onClick={() =>
               setDraft({ ...draft, boxes: draft.boxes.filter(x => x.id !== b.id) })}>Remove</button>}
           </div>)}
