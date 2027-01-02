@@ -62,9 +62,9 @@ export function CalculatorInput({
   required, min, step = '0.01', disabled, 'aria-label': ariaLabel,
 }: CalculatorInputProps) {
   const [open, setOpen] = useState(false);
+  const [expression, setExpression] = useState('');
   const current = String(value ?? '');
-  const append = (key: string) => onChange(current + key);
-  const result = evaluateExpression(current);
+  const result = evaluateExpression(expression);
   const keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '.', '(', '+', ')', '−'];
 
   return (
@@ -79,11 +79,9 @@ export function CalculatorInput({
           inputMode="decimal"
           autoComplete="off"
           value={current}
-          onChange={(event) => onChange(event.target.value.replace(/[×÷−]/g, (char) => ({ '×': '*', '÷': '/', '−': '-' })[char] ?? char))}
+          onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
           required={required}
-          min={min}
-          step={step}
           disabled={disabled}
           aria-label={ariaLabel}
           className={className + ' pr-12'}
@@ -93,7 +91,10 @@ export function CalculatorInput({
           aria-label={open ? 'Close calculator' : 'Open calculator'}
           aria-expanded={open}
           disabled={disabled}
-          onClick={() => setOpen((shown) => !shown)}
+          onClick={() => {
+            if (!open) setExpression(current);
+            setOpen((shown) => !shown);
+          }}
           className="absolute right-1 top-1/2 -translate-y-1/2 grid place-items-center rounded-lg min-h-9 min-w-9"
           style={{ color: 'var(--accent)', background: 'var(--accent-soft)' }}
         >
@@ -104,21 +105,21 @@ export function CalculatorInput({
         <div className="mt-2 rounded-xl border p-3 space-y-2" style={{ borderColor: 'var(--edge)', background: 'var(--panel)' }}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium" style={{ color: 'var(--muted)' }}>QUICK CALCULATOR</span>
-            <button type="button" onClick={() => onChange('')} className="text-xs" style={{ color: 'var(--muted)' }}>Clear</button>
+            <button type="button" onClick={() => setExpression('')} className="text-xs" style={{ color: 'var(--muted)' }}>Clear</button>
           </div>
           <div className="rounded-lg px-3 py-2 text-right text-lg font-semibold tabular-nums overflow-hidden" style={{ background: 'var(--field)', color: 'var(--text)' }}>
-            {current || '0'}
-            {result !== null && current && <div className="text-xs font-normal" style={{ color: 'var(--muted)' }}>= {result.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</div>}
+            {expression || '0'}
+            {result !== null && expression && <div className="text-xs font-normal" style={{ color: 'var(--muted)' }}>= {result.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</div>}
           </div>
           <div className="grid grid-cols-4 gap-2">
             {keys.map((key, index) => (
-              <button key={index} type="button" onClick={() => append(({ '×': '*', '÷': '/', '−': '-' } as Record<string, string>)[key] ?? key)}
+              <button key={index} type="button" onClick={() => setExpression((previous) => previous + (({ '×': '*', '÷': '/', '−': '-' } as Record<string, string>)[key] ?? key))}
                 className="min-h-10 rounded-lg text-sm font-semibold" style={{ background: '+−×÷'.includes(key) ? 'var(--accent-soft)' : 'var(--field)', color: '+−×÷'.includes(key) ? 'var(--accent)' : 'var(--text)' }}>
                 {key}
               </button>
             ))}
-            <button type="button" onClick={() => onChange(current.slice(0, -1))} className="min-h-10 rounded-lg" style={{ background: 'var(--field)', color: 'var(--text)' }} aria-label="Delete last character"><Delete size={17} className="mx-auto" /></button>
-            <button type="button" onClick={() => { if (result !== null) onChange(String(result)); }} className="col-span-3 min-h-10 rounded-lg font-semibold flex items-center justify-center gap-2" style={{ background: 'var(--accent-solid)', color: '#fff' }}><Equal size={16} /> Use result</button>
+            <button type="button" onClick={() => setExpression((previous) => previous.slice(0, -1))} className="min-h-10 rounded-lg" style={{ background: 'var(--field)', color: 'var(--text)' }} aria-label="Delete last character"><Delete size={17} className="mx-auto" /></button>
+            <button type="button" onClick={() => { if (result !== null) { onChange(String(result)); setOpen(false); } }} className="col-span-3 min-h-10 rounded-lg font-semibold flex items-center justify-center gap-2" style={{ background: 'var(--accent-solid)', color: '#fff' }}><Equal size={16} /> Use result</button>
           </div>
           <p className="text-[11px]" style={{ color: 'var(--muted)' }}>Supports +, −, ×, ÷ and parentheses. Tap “Use result” to fill the amount.</p>
         </div>
