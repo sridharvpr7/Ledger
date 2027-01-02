@@ -3580,16 +3580,177 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const importBackupJSON = useCallback(
-    (raw: string) => {
+    async (raw: string) => {
       try {
         const imported = parseLedgerBackupJSON(raw);
-        setData(imported);
-        showToast('Backup restored successfully', 'success');
+
+        // Demo/local restores retain the existing local-only behaviour.
+        if (sessionMode !== 'supabase' || !supabase) {
+          setData(imported);
+          showToast('Backup restored successfully', 'success');
+          return;
+        }
+
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        const userId = authData.user?.id;
+        if (authError || !userId || userId !== data.profile.id) {
+          throw new Error('Your signed-in session could not be verified. Sign in again before restoring this backup.');
+        }
+
+        // Never trust profile or record IDs from an uploaded backup. Map imported
+        // entities onto this authenticated user's existing records or fresh UUIDs.
+        const walletByName = new Map(data.wallets.map(wallet => [
+          `${wallet.name.trim().toLowerCase()}|${wallet.type}`, wallet,
+        ]));
+        const categoryByKey = new Map(data.categories.map(category => [
+          `${category.type}|${category.name.trim().toLowerCase()}`, category,
+        ]));
+        const walletIdMap = new Map<string, string>();
+        const categoryIdMap = new Map<string, string>();
+        const newWallets: Wallet[] = [];
+        const newCategories: Category[] = [];
+        const walletRows: Record<string, unknown>[] = [];
+        const categoryRows: Record<string, unknown>[] = [];
+
+        for (const source of imported.wallets) {
+          const key = `${source.name.trim().toLowerCase()}|${source.type}`;
+          let target = walletByName.get(key);
+          if (!target) {
+            const id = newUuid();
+            target = { ...source, id, sortOrder: data.wallets.length + newWallets.length + 1 };
+            walletByName.set(key, target);
+            newWallets.push(target);
+            walletRows.push({
+              id, user_id: userId, name: target.name, type: target.type,
+              currency: target.currency, balance: target.balance,
+              ...(target.creditLimit !== undefined ? { credit_limit: target.creditLimit } : {}),
+              ...(target.statementDay !== undefined ? { statement_day: target.statementDay } : {}),
+              ...(target.dueDay !== undefined ? { due_day: target.dueDay } : {}),
+              color: target.color, icon: target.icon, sort_order: target.sortOrder,
+            });
+          }
+          walletIdMap.set(source.id, target.id);
+        }
+
+        for (const source of imported.categories) {
+          const key = `${source.type}|${source.name.trim().toLowerCase()}`;
+          let target = categoryByKey.get(key);
+          if (!target) {
+            const id = newUuid();
+            target = { ...source, id, sortOrder: data.categories.length + newCategories.length + 1 };
+            categoryByKey.set(key, target);
+            newCategories.push(target);
+            categoryRows.push({
+              id, user_id: userId, name: target.name, type: target.type,
+              icon: target.icon, color: target.color, sort_order: target.sortOrder,
+            });
+          }
+          categoryIdMap.set(source.id, target.id);
+        }
+
+        const mappedTransactions: Transaction[] = imported.transactions.map(source => {
+          const walletId = walletIdMap.get(source.walletId);
+          const toWalletId = source.toWalletId ? walletIdMap.get(source.toWalletId) : undefined;
+          const categoryId = source.categoryId ? categoryIdMap.get(source.categoryId) : undefined;
+          if (!walletId || (source.toWalletId && !toWalletId)
+            || (source.categoryId && !categoryId)) {
+            throw new Error('A transaction refers to a wallet or category missing from the backup.');
+          }
+          return {
+            ...source, id: newUuid(), walletId, toWalletId, categoryId,
+          };
+        });
+
+        const transactionKey = (tx: Transaction) => [
+          tx.type, tx.amount.toFixed(2), tx.occurredAt, tx.description.trim().toLowerCase(),
+          tx.walletId, tx.toWalletId ?? '', tx.categoryId ?? '',
+        ].join('|');
+        const existingKeys = new Set(data.transactions.map(transactionKey));
+        const transactionsToImport = mappedTransactions.filter(tx => {
+          const key = transactionKey(tx);
+          if (existingKeys.has(key)) return false;
+          existingKeys.add(key);
+          return true;
+        });
+
+        const resultingWallets = [...data.wallets, ...newWallets];
+        for (const tx of transactionsToImport) {
+          if (!validTransaction(tx, resultingWallets)) {
+            throw new Error('The backup contains a transaction with an invalid amount or wallet.');
+          }
+          if (tx.categoryId) {
+            const category = [...data.categories, ...newCategories].find(item => item.id === tx.categoryId);
+            if (!category || category.type !== tx.type) {
+              throw new Error('The backup contains a category that does not match its transaction type.');
+            }
+          }
+          if (!Number.isFinite(new Date(tx.occurredAt).getTime())) {
+            throw new Error('The backup contains an invalid transaction date.');
+          }
+        }
+
+        // New wallets start at their imported ending balance minus the imported
+        // transaction movement; the transaction RPC then brings them to the
+        // backup's ending balance. Existing wallets receive only the new deltas.
+        const deltas = transactionsToImport.flatMap(tx => computeTransactionWalletDeltas(tx));
+        const deltaByWallet = new Map<string, number>();
+        for (const delta of deltas) {
+          deltaByWallet.set(delta.walletId, addMoney(deltaByWallet.get(delta.walletId) ?? 0, delta.delta));
+        }
+        for (const row of walletRows) {
+          const id = String(row.id);
+          row.balance = addMoney(Number(row.balance), -(deltaByWallet.get(id) ?? 0));
+        }
+
+        const mutations: Parameters<typeof enqueueOfflineMutations>[1] = [
+          ...walletRows.map(payload => ({
+            id: makeId('mutation'), table: 'wallets' as const, operation: 'insert' as const,
+            payload, queuedAt: new Date().toISOString(),
+          })),
+          ...categoryRows.map(payload => ({
+            id: makeId('mutation'), table: 'categories' as const, operation: 'insert' as const,
+            payload, queuedAt: new Date().toISOString(),
+          })),
+          ...transactionsToImport.map(tx => ({
+            id: makeId('mutation'), table: 'ledger_transaction' as const, operation: 'upsert' as const,
+            payload: transactionRow(tx, userId, true), queuedAt: new Date().toISOString(),
+          })),
+        ];
+
+        if (mutations.length) enqueueOfflineMutations(userId, mutations);
+
+        if (!isOnline) {
+          const localWallets = resultingWallets.map(wallet => ({
+            ...wallet,
+            balance: addMoney(wallet.balance, deltaByWallet.get(wallet.id) ?? 0),
+          }));
+          setData(prev => ({
+            ...prev, wallets: localWallets,
+            categories: [...prev.categories, ...newCategories],
+            transactions: [...transactionsToImport, ...prev.transactions],
+          }));
+          showToast(`Restore queued offline: ${transactionsToImport.length} transaction(s) pending cloud sync`, 'info');
+          return;
+        }
+
+        await flushOfflineQueue(userId);
+        const remote = await fetchOrSeedUserDataset(userId, data.profile.email, data.profile.fullName);
+        setData({
+          ...remote,
+          profile: { ...remote.profile, authProvider: data.profile.authProvider },
+        });
+        showToast(
+          transactionsToImport.length
+            ? `Backup restored: ${transactionsToImport.length} transaction(s) saved to your account`
+            : 'Backup records are already present in your account',
+          'success',
+        );
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Failed to restore backup', 'error');
+        showToast(err instanceof Error ? `Backup restore failed: ${err.message}` : 'Failed to restore backup', 'error');
       }
     },
-    [showToast],
+    [data.categories, data.profile.authProvider, data.profile.email, data.profile.fullName,
+      data.profile.id, data.transactions, data.wallets, isOnline, sessionMode, showToast],
   );
 
   const resetDemoData = useCallback(() => {
