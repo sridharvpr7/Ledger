@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { FileUp, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useLedger } from '../../store/LedgerContext';
-import { parseTransactionImport, transactionImportKey, type ImportedTransactionRow } from '../../lib/transactionImport';
+import { findMissingTransactionImportEntities, parseTransactionImport, transactionImportKey, type ImportedTransactionRow } from '../../lib/transactionImport';
 import type { Transaction } from '../../types/ledger';
 
 function localDate(value: string): string {
@@ -80,14 +80,8 @@ export function TransactionImportPanel() {
   const confirmImport = () => {
     if (busy || rows.length === 0) return;
     if (unresolvedCount > 0) {
-      const missingWallets = [...new Map(prepared
-        .filter(item => !item.wallet)
-        .map(item => [item.row.wallet.trim().toLowerCase(), item.row.wallet.trim()])).values()];
-      const missingCategories = [...new Map<string, { name: string; type: 'income' | 'expense' }>(prepared
-        .filter(item => item.row.category && !item.category)
-        .map(item => [`${item.row.type}|${item.row.category.trim().toLowerCase()}`, {
-          name: item.row.category.trim(), type: item.row.type,
-        }] as const)).values()];
+      const { wallets: missingWallets, categories: missingCategories } =
+        findMissingTransactionImportEntities(rows, data.wallets, data.categories);
 
       missingWallets.forEach(name => addWallet({
         name,
